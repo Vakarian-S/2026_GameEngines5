@@ -48,7 +48,7 @@ namespace
 
 static_assert(std::size(kPlaybackNames) == kPhaseCount);
 
-SystemRegistry::SystemRegistry(World& world_) : world(world_)
+SystemRegistry::SystemRegistry(World& world_) : world(world_), commands(world_)
 {
 }
 
@@ -63,7 +63,7 @@ void SystemRegistry::RunPhase(Phase phase, const float deltaTime)
 {
     Resources& resources = world.GetResources();
     resources.Set<DeltaTime>(DeltaTime{.seconds = deltaTime});
-    
+
     const SystemContext systemContext{
         .world = world,
         .commands = commands,
@@ -79,7 +79,7 @@ void SystemRegistry::RunPhase(Phase phase, const float deltaTime)
     if (commands.Count() > 0)
     {
         PROFILE_SCOPE_ECS(world, kPlaybackNames[static_cast<size_t>(phase)]);
-        commands.Playback(world);
+        commands.Playback();
     }
 }
 

@@ -4,10 +4,18 @@
 
 #include "ecs/World.h"
 
+CommandBuffer::CommandBuffer(World& world_) : world(&world_)
+{
+}
+
+CommandBuffer::~CommandBuffer()
+{
+    Clear();
+}
+
 Entity CommandBuffer::CreateEntityByComponentIds(const std::span<const ComponentValue> componentValues)
 {
-    const Entity placeholder{.index = kPlaceholderBit | placeholderCount, .version = 0};
-    ++placeholderCount;
+    const Entity entity = world->ReserveEntity();
 
     const uint32_t start = static_cast<uint32_t>(payload.size());
     for (const auto& [id, bytes, size] : componentValues)
@@ -17,9 +25,9 @@ Entity CommandBuffer::CreateEntityByComponentIds(const std::span<const Component
         if (size > 0) AppendPayload(bytes, size);
     }
 
-    Record(CommandKind::CreateEntityWith, placeholder, kNoComponent, start,
+    Record(CommandKind::CreateEntityWith, entity, kNoComponent, start,
            static_cast<uint32_t>(payload.size()) - start);
-    return placeholder;
+    return entity;
 }
 
 void CommandBuffer::DestroyEntity(const Entity entity)
@@ -27,48 +35,47 @@ void CommandBuffer::DestroyEntity(const Entity entity)
     Record(CommandKind::DestroyEntity, entity);
 }
 
-void CommandBuffer::Playback(World& world)
+void CommandBuffer::Playback()
 {
-    assert((playedInto == nullptr || playedInto == &world) &&
-        "A command buffer holds handles from one world and cannot be played into another.");
-    playedInto = &world;
-    created.reserve(placeholderCount);
     for (const auto& [kind, componentType, target, payloadOffset, payloadSize] : commands)
     {
         switch (kind)
         {
         case CommandKind::DestroyEntity:
-            world.DestroyEntity(Resolve(target));
+            world->DestroyEntity(target);
             break;
         case CommandKind::RemoveComponent:
-            world.RemoveComponentById(Resolve(target), componentType);
+            world->RemoveComponentById(target, componentType);
             break;
         case CommandKind::AddComponent:
-            world.AddComponentById(Resolve(target), componentType,
-                                   payloadSize > 0 ? payload.data() + payloadOffset : nullptr,
-                                   payloadSize);
+            world->AddComponentById(target, componentType,
+                                    payloadSize > 0 ? payload.data() + payloadOffset : nullptr,
+                                    payloadSize);
             break;
         case CommandKind::CreateEntityWith:
             {
                 ComponentValue list[kMaxComponents];
                 const uint32_t count = ReadComponents(payloadOffset, payloadSize, list);
-                created.push_back(world.CreateEntityByComponentIds({list, count}));
+                world->CreateReserved(target, {list, count});
                 break;
             }
         default:
             break;
         }
     }
-
-    Clear();
+    /* Every create has played, so no reservation is left for Clear to give back */
+    commands.clear();
+    payload.clear();
 }
 
 void CommandBuffer::Clear()
 {
+    for (const Command& command : commands)
+    {
+        if (command.kind == CommandKind::CreateEntityWith) world->ReleaseReserved(command.target);
+    }
     commands.clear();
     payload.clear();
-    created.clear();
-    placeholderCount = 0;
 }
 
 uint32_t CommandBuffer::Count() const
@@ -113,15 +120,4 @@ void CommandBuffer::Record(const CommandKind kind, const Entity target, const Co
                            const uint32_t payloadSize)
 {
     commands.push_back({kind, type, target, payloadOffset, payloadSize});
-}
-
-Entity CommandBuffer::Resolve(const Entity target) const
-{
-    if ((target.index & kPlaceholderBit) == 0) return target;
-
-    const uint32_t ordinal = target.index & ~kPlaceholderBit;
-    assert(ordinal < created.size());
-
-    if (ordinal >= created.size()) return Entity{};
-    return created[ordinal];
 }

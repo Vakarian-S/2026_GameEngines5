@@ -29,17 +29,27 @@ struct Command
 };
 
 /**
- * Records structural changes while systems run and applies them at a sync point.
- *
- * Recording touches nothing outside this object, so a system can queue a change while
- * walking the very block that change would reshuffle.
+ * Records structural changes for one World while systems run, and applies them at a sync point.
+ * A create reserves its slot in the World when recorded; every other change waits for playback.
  */
 class CommandBuffer
 {
 public:
+    /** Makes a buffer that records for world and plays back into it. Destroy the buffer before world. */
+    explicit CommandBuffer(World& world_);
+
+    /** Gives back the reserved slot of every create that did not play. */
+    ~CommandBuffer();
+
+    /* A copy would give the same reservations back twice */
+    CommandBuffer(const CommandBuffer&) = delete;
+    CommandBuffer& operator=(const CommandBuffer&) = delete;
+    CommandBuffer(CommandBuffer&&) = delete;
+    CommandBuffer& operator=(CommandBuffer&&) = delete;
+
     /**
     * Queues an entity made straight in the archetype of all the given components, copying each value now.
-    * @return A placeholder to pass to this buffer's other calls in the same pass
+    * @return The entity's real handle, reserved now and alive after playback
     */
     template <typename... Ts>
     Entity CreateEntity(const Ts&... values)
@@ -56,10 +66,10 @@ public:
     /**
      * Records a create command on an entity with a group of components defined by their ids.
      * @param componentValues values of each of the components to add to the entity
-     * @return placeholder entity handle of the created entity.
+     * @return The entity's real handle, reserved now and alive after playback
      */
     Entity CreateEntityByComponentIds(std::span<const ComponentValue> componentValues);
-    
+
     /**
      * Records a command to delete an entity in a given handle.
      * @param entity handle of the entity to delete.
@@ -100,23 +110,19 @@ public:
         }
     }
 
-    /** Applies every recorded command in order, then clears the buffer. */
-    void Playback(World& world);
+    /** Applies every recorded command in order to this buffer's World, then empties the buffer. */
+    void Playback();
 
-    /** Drops every recorded command without applying any of them. */
+    /** Drops every recorded command without applying it, and gives back each create's reserved slot. */
     void Clear();
 
     /** How many commands are waiting. */
     uint32_t Count() const;
 
 private:
+    World* world;
     std::vector<Command> commands;
     std::vector<std::byte> payload;
-    uint32_t placeholderCount = 0;
-    std::vector<Entity> created;
-
-    /** The world this buffer has been played into, or nullptr before the first playback. */
-    const World* playedInto = nullptr;
 
     /** Copies size bytes onto the end of the payload and returns where they landed. */
     uint32_t AppendPayload(const std::byte* value, uint32_t size);
@@ -147,11 +153,4 @@ private:
      */
     void Record(CommandKind kind, Entity target, ComponentId type = kNoComponent,
                 uint32_t payloadOffset = 0, uint32_t payloadSize = 0);
-
-    /**
-    * Turns a placeholder into the entity it became. A real handle passes through unchanged.
-    * @param target Handle recorded on a command
-    * @return The real entity, or a default handle when the placeholder names nothing
-    */
-    Entity Resolve(Entity target) const;
 };

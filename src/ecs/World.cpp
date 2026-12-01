@@ -52,23 +52,41 @@ uint32_t World::TakeNextEntitySlot()
         /* Grow the table. A new slot starts at version 1, never 0, so a default Entity{} never matches it. */
         index = static_cast<uint32_t>(entitySlots.size());
         assert((maxRows == 0 || index < maxRows) && "the world is full, raise maxEntities");
-        entitySlots.push_back({1, kInvalidArchetype, 0});
+        entitySlots.push_back({1, kFreeSlotArchetype, 0});
     }
     return index;
 }
 
 Entity World::CreateEntityByComponentIds(const std::span<const ComponentValue> componentValues)
 {
+    const Entity entity = ReserveEntity();
+    CreateReserved(entity, componentValues);
+    return entity;
+}
+
+Entity World::ReserveEntity()
+{
+    const uint32_t index = TakeNextEntitySlot();
+    entitySlots[index].archetype = kReservedArchetype;
+    return {index, entitySlots[index].version};
+}
+
+void World::CreateReserved(const Entity entity, const std::span<const ComponentValue> componentValues)
+{
+    assert(
+        entity.index < entitySlots.size() &&
+        entitySlots[entity.index].archetype == kReservedArchetype && entity.version == entitySlots[entity.index].
+        version
+        && "the entity is not reserved"
+    );
     ComponentMask mask = ComponentMask{0};
     for (const ComponentValue& value : componentValues)
     {
         assert(
             (mask & (ComponentMask{1} << value.id)) == 0 &&
-            "CreateEntityByComponentIds got the same component type twice.");
+            "CreateReserved got the same component type twice.");
         mask = mask | (ComponentMask{1} << value.id);
     }
-    const uint32_t index = TakeNextEntitySlot();
-    const Entity entity{index, entitySlots[index].version};
     const uint16_t archetypeIndex = ArchetypeIndexFor(mask);
     const uint32_t row = archetypes[archetypeIndex]->AddRow(entity);
 
@@ -79,12 +97,24 @@ Entity World::CreateEntityByComponentIds(const std::span<const ComponentValue> c
         if (data == nullptr) continue;
         std::memcpy(data, componentValues[i].bytes, componentValues[i].size);
     }
-    entitySlots[index].archetype = archetypeIndex;
-    entitySlots[index].row = row;
+    entitySlots[entity.index].archetype = archetypeIndex;
+    entitySlots[entity.index].row = row;
 
     GE5_ECS_COUNT(frameStats, entitiesCreated, 1);
     GE5_ECS_COUNT(frameStats, componentsAdded, componentValues.size());
-    return entity;
+}
+
+void World::ReleaseReserved(const Entity entity)
+{
+    if (entity.index >= entitySlots.size() || entitySlots[entity.index].archetype != kReservedArchetype || entitySlots[
+        entity.index].version != entity.version)
+        return;
+    /* The version bump is the invalidation. Every copy of this handle is now stale. */
+    entitySlots[entity.index].version++;
+    entitySlots[entity.index].archetype = kFreeSlotArchetype;
+    /* Store the previous first free slot in this one */
+    entitySlots[entity.index].row = firstFreeEntitySlot;
+    firstFreeEntitySlot = entity.index;
 }
 
 void World::DestroyEntity(const Entity entity)
@@ -107,7 +137,7 @@ void World::DestroyEntity(const Entity entity)
 
     /* The version bump is the invalidation. Every copy of this handle is now stale. */
     entitySlots[entity.index].version++;
-    entitySlots[entity.index].archetype = kInvalidArchetype;
+    entitySlots[entity.index].archetype = kFreeSlotArchetype;
     /* Store the previous first free slot in this one */
     entitySlots[entity.index].row = firstFreeEntitySlot;
     firstFreeEntitySlot = entity.index;
@@ -123,7 +153,7 @@ bool World::DoesEntityExist(const Entity entity) const
     }
 
     return entitySlots[entity.index].version == entity.version &&
-        entitySlots[entity.index].archetype != kInvalidArchetype;
+        IsEntitySlotAlive(entitySlots[entity.index]);
 }
 
 bool World::Locate(const Entity entity, uint16_t& archetype, uint32_t& row) const
@@ -170,7 +200,7 @@ WorldStats World::Snapshot() const
     stats.slotTableSize = static_cast<uint32_t>(entitySlots.size());
     stats.liveEntities = static_cast<uint32_t>(std::ranges::count_if(entitySlots, [](const EntitySlot& item)
     {
-        return item.archetype != kInvalidArchetype;
+        return IsEntitySlotAlive(item);
     }));
 
     uint32_t totalRows = 0;
@@ -237,13 +267,14 @@ void World::Clear()
     for (uint32_t index = 0; index < entitySlots.size(); ++index)
     {
         EntitySlot& slot = entitySlots[index];
-        if (slot.archetype == kInvalidArchetype) continue;
+        if (slot.archetype == kFreeSlotArchetype) continue;
+        const bool wasAlive = IsEntitySlotAlive(slot);
         slot.version++;
-        slot.archetype = kInvalidArchetype;
+        slot.archetype = kFreeSlotArchetype;
         /* Store the previous first free slot in this one */
         slot.row = firstFreeEntitySlot;
         firstFreeEntitySlot = index;
-        destroyed++;
+        if (wasAlive) destroyed++;
     }
     GE5_ECS_COUNT(frameStats, entitiesDestroyed, destroyed);
 }
@@ -257,13 +288,13 @@ bool World::CheckFreeList() const
     {
         /* More links than slots means the chain loops back on itself. */
         if (index >= slotCount || linked == slotCount) return false;
-        if (entitySlots[index].archetype != kInvalidArchetype) return false;
+        if (entitySlots[index].archetype != kFreeSlotArchetype) return false;
         ++linked;
     }
 
     const auto freeCount = static_cast<uint32_t>(std::ranges::count_if(entitySlots, [](const EntitySlot& slot)
     {
-        return slot.archetype == kInvalidArchetype;
+        return slot.archetype == kFreeSlotArchetype;
     }));
     return linked == freeCount;
 }
@@ -277,7 +308,7 @@ uint16_t World::ArchetypeIndexFor(const ComponentMask mask)
             return static_cast<uint16_t>(i);
         }
     }
-    assert(archetypes.size() < kInvalidArchetype);
+    assert(archetypes.size() < kReservedArchetype);
     void* place = memory.allocate(sizeof(Archetype), alignof(Archetype));
     archetypes.push_back(new(place) Archetype(mask, &memory, &chunkPool));
     archetypeGeneration++;

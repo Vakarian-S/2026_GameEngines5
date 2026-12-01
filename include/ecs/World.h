@@ -77,6 +77,25 @@ public:
      */
     Entity CreateEntityByComponentIds(std::span<const ComponentValue> componentValues);
 
+    /**
+     * Reserves an Entity handle so it can be referenced before the command buffer CreateReserved runs
+     * @return Handle of the reserved entity
+     */
+    Entity ReserveEntity();
+
+    /**
+     * Finishes creating an entity that was previously reserved
+     * @param entity Reserved Entity handle to create
+     * @param componentValues values of each of the components to add to the entity
+     */
+    void CreateReserved(Entity entity, std::span<const ComponentValue> componentValues);
+
+    /**
+     * Gives a reserved slot back to the free list. Does nothing when the handle is not reserved or its version is stale.
+     * @param entity Handle of the reserved entity
+     */
+    void ReleaseReserved(Entity entity);
+
 
     /**
      * Kills an entity and puts its index back in the pool.
