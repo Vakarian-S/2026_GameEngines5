@@ -15,3 +15,14 @@ const std::vector<Archetype*>& Query::Matches()
     }
     return matches;
 }
+
+std::uint32_t Query::Count()
+{
+    const std::vector<Archetype*>& matchesResult = Matches();
+    std::uint32_t totalCount = 0;
+    for (const Archetype* archetype : matchesResult)
+    {
+        totalCount += archetype->Count();
+    }
+    return totalCount;
+}

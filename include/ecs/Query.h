@@ -17,6 +17,11 @@ public:
     const std::vector<Archetype*>& Matches();
 
     /**
+     * @return The number of entities that match this query, summed from each matching archetype's row count
+     */
+    std::uint32_t Count();
+
+    /**
     * Calls function once per chunk of every matching archetype, with a ChunkView of that chunk.
     * A return inside function moves on to the next chunk.
     */
