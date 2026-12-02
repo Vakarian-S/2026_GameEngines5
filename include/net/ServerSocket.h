@@ -41,12 +41,13 @@ namespace NET
         bool Accept(std::uint32_t gnsConnectionHandle) const;
 
         /**
-         * Sends a message to a given GNS Connection Handle with the reliable flag on.
+         * Sends a message to a given GNS Connection Handle with the given message mode
          * @param gnsConnectionHandle Connection handle to send the bytes onto
          * @param bytes The Data to send
+         * @param netSendMode Message send mode, reliable or unreliable
          * @return false if the send was not successful.
          */
-        bool Send(std::uint32_t gnsConnectionHandle, std::span<const std::byte> bytes);
+        bool Send(std::uint32_t gnsConnectionHandle, std::span<const std::byte> bytes, NetSendMode netSendMode);
 
         /**
          * Closes one client's connection and frees its handle. GNS reports no more events for it

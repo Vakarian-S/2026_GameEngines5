@@ -353,7 +353,7 @@ desktop and plays the same frames every time.
 | 1 | Controller support | Effort small (a guess from 2026-09-27). Does not change the ECS |
 
 `PlayerCommandComponent` already holds the game commands (move, aim), written once per frame by
-`PlayerCommandSystem` from `InputState` (PLAN.md, E2.3). A controller writes the same component, so
+`LocalPlayerCommandSystem` from `InputState` (PLAN.md, E2.3 and E4.8). A controller writes the same component, so
 no Fixed system changes. dev-notes/physics-scene.md has the input design it builds on.
 
 ## Audio

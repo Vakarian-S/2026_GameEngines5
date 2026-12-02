@@ -105,3 +105,10 @@ struct OwningConnectionComponent
 {
     Entity connectionEntity;
 };
+
+/** Server Only \n Component that stores the last sequence number applied for an input, 0 means no input applied yet */
+struct InputSequenceComponent
+{
+    /** Last Fixed step where an input sequence was applied */
+    std::uint32_t lastApplied = 0;
+};

@@ -1,6 +1,6 @@
 # Plan
 
-**Last updated:** 2026-11-27.
+**Last updated:** 2026-12-02.
 
 This initiative builds the Boss Fight Scene: a headless server runs a small boss fight, and clients
 connect to it through Valve's GameNetworkingSockets (GNS). Joins and leaves go as reliable messages,
@@ -637,7 +637,7 @@ sends each client's command to the server, and the server writes it into that cl
 `Send` functions send reliable only today, and GNS may drop, reorder or duplicate an unreliable
 message (`isteamnetworkingsockets.h`, lines 347 to 349). Agreed 2026-11-27.
 
-The design talk covered E4.1 to E4.5, and resumes for E4.6 to E4.12 once E4.5 is built.
+The design talk covered E4.1 to E4.5, and E4.6 to E4.12 on 2026-12-01, after E4.5 was built.
 
 **Prototype, 2026-11-27.** Claude built E4.1 to E4.5 in a scratch copy, not a branch, so the build
 starts again from this plan. x64 Debug, 0 warnings: `EcsTests` 397 checks, `MessageTests` 29,
@@ -650,7 +650,8 @@ and the note at 133) and "The command buffer records into its own memory" (E4.3)
 list of GNS-free `net` files gains `ServerEntity.h` and `Inbox.h`, rule 12's "client table" becomes
 the connection entities, and the ECS row names reserved creates (E4.3 to E4.5).
 `scripts/check-includes.ps1`'s GNS-free list gains `include/net/ServerEntity.h` and
-`include/net/Inbox.h`. ROADMAP.md's ECS Hardening row 3 leaves when E4.3 starts.
+`include/net/Inbox.h`. ROADMAP.md's ECS Hardening row 3 leaves when E4.3 starts. ROADMAP.md's
+`PlayerCommandSystem` (line 356) becomes `LocalPlayerCommandSystem` when E4.8 lands.
 
 | task | title |
 |---|---|
@@ -660,7 +661,7 @@ the connection entities, and the ECS row names reserved creates (E4.3 to E4.5).
 | E4.4 | Connection entities |
 | E4.5 | Split `ServerReceiveSystem` |
 | E4.6 | Unreliable sends |
-| E4.7 | The `Input` message |
+| E4.7 | The `InputNetMessage` |
 | E4.8 | The client sends its command |
 | E4.9 | The server applies input |
 | E4.10 | Lost inputs |
@@ -792,7 +793,7 @@ with `ConnectedClient`, and `AuthorizedClient` marks the ones whose protocol mat
 - **Chose `OwningConnectionComponent { Entity }` over the GNS connection number,** so the GNS number
   lives only on the connection entity and in `net`. Input still finds its player in one query,
   because each inbox entry names its sender `Entity`, as replicon's `FromClient` names its client.
-  `PlayerInputSystem` reads it to apply only the owning connection's input, and `Leave` reads it to
+  `PlayerCommandFromClientSystem` (E4.9) reads it to apply only the owning connection's input, and `Leave` reads it to
   despawn what a leaver owned.
 - **Vakarian chose `OwningConnectionComponent` over `OwnerComponent` on 2026-11-27,** because E7's
   projectiles get an owner too, the Mario that fired them. **And `AuthorizedConnectionTag` over
@@ -841,42 +842,165 @@ gets the same split in E5.
 
 ### E4.6. Unreliable sends
 
-Both `Send` functions get a way to send unreliably. Input goes out with `UnreliableNoNagle`, because
-GNS holds a small message for 5 ms by default (`steamnetworkingtypes.h`, lines 987 to 992 and 1250).
+A `NET::NetSendMode { Reliable, Unreliable }` enum goes in `NetMessages.h`, which both socket headers
+already include and which includes no GNS header. `ServerSocket::Send` and `ClientConnection::Send`
+take it as a required argument, and each `.cpp` turns it into a GNS flag: `Reliable` stays
+`k_nSteamNetworkingSend_Reliable`, and `Unreliable` is `UnreliableNoNagle`. Every existing call
+passes `Reliable`.
 
-### E4.7. The `Input` message
+- **Chose a mode per send over a mode per message type,** as bevy_replicon 0.45.9 picks a channel
+  when a type is registered (`add_client_message::<Ping>(Channel::Ordered)`,
+  [docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)). `Send` takes raw bytes and does not
+  know the type, and E8's switch sends snapshots both ways at runtime.
+- **Chose an enum over a `SendUnreliable` function,** so E8 passes its switch straight through, and a
+  third mode is one value, not a third function.
+- **Chose no default argument,** because a new unreliable send that forgets the argument would go
+  reliable, and loopback loses nothing, so no test would catch it.
+- **Chose `UnreliableNoNagle` over `Unreliable`,** because GNS holds a small message for 5 ms by
+  default (`steamnetworkingtypes.h`, lines 985 to 992 and 1246 to 1251), and input is one message a
+  tick, with nothing to pack. **And over `UnreliableNoDelay`,** which also drops a message before the
+  connection is up and returns `k_EResultIgnored`, so `Send`'s `false` would stop meaning a failure.
+- **No unreliable mode with Nagle yet,** because no caller needs one. E5 may want it for a snapshot
+  sent as several messages, with `NoNagle` on the tick's last one to flush, as GNS's docs suggest.
 
-A new type with a sequence number and the command, and `kProtocolVersion` 2. Open: the held keys as
-bits, or the two directions as floats. `ByteWriter` has no float writer.
+### E4.7. The `InputNetMessage`
+
+`NetMessageType::Input = 5` and `InputNetMessage { uint32 sequence; uint8 heldActions; }`: 6 bytes on
+the wire, the type byte included. One bit per action: four move bits (W, S, A, D) and four aim bits
+(the arrows), named `kInputMoveUp` and so on. A free function `CommandFromHeldActions(uint8)` in
+`game` builds the `PlayerCommandComponent`, and the client and the server both call it.
+`kProtocolVersion` stays 1 until a build ships.
+
+- **Chose the actions as bits over the two directions as floats.** 1 byte against 16 or more; `net`
+  cannot name `MATH::Vec3`; and the server rebuilds each direction, so a client cannot send a vector
+  longer than 1. A gamepad stick, with more than 8 directions, would make floats worth it.
+- **Chose actions over keys,** so a rebound key leaves the wire alone.
+- **Chose a `U32` sequence over a `U16`,** because a `U16` wraps after about 18 minutes at 60 a
+  second, and the "newer than" check would need wrap-around math.
+- **The aim bits go in now,** because WASD and the arrows fill the byte, and E7 needs no layout
+  change. `ShootSystem` fires from the aim direction, so 8 bits last through E7. A ninth action widens
+  `heldActions` to `U16`.
+- E4.10 may turn the message into a list, if it repeats the last few inputs in each packet.
 
 ### E4.8. The client sends its command
 
-A client system sends the command once per fixed step, with a sequence number that grows by 1.
+A free function `HeldActionsFromInput(const InputState&)` in `game` builds the bits.
+`PlayerCommandSystem` becomes `LocalPlayerCommandSystem`, so the name stays true when a controller
+writes the command too. It calls `HeldActionsFromInput` and then `CommandFromHeldActions`, so the
+local Mario and the server's player build the same command. A new client system, `SendInputNetMessageSystem`, runs in Fixed: each
+step it builds the bits, adds 1 to its sequence, and sends an `InputNetMessage` with
+`NetSendMode::Unreliable`. The sequence starts at 1, so the server can read 0 as "nothing applied",
+and lives in the system, one per World. The sender ignores `Send`'s `false` before the connection is
+up.
+
+- **Chose one send per fixed step over one per frame,** so each server tick gets one input, which
+  E4.10's buffer needs. A frame with two steps sends twice, with the same keys and two sequence
+  numbers. A frame with no step sends nothing.
+- **Chose reading `InputState` in the sender over reading `LocalPlayerCommandSystem`'s result,** because
+  Update runs after Fixed, so the sender would get last frame's keys. STATE.md rule 8 allows held
+  keys in Fixed.
+- **Chose sending from Connected over waiting for the Welcome,** because the server drops input from
+  a connection with no player, and no other E4 code reads the Welcome's name. Storing it waits for
+  its first reader (E5's notes, "Which Mario is the client's own").
+- The local Mario still moves from the local command until E4.11 and E5 settle who draws what.
 
 ### E4.9. The server applies input
 
-`PlayerInputSystem` reads `NetMessageInbox<InputNetMessage>` and writes each player's `PlayerCommandComponent`. It drops a
-message whose sequence number is not newer than the last one applied, and a player with no new input
-keeps its last command. Open: where the last applied sequence number lives.
+The scene inserts `NetMessageInbox<InputNetMessage>` on the server. `ServerNetMessageReceiveSystem`
+clears it with the other inbox and pushes each parsed `Input` into it. Each network player gets an
+`InputSequenceComponent { uint32 lastApplied }`, 0 when `AuthorizeAndCreatePlayerEntitiesSystem`
+spawns it. A new `PlayerCommandFromClientSystem` runs in Fixed after `AuthorizeAndCreatePlayerEntities`
+and before `PlayerMove`. For each player, it takes the newest input from its own connection
+(`OwningConnectionComponent::connectionEntity` against `FromBits(entry.userData)`) that is newer than
+`lastApplied`, and writes `CommandFromHeldActions(heldActions)` into its `PlayerCommandComponent`. A
+player with no new input keeps its last command. It logs "[Server] player 26:1 moves (x, z)" only
+when a command changes.
+
+`PlayerCommandComponent` now has two writers, one per side, and its readers (`PlayerMoveSystem`,
+`ShootSystem`) do not change: `LocalPlayerCommandSystem` on the client's `LocalPlayerTag` Mario, and
+`PlayerCommandFromClientSystem` on the server's `OwningConnectionComponent` Marios. No system writes
+commands from the server: a snapshot carries results, not commands. Swapping commands is for
+lockstep and rollback games, where every machine runs the whole simulation.
+
+- **Chose the sequence on the player over the connection entity,** because the one reader writes the
+  player's command in the same row, and E4.10's buffer feeds that player's movement. A respawned
+  player starts at 0 and accepts the next input. Input tracked with no player alive, such as a
+  respawn timer or a spectator, would move it to the connection entity.
+- **Chose a loop over players, then entries, over a sender-to-player lookup,** because 8 players
+  times about 8 entries a tick is 64 compares.
+- **Chose `FromClient` in the name over "Network",** as bevy_replicon 0.45.9's server reads
+  `FromClient<M>` ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)). "Network" does not
+  say the direction.
+- Two inputs from one client in one tick: E4.9 applies only the newest, and drops the older. E4.10's
+  buffer fixes it.
+- Input sent before the player exists is dropped with no extra code. A player spawned this tick is
+  still reserved until playback, so the query misses it too.
 
 ### E4.10. Lost inputs
 
-From E2's design talk: the server keeps a small buffer of unsimulated inputs and reuses the last one
-when an input is lost (transcript lines 674 to 689), and the client sends every input since the
-server's last acknowledgment in each packet (lines 728 to 746). An acknowledgment needs a server to
-client message, which E5 builds, so this task decides what E4 builds and what waits.
+E4 builds nothing here. E4.9's "a player with no new input keeps its last command" is the loss
+handling. Input is held state, so a lost input matters only on a tick where the keys changed, and the
+next input, 16 ms later, carries the same new keys: a loss costs at most one tick in the old
+direction.
+
+- **Chose no buffer and no repeats over E2's plan.** E2's talk planned a buffer of unsimulated inputs
+  (transcript lines 674 to 689) and repeating every input since the server's last acknowledgment
+  (lines 728 to 746). A buffer plays bunched inputs one per tick, but bunched held inputs are almost
+  always the same keys, and the buffer adds its depth in latency. Repeats save the same one tick.
+  Both suit prediction, where the server must run every client tick once and in order.
+- **What flips it.** E8 at 5% fake loss showing player movement stutter from lost inputs: build fixed
+  repeats first (each message carries the last 3 inputs), which need no acknowledgment. Or an action
+  that lasts one tick, such as a pressed fire or a dash, where a lost press is a lost action. E7
+  fires from the held aim direction, so it does not flip it.
+- **With prediction,** the buffer and the repeats until acknowledged become required. E4.7's message
+  becomes a list, and E4.9's "apply the newest" becomes "queue each new input, run one per tick".
+  Nothing else in E4 changes: the `U32` sequence becomes the tick the client replays from.
 
 ### E4.11. Spawning by role
 
-The server still spawns the offline Mario and its own boss, and each client spawns its own Mario and
-boss. The server's network players have no gun and no renderable. Open: the server stops spawning
-the offline Mario, and each client keeps its local Mario until E5.
+`SpawnEntities` reads `NetworkSettings.role`, and the server skips `SpawnPlayer`: nothing drives
+that Mario, because the server never runs Update, and E5 would send it as a ghost player. Offline
+and the client keep it. Every role spawns the scenery and the boss. A `kPlayerSpawn` constant in
+`BossFightScene.cpp` (`0, kFloorTop - kPlayerMeshBottom, 5`) goes to both spawns, passed to
+`AuthorizeAndCreatePlayerEntitiesSystem`'s constructor as `kMaxPlayers` goes to
+`GNSServerConnectionEventSystem`, so network players stop spawning at `y = 0`. Network players also
+get E4.9's `InputSequenceComponent`, and still no gun and no renderable. `ClampToArenaSystem`
+queries `TransformComponent` and `PlayerCommandComponent`, so it already keeps them in the arena.
+
+- **Chose keeping the client's local Mario until E5 over removing it now,** so a client can play and
+  watch the server's log follow it. Nothing ties the two Marios together. E5 replaces the client's
+  Mario and boss with `RemoteTag` copies.
+- **Chose spawning the scenery on the server over skipping it,** because it costs a few entities and
+  no draw, and the clamp uses constants, not the walls.
+- **No gun on network players,** because E7 decides how shooting crosses the network. The aim bits
+  already arrive.
+- **A trap for later:** R runs `world.Clear()` and `SpawnEntities()`. The server never runs Update,
+  so it is safe today, but a server-side restart, such as after the boss dies, would wipe the
+  connection entities. It must clear only the fight.
 
 ### E4.12. The checks
 
-`MessageTests` gets the `Input` bytes. `NetTests` checks that A's input moves only A's player, and
-that an old sequence number is dropped. A script run shows the server logging each player moving
-from its own client's keys.
+- **`MessageTests`,** all four configurations: `InputNetMessage{0x01020304, 0b1001'0001}` writes
+  exactly 6 bytes (type 5, the sequence in the existing byte order, the actions byte) and reads back
+  the same; 5 bytes and 7 bytes both read as nothing.
+- **`CommandFromHeldActions`,** in the test target that already compiles `game` code: 0 gives zero
+  move and aim; `MoveUp` gives (0, 0, -1); `MoveUp|MoveRight` has length 1 with x > 0 and z < 0;
+  `MoveUp|MoveDown` cancels to zero; an aim bit alone leaves the move zero.
+- **`NetTests`,** x64: after A and B join, a real `Input{1, MoveRight}` from A moves A's command to
+  +x and leaves B's zero. With a filled inbox and no GNS: 3 after 5 is dropped; 5 twice applies
+  once; 3 and 4 in one tick apply 4. Input from a connection with no player writes nothing, and a
+  late input after A leaves is dropped by the sorter.
+- **`scripts/check-input.ps1`:** a headless server, an idle client B, and client A holding D for 1 s
+  through `run-game.ps1`'s key script. The server log shows "player <A> moves" and never
+  "player <B> moves". It takes focus, so Claude asks before each run.
+- The usual task check: `run-tests.bat` in all four configurations, `check-includes.ps1` clean,
+  `run-game.ps1 -Server -Scene 4 -Ticks 600` with 0 warnings and 0 leaked blocks, and
+  `check-join.ps1` 17 of 17.
+
+- **Chose a filled inbox for the sequence checks over real sends,** because it gives the exact order
+  every run, and loopback almost never drops or reorders. One real send covers the whole path.
+- **Chose one driven client and one idle over driving both,** because an idle B that never moves
+  proves "its own client's keys" with half the key sending.
 
 ### What was built
 
@@ -947,6 +1071,53 @@ here use the names from before the recap renames, which the last entry lists.
     them, so the bytes match `WriteU64(ToBits(entity))`.
   - **`GNSClientConnectionEventSystem` still receives the client's messages.** Its comment says so.
     `ClientNetMessageReceiveSystem` exists as an empty placeholder for E5's client split.
+- **E4.6.** `NET::NetSendMode { Reliable, Unreliable }` in `NetMessages.h`, and a required mode on
+  `ServerSocket::Send` and `ClientConnection::Send`. Every existing call passes `Reliable`. Changes
+  from the task:
+  - **A ternary picks the GNS flag, not a `switch`.** Vakarian kept it for two modes. A third mode
+    needs a `switch`, or it falls into `UnreliableNoNagle` with no compiler warning.
+- **E4.7.** `NetMessageType::Input = 5`, `InputNetMessage`, the eight `kInput...` bits, their writer
+  and reader, and the `ReadNetMessage<T>` branch in `net/NetMessages`. `PeekMessageType`'s upper
+  bound moved to `Input`. `CommandFromHeldActions` in `game/PlayerCommand.h` and `.cpp`, tested in
+  `PhysicsTests` beside `FigureEightPath`. Changes from the task:
+  - **`CommandFromHeldActions` reads the named `NET::kInput...` constants, not raw shifts.** The
+    first build used shifts and skipped `1 << 2`, so every later action read its neighbour's bit.
+- **E4.8.** `HeldActionsFromInput` in `game/HeldActions.h` and `.cpp`. `PlayerCommandSystem` is now
+  `LocalPlayerCommandSystem`, and builds its command through `HeldActionsFromInput` and
+  `CommandFromHeldActions`. `SendInputNetMessageSystem` runs in the client's Fixed phase and sends one
+  `InputNetMessage` a step, unreliably, with `nextSequence` starting at 1. Changes from the task:
+  - **`HeldActionsFromInput` has its own file, not `PlayerCommand.cpp`,** because `InputState.h`
+    includes `SDL_scancode.h`, and `PhysicsTests` builds `PlayerCommand.cpp` on Win32 with no SDL.
+  - **The sequence stays a member of the system,** as Bevy 0.20.1's `Local<T>` keeps "a
+    system-private value of T that persists across system calls"
+    ([docs](https://docs.rs/bevy/latest/bevy/ecs/system/struct.Local.html)). ECS.md lets a system
+    own its state, and bans only state shared across rows. A component on the local Mario would
+    reset to 1 when R respawns it, and the server would drop every input until the count caught up
+    with `lastApplied`. A second reader, such as prediction's input history, moves it to a resource.
+- **E4.9.** `InputSequenceComponent` in `game/Components.h`, added to each network player at spawn.
+  The scene inserts `NetMessageInbox<InputNetMessage>` on the server. `ServerNetMessageReceiveSystem`
+  clears and fills it, and `PlayerCommandFromClientSystem` runs in Fixed after
+  `AuthorizeAndCreatePlayerEntities`. Changes from the task:
+  - **The sorter checks for an empty optional first, then switches on `*type`, with no `default:`.**
+    A `switch` on the `std::optional` itself compared a `bool` with each case, so every known type
+    matched `RequestConnection` (1), and no input reached its inbox. Clang flagged it as
+    `switch-bool`. With no `default:`, a new message type with no case gets a compiler warning.
+  - **The move log compares the floats exactly, with no epsilon,** because both values come from
+    `CommandFromHeldActions` on 8 bits: 9 possible directions, the same bits each time, and at least
+    0.29 apart when they differ.
+- **E4.11.** `kPlayerSpawn` in `BossFightScene.cpp` goes to `SpawnPlayer` and to
+  `AuthorizeAndCreatePlayerEntitiesSystem(world, playerSpawn)`, so network players spawn on the floor.
+  `SpawnEntities` skips `SpawnPlayer` on the server. The system's writes mask now lists
+  `InputSequenceComponent`.
+- **E4.12.** `scripts/check-input.ps1`, and its section in tools/build-and-test.md. Changes from the
+  task:
+  - **The script carries its own small key sender, and does not drive clients through
+    `run-game.ps1`,** because `run-game.ps1` starts one game with no client arguments. It keeps only
+    focus and one scancode.
+  - **It sends keys only after checking that A's window holds focus,** so a lost focus fails the
+    check instead of typing D into another window, as a run did on 2026-11-14.
+  - **It also checks that A's player stops,** `moves (0, 0)` after D is released, which proves the
+    input that changes back arrives too.
 
 ### What was checked
 
@@ -982,6 +1153,41 @@ x64 Debug, 0 warnings. After each task, `run-tests.bat` passed in all four confi
   `MessageTests` 29 of 29, with Welcome and PlayerJoined now expecting the version bytes first, and
   `NetTests` 31 of 31. `check-includes.ps1` clean over 213 files, with `NetMessages` and
   `NetMessageInbox.h` in the GNS-free list.
+- **E4.6.** `run-tests.bat` passed in all four configurations with no check added: `NetTests` 31 of
+  31, its three `Send` calls passing `Reliable`. `check-includes.ps1` clean over 213 files.
+  `check-join.ps1` 17 of 17.
+- **E4.7.** `run-tests.bat` passed in all four configurations. `MessageTests` 36, with 7 new: the
+  bytes `05 01 02 03 04 91`, the read-back directly and through `ReadNetMessage<InputNetMessage>`,
+  5 and 7 bytes refused, Input bytes refused as a RequestConnection, and `PeekMessageType` knowing
+  types 1 to 5 and refusing 6. `PhysicsTests` 251, with 16 new for `CommandFromHeldActions`: each
+  bit alone, each half leaving the other zero, the two diagonals at length 1, opposite bits
+  cancelling, and all eight bits giving zero. The tests found one bug before it shipped: moving right
+  read `kInputAimRight`. `check-includes.ps1` clean over 215 files.
+- **E4.8.** x64 Debug with 0 warnings, and `run-tests.bat` passed in all four configurations with no
+  check added. `check-includes.ps1` clean over 219 files. The review found two bugs before they
+  shipped: the sender was added to Update, and `nextSequence` never grew. `check-join.ps1` 17 of 17,
+  with 4,454 "dropped a message" lines in the server log: the inputs arrive, and the sorter drops
+  them until E4.9 adds their inbox. The offline `run-game.ps1 -Scene 4` run holding D hung before its
+  first step and took no screenshot. Closed by hand, the game showed 0 warnings, 0 errors, 0 asserts
+  and 0 leaked blocks, but the run does not prove the local Mario moves. Vakarian then played it by
+  hand, and the local Mario moved.
+- **E4.9.** x64 Debug with 0 warnings, and `run-tests.bat` passed in all four configurations.
+  `NetTests` 46, with 15 new. Over loopback, A's real `Input{1, MoveRight}` makes the server log
+  "player A moves (1, 0)", sets A's command to +x and `lastApplied` to 1, leaves B's command zero,
+  and drops nothing. With a filled inbox and no GNS: 5 applies; 3 after it and a repeated 5 drop; 6
+  twice in one tick applies once; 8 then 7 in one tick applies 8; an input from a connection with no
+  player writes nothing; an empty tick keeps the command; a newer input with the same direction
+  applies and logs nothing. `check-includes.ps1` clean over 221 files. `check-join.ps1` 17 of 17,
+  with 0 "dropped a message" lines, down from E4.8's 4,454. `run-game.ps1 -Server -Scene 4 -Ticks
+  600` with 0 warnings, 0 asserts and 0 leaked blocks.
+- **E4.11.** `run-tests.bat` passed in all four configurations. `NetTests` 47, with 1 new: A's player
+  spawns at the test's `(0, 1, 5)`. `check-includes.ps1` clean over 221 files. `run-game.ps1 -Server
+  -Scene 4 -Ticks 600` with 0 warnings and 0 leaked blocks, and world allocations down from 29 to 23
+  without the offline Mario. `check-join.ps1` 17 of 17.
+- **E4.12.** `check-input.ps1` 13 of 13 on its first run: B welcomed as 25:1 and A as 27:1, the
+  server logged "player 27:1 moves (1, 0)" and then "moves (0, 0)", nothing for 25:1, 0 dropped
+  messages, and 0 leaked blocks and 0 warnings in all three processes. This is the epic's "done
+  when": the server logs each player moving from its own client's keys.
 
 ## E5. Snapshots as unreliable messages
 
@@ -1009,6 +1215,25 @@ per snapshot in the frame arena, and a stored map kept in sync, as bevy_replicon
 does ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/server_entity_map/struct.ServerEntityMap.html)).
 The profile needs the snapshot layout first.
 
+**Which Mario is the client's own, from E4's design talk.** No code reads it yet: with no
+prediction and a fixed camera, every mirrored Mario updates the same way. The first reader decides
+it, such as a highlight, a UI or prediction. Two options then. The client stores the `ServerEntity`
+from its Welcome and tags the matching entry, which costs nothing per snapshot. Or each snapshot
+entry carries an "owned by you" bit, as Unreal sends each connection its own role
+(`AutonomousProxy`, from memory). The bit needs a snapshot built per client, so it is free only if
+E5's delta against each client's acknowledgment already builds one. E4.8 stores nothing: the client
+sends input from Connected, and the server drops it until the player exists. bevy_replicon 0.45.9
+gives a client no "my player" either; the game marks it
+([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)).
+
+**Names for server-to-client data, from E4's design talk.** Follow bevy_replicon 0.45.9, which marks
+what the server sends with `Replicated` and inserts `Remote` "on every replicated entity" on the
+client. A `ReplicatedTag` on a server entity puts it in the snapshots, and a `RemoteTag` on the
+client's copy says the server owns its data. They are tags on the normal entities, not new types,
+so one tag covers players, the boss and projectiles. A system like `ApplySnapshotSystem` writes the
+copies' transforms. Client-to-server systems say `FromClient`, as E4.9's
+`PlayerCommandFromClientSystem` does. E5's design talk settles the final names.
+
 **Bandwidth, from E4's prototype and Valve's pages.** The raw layout (every entity's full state,
 raw floats) is the cost, not the id. E4.4's `NetBench` numbers at 30 snapshots a second: 110
 entities 124 KB/s per client, 1,000 entities 1,295 KB/s. The fight holds about 28 networked
@@ -1022,8 +1247,10 @@ Source gets there with three things, which E5's layout should weigh in this orde
 ([Networking Entities](https://developer.valvesoftware.com/wiki/Networking_Entities)):
 
 1. **Delta against the last snapshot the client acknowledged.** Only changed fields travel, and a
-   full snapshot goes only at the start or after heavy loss. The acknowledgment is the same one
-   E4.10's lost inputs need, so design the two together.
+   full snapshot goes only at the start or after heavy loss. The client acknowledges snapshots,
+   client to server. Input repeats would need the opposite one: the server acknowledging inputs.
+   Each can ride in the other side's message (the snapshot carries "last input applied", the input
+   carries "last snapshot received"), so design them together, as two fields.
 2. **A bit width per field.** A world coordinate takes up to 21 bits, a normal 12. One moving
    player's update came to 19 bytes, against 37 in our stand-in.
 3. **Interest filtering.** Only entities a client can see or hear are sent.

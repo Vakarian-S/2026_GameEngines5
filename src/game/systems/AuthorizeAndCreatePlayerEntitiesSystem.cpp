@@ -13,11 +13,13 @@
 #include "net/ServerSocket.h"
 #include "physics/Components.h"
 
-AuthorizeAndCreatePlayerEntitiesSystem::AuthorizeAndCreatePlayerEntitiesSystem(World& world) :
+AuthorizeAndCreatePlayerEntitiesSystem::AuthorizeAndCreatePlayerEntitiesSystem(
+    World& world, const MATH::Vec3& playerSpawn_) :
     System("AuthorizeAndCreatePlayerEntities", COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>(),
            COMPONENTS::MaskOf<TransformComponent, PHYSICS::VelocityComponent, PlayerCommandComponent,
-                              OwningConnectionComponent, AuthorizedConnectionTag>()),
-    authorizedConnections(world, COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>())
+                              OwningConnectionComponent, AuthorizedConnectionTag, InputSequenceComponent>()),
+    authorizedConnections(world, COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>()),
+    playerSpawn(playerSpawn_)
 {
 }
 
@@ -33,13 +35,17 @@ void AuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& context)
         /* ========== Ignore Duplicate Connections ========== */
         const Entity serverConnectionEntity = FromBits(userData);
         const bool hasAuthorizedConnection = world.HasComponent<AuthorizedConnectionTag>(serverConnectionEntity);
-        const bool hasJoinedThisFrame = std::ranges::any_of(joinedThisRun, [serverConnectionEntity](const JoinedConnection& joined)
-        {
-            return joined.entity.index == serverConnectionEntity.index && joined.entity.version == serverConnectionEntity.version;
-        });
+        const bool hasJoinedThisFrame = std::ranges::any_of(joinedThisRun,
+                                                            [serverConnectionEntity](const JoinedConnection& joined)
+                                                            {
+                                                                return joined.entity.index == serverConnectionEntity.
+                                                                    index && joined.entity.version ==
+                                                                    serverConnectionEntity.version;
+                                                            });
         if (hasAuthorizedConnection || hasJoinedThisFrame)
         {
-            std::cout << "[Server] dropped a message from connection " << serverConnectionEntity.index << ":" << serverConnectionEntity.version << "\n";
+            std::cout << "[Server] dropped a message from connection " << serverConnectionEntity.index << ":" <<
+                serverConnectionEntity.version << "\n";
             continue;
         }
 
@@ -54,16 +60,18 @@ void AuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& context)
 
         /* ========== Create Client Player Entity ========== */
         const auto [index, version] = context.commands.CreateEntity(
-            TransformComponent{.position = MATH::Vec3(0.f, 0.f, 5.f)},
+            TransformComponent{.position = playerSpawn},
             PHYSICS::VelocityComponent{},
             PlayerCommandComponent{},
-            OwningConnectionComponent{.connectionEntity = serverConnectionEntity}
+            OwningConnectionComponent{.connectionEntity = serverConnectionEntity},
+            InputSequenceComponent{}
         );
         context.commands.AddComponent<AuthorizedConnectionTag>(serverConnectionEntity);
 
         /* ========== Notify client it has Joined ========== */
         const NET::ServerEntity connectedPlayerServerEntity{.index = index, .version = version};
-        server.Send(gnsConnectionHandle, NET::WriteNetMessage(NET::WelcomeNetMessage{connectedPlayerServerEntity}));
+        server.Send(gnsConnectionHandle, NET::WriteNetMessage(NET::WelcomeNetMessage{connectedPlayerServerEntity}),
+                    NET::NetSendMode::Reliable);
 
         /* ========== Notify other clients a new client has joined ========== */
         const std::vector<std::byte> playerJoinedNetMessage = NET::WriteNetMessage(NET::PlayerJoinedNetMessage{
@@ -72,13 +80,18 @@ void AuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& context)
         authorizedConnections.ForEachChunk([&server, &playerJoinedNetMessage](ChunkView chunk)
         {
             const ConnectionComponent* others = chunk.Column<ConnectionComponent>();
-            for (std::uint32_t row = 0; row < chunk.Count(); ++row) server.Send(others[row].gnsConnectionHandle, playerJoinedNetMessage);
+            for (std::uint32_t row = 0; row < chunk.Count(); ++row)
+                server.Send(
+                    others[row].gnsConnectionHandle, playerJoinedNetMessage, NET::NetSendMode::Reliable);
         });
         /* ========== Notify clients joining this frame that a new client has joined ========== */
-        for (const auto& [entity, connection] : joinedThisRun) server.Send(connection, playerJoinedNetMessage);
+        for (const auto& [entity, connection] : joinedThisRun)
+            server.Send(
+                connection, playerJoinedNetMessage, NET::NetSendMode::Reliable);
         joinedThisRun.push_back({serverConnectionEntity, gnsConnectionHandle});
 
-        std::cout << "[Server] connection " << serverConnectionEntity.index << ":" << serverConnectionEntity.version << " joined as player "
+        std::cout << "[Server] connection " << serverConnectionEntity.index << ":" << serverConnectionEntity.version <<
+            " joined as player "
             << index << ":" << version << "\n";
     }
 }

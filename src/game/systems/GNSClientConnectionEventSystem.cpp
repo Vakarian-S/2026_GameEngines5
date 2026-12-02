@@ -24,7 +24,7 @@ void GNSClientConnectionEventSystem::Run(const SystemContext& context)
         if (event.state == NET::ConnectionState::Connected)
         {
             std::cout << "[Client] connected, sending Hello\n";
-            clientConnection.Send(NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion}));
+            clientConnection.Send(NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion}), NET::NetSendMode::Reliable);
         }
         else if (event.state == NET::ConnectionState::ClosedByPeer ||
                  event.state == NET::ConnectionState::ProblemDetectedLocally)

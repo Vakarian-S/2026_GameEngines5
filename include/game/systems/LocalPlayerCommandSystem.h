@@ -5,12 +5,12 @@
 
 class World;
 
-/** Turns this machine's keys into the local player's PlayerCommandComponent, once per frame in Update. The only writer of PlayerCommandComponent */
-class PlayerCommandSystem : public System
+/** Turns this machine's keys into the local player's PlayerCommandComponent, once per frame in Update. */
+class LocalPlayerCommandSystem : public System
 {
 public:
     /** @param world the world whose local player this system drives */
-    explicit PlayerCommandSystem(World& world);
+    explicit LocalPlayerCommandSystem(World& world);
 
     void Run(const SystemContext& context) override;
 

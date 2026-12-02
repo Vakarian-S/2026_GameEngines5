@@ -106,6 +106,8 @@ int main()
         Check("PlayerLeft { FFFFFFFF, FFFFFFFF } is 04 and eight FF",
               NET::WriteNetMessage(NET::PlayerLeftNetMessage{{0xFFFFFFFFu, 0xFFFFFFFFu}}) ==
               Bytes({4, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}));
+        Check("Input { sequence 0x01020304, actions 0b1001'0001 } is 05 01 02 03 04 91, six bytes",
+              NET::WriteNetMessage(NET::InputNetMessage{0x01020304, 0b1001'0001}) == Bytes({5, 1, 2, 3, 4, 0x91}));
     }
 
     std::cout << "\nTEST CASE: each message round-trips\n";
@@ -119,6 +121,10 @@ int main()
         Check("PlayerJoined", joined && joined->player.index == 42 && joined->player.version == 1);
         const auto left = NET::ReadPlayerLeftNetMessage(NET::WriteNetMessage(NET::PlayerLeftNetMessage{{43, 2}}));
         Check("PlayerLeft", left && left->player.index == 43 && left->player.version == 2);
+        const auto input = NET::ReadInputNetMessage(NET::WriteNetMessage(NET::InputNetMessage{0xFFFFFFFEu, 0xFF}));
+        Check("Input, with the largest sequence and every action bit", input && input->sequence == 0xFFFFFFFEu && input->heldActions == 0xFF);
+        const auto viaTemplate = NET::ReadNetMessage<NET::InputNetMessage>(NET::WriteNetMessage(NET::InputNetMessage{7, 0b0000'1001}));
+        Check("Input through ReadNetMessage<InputNetMessage>", viaTemplate && viaTemplate->sequence == 7 && viaTemplate->heldActions == 0b0000'1001);
     }
 
     std::cout << "\nTEST CASE: a bad message reads as no value\n";
@@ -138,23 +144,33 @@ int main()
         Check("Welcome bytes read as a RequestConnection", !NET::ReadRequestConnectionNetMessage(welcome));
         Check("PlayerLeft bytes read as a PlayerJoined", !NET::ReadPlayerJoinedNetMessage(NET::WriteNetMessage(NET::PlayerLeftNetMessage{{9, 1}})));
         Check("an empty message read as a RequestConnection", !NET::ReadRequestConnectionNetMessage({}));
+
+        const std::vector<std::byte> input = NET::WriteNetMessage(NET::InputNetMessage{1, 1});
+        const std::vector<std::byte> fiveBytes(input.begin(), input.end() - 1);
+        Check("an Input cut to 5 bytes", !NET::ReadInputNetMessage(fiveBytes));
+        std::vector<std::byte> sevenBytes = input;
+        sevenBytes.push_back(std::byte{0});
+        Check("an Input with a 7th byte", !NET::ReadInputNetMessage(sevenBytes));
+        Check("Input bytes read as a RequestConnection", !NET::ReadRequestConnectionNetMessage(input));
     }
 
-    std::cout << "\nTEST CASE: PeekMessageType knows types 1 to 4 and nothing else\n";
+    std::cout << "\nTEST CASE: PeekMessageType knows types 1 to 5 and nothing else\n";
     {
         Check("an empty message has no type", !NET::PeekMessageType({}));
         Check("type 0 is refused, so a zeroed message is never valid", !NET::PeekMessageType(Bytes({0})));
-        Check("type 5 is refused", !NET::PeekMessageType(Bytes({5})));
+        Check("type 6 is refused", !NET::PeekMessageType(Bytes({6})));
         Check("type 255 is refused", !NET::PeekMessageType(Bytes({255})));
         bool allKnown = true;
-        for (int type = 1; type <= 4; ++type)
+        for (int type = 1; type <= 5; ++type)
         {
             const auto peeked = NET::PeekMessageType(Bytes({type}));
             allKnown = allKnown && peeked && static_cast<int>(*peeked) == type;
         }
-        Check("types 1 to 4 are known", allKnown);
+        Check("types 1 to 5 are known", allKnown);
         const auto peeked = NET::PeekMessageType(NET::WriteNetMessage(NET::WelcomeNetMessage{{1, 2}}));
         Check("a written Welcome peeks as Welcome", peeked && *peeked == NET::NetMessageType::Welcome);
+        const auto peekedInput = NET::PeekMessageType(NET::WriteNetMessage(NET::InputNetMessage{1, 0}));
+        Check("a written Input peeks as Input, so the sorter will not drop it", peekedInput && *peekedInput == NET::NetMessageType::Input);
     }
 
     std::cout << "\n" << (failures == 0 ? Pass : Fail) << checks - failures << " of " << checks

@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <span>
@@ -25,6 +26,8 @@
 #include <thread>
 #include <vector>
 
+#include "Vector.h"
+#include "core/Components.h"
 #include "ecs/Phase.h"
 #include "ecs/Query.h"
 #include "ecs/SystemRegistry.h"
@@ -33,6 +36,7 @@
 #include "game/systems/GNSServerConnectionEventSystem.h"
 #include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
 #include "game/systems/GNSClientConnectionEventSystem.h"
+#include "game/systems/PlayerCommandFromClientSystem.h"
 #include "game/systems/ServerNetMessageReceiveSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
@@ -56,6 +60,8 @@ namespace
     constexpr int kMaxFrames = 300;
     /** The test server's player cap. Small, so the full case needs only two clients */
     constexpr std::uint32_t kMaxPlayers = 2;
+    /** The test server's spawn point. Not the origin, so a player left at (0, 0, 0) fails the check */
+    constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(0.0f, 1.0f, 5.0f);
 
     /** Prints one named expectation, and remembers whether it held. */
     void Check(const char* what, const bool held)
@@ -123,10 +129,37 @@ namespace
         auto server = std::make_unique<Side>(Phase::Fixed);
         server->world.GetResources().Insert<NET::ServerSocket>(kPort);
         server->world.GetResources().Insert<NET::NetMessageInbox<NET::RequestConnectionNetMessage>>();
+        server->world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
         server->systems.Add(Phase::Fixed, std::make_unique<GNSServerConnectionEventSystem>(server->world, kMaxPlayers));
         server->systems.Add(Phase::Fixed, std::make_unique<ServerNetMessageReceiveSystem>());
-        server->systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(server->world));
+        server->systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(server->world, kPlayerSpawn));
+        server->systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(server->world));
         return server;
+    }
+
+    /** @return the entity a log name such as "26:1" names, or Entity{} when the name does not parse */
+    Entity EntityFromName(const std::string& name)
+    {
+        const std::size_t colon = name.find(':');
+        if (colon == std::string::npos) return Entity{};
+        try
+        {
+            return Entity{
+                .index = static_cast<std::uint32_t>(std::stoul(name.substr(0, colon))),
+                .version = static_cast<std::uint32_t>(std::stoul(name.substr(colon + 1)))
+            };
+        }
+        catch (const std::exception&)
+        {
+            return Entity{};
+        }
+    }
+
+    /** @return the move direction's x of the player a log name names, or -99 when it has no command */
+    float MoveXOf(World& world, const std::string& name)
+    {
+        const PlayerCommandComponent* command = world.GetComponent<PlayerCommandComponent>(EntityFromName(name));
+        return command ? command->moveDirection.x : -99.0f;
     }
 
     /** @return a client side connecting to the test server, built as BossFightScene builds one */
@@ -229,6 +262,10 @@ int main()
               !nameA.empty() && server->Count("joined as player " + nameA + "\n") == 1);
         Check("the server holds one connection and one player",
               CountConnections(serverWorld) == 1 && CountPlayers(serverWorld) == 1);
+        const TransformComponent* spawnA = serverWorld.GetComponent<TransformComponent>(EntityFromName(nameA));
+        Check("A's player spawns at the spawn point the scene passes, (0, 1, 5)",
+              spawnA && spawnA->position.x == kPlayerSpawn.x && spawnA->position.y == kPlayerSpawn.y &&
+              spawnA->position.z == kPlayerSpawn.z);
 
         std::cout << "\nTEST CASE: client B joins, and A hears about it\n";
         std::unique_ptr<Side> clientB = MakeClient();
@@ -245,6 +282,26 @@ int main()
               CountConnections(serverWorld) == 2 && CountPlayers(serverWorld) == 2);
         Check("each client sent one Hello, though every World saw every event",
               clientA->Count("sending Hello") == 1 && clientB->Count("sending Hello") == 1);
+
+        std::cout << "\nTEST CASE: A's input moves only A's player\n";
+        {
+            auto& connectionA = clientA->world.GetResources().Get<NET::ClientConnection>();
+            Check("A sends Input { 1, MoveRight } unreliably",
+                  connectionA.Send(NET::WriteNetMessage(NET::InputNetMessage{1, NET::kInputMoveRight}),
+                                   NET::NetSendMode::Unreliable));
+            /* Loopback almost never drops a packet, so a miss here means the input path is broken */
+            const bool moved = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                return server->Count("player " + nameA + " moves (1, 0)") == 1;
+            });
+            Check("the server logs A's player moving right", moved);
+            Check("A's player's command points along +x", MoveXOf(serverWorld, nameA) == 1.0f);
+            Check("B's player's command stays zero", MoveXOf(serverWorld, nameB) == 0.0f);
+            Check("B's player logs no move", server->Count("player " + nameB + " moves") == 0);
+            const InputSequenceComponent* sequenceA = serverWorld.GetComponent<InputSequenceComponent>(EntityFromName(nameA));
+            Check("A's player records sequence 1 as applied", sequenceA && sequenceA->lastApplied == 1);
+            Check("the server sorted the input, so it dropped nothing", server->Count("dropped a message") == 0);
+        }
 
         std::cout << "\nTEST CASE: client A leaves\n";
         clientA.reset();
@@ -269,7 +326,8 @@ int main()
             NET::ClientConnection stranger("127.0.0.1:" + std::to_string(kPort));
             Check("the stranger connects", Pump(library, {server.get()}, [&] { return IsConnected(stranger); }));
             Check("the stranger's Hello with the next version is sent",
-                  stranger.Send(NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion + 1})));
+                  stranger.Send(NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion + 1}),
+                                NET::NetSendMode::Reliable));
             const bool closed = Pump(library, {server.get()}, [&] { return !CloseReason(stranger).empty(); });
             Check("the server closes the stranger", closed);
             Check("the close says why: wrong protocol version",
@@ -286,7 +344,8 @@ int main()
             Check("the client connects", Pump(library, {server.get()}, [&] { return IsConnected(twice); }));
             /* Both leave together, so they most likely land in one tick, before the tag lands at playback */
             const std::vector<std::byte> hello = NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion});
-            Check("both Hellos are sent", twice.Send(hello) && twice.Send(hello));
+            Check("both Hellos are sent", twice.Send(hello, NET::NetSendMode::Reliable) &&
+                                           twice.Send(hello, NET::NetSendMode::Reliable));
             const bool handled = Pump(library, {server.get()}, [&]
             {
                 return server->Count("dropped a message") == dropsBefore + 1;
@@ -329,6 +388,59 @@ int main()
             full.clear();
             const bool empty = Pump(library, {server.get()}, [&] { return CountConnections(serverWorld) == 0; });
             Check("both leave, and the server drops to zero", empty && CountPlayers(serverWorld) == 0);
+        }
+
+        std::cout << "\nTEST CASE: PlayerCommandFromClientSystem drops old and repeated inputs, with no GNS\n";
+        {
+            /* The test fills the inbox itself, so every tick sees the exact order it sets */
+            Side side(Phase::Fixed);
+            World& world = side.world;
+            auto& [entries] = world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
+            side.systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(world));
+
+            const Entity connection = world.CreateEntity(ConnectionComponent{.gnsConnectionHandle = 1});
+            const Entity stranger = world.CreateEntity(ConnectionComponent{.gnsConnectionHandle = 2});
+            const Entity player = world.CreateEntity(PlayerCommandComponent{},
+                                                     OwningConnectionComponent{.connectionEntity = connection},
+                                                     InputSequenceComponent{});
+            const auto tick = [&](const std::initializer_list<NET::InputNetMessage> messages, const Entity from)
+            {
+                entries.clear();
+                for (const NET::InputNetMessage& message : messages) entries.push_back({ToBits(from), 1, message});
+                side.Run();
+            };
+            const auto moveX = [&] { return world.GetComponent<PlayerCommandComponent>(player)->moveDirection.x; };
+            const auto moveZ = [&] { return world.GetComponent<PlayerCommandComponent>(player)->moveDirection.z; };
+            const auto lastApplied = [&] { return world.GetComponent<InputSequenceComponent>(player)->lastApplied; };
+
+            tick({{5, NET::kInputMoveRight}}, connection);
+            Check("sequence 5 applies: the command points along +x", moveX() == 1.0f && lastApplied() == 5);
+
+            tick({{3, NET::kInputMoveLeft}}, connection);
+            Check("3 after 5 is dropped: the command stays +x", moveX() == 1.0f && lastApplied() == 5);
+
+            tick({{5, NET::kInputMoveLeft}}, connection);
+            Check("5 again is dropped as a repeat", moveX() == 1.0f && lastApplied() == 5);
+
+            const std::size_t movesBefore = side.Count(" moves (");
+            tick({{6, NET::kInputMoveUp}, {6, NET::kInputMoveUp}}, connection);
+            Check("6 twice in one tick applies once", moveZ() == -1.0f && lastApplied() == 6 &&
+                  side.Count(" moves (") == movesBefore + 1);
+
+            /* The newer one comes first, so the system must pick the highest, not the last */
+            tick({{8, NET::kInputMoveLeft}, {7, NET::kInputMoveDown}}, connection);
+            Check("8 and 7 in one tick apply 8, the newest", moveX() == -1.0f && moveZ() == 0.0f && lastApplied() == 8);
+
+            tick({{100, NET::kInputMoveRight}}, stranger);
+            Check("an input from a connection with no player writes nothing", moveX() == -1.0f && lastApplied() == 8);
+
+            tick({}, connection);
+            Check("a tick with no input keeps the last command", moveX() == -1.0f && lastApplied() == 8);
+
+            const std::size_t movesBeforeSame = side.Count(" moves (");
+            tick({{9, NET::kInputMoveLeft}}, connection);
+            Check("a newer input with the same direction applies, and logs no move",
+                  lastApplied() == 9 && side.Count(" moves (") == movesBeforeSame);
         }
     }
     catch (const std::exception& error)

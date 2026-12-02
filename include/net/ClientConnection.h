@@ -34,11 +34,12 @@ namespace NET
         [[nodiscard]] std::uint32_t GetServerConnectionHandle() const { return serverGNSConnectionHandle; }
 
         /**
-         * Sends a message to the connected server's GNS Connection Handle with the reliable flag on.
+         * Sends a message to the connected server's GNS Connection Handle with the given send mode.
          * @param bytes The Data to send
+         * @param netSendMode Message send mode, reliable or unreliable
          * @return false if the send was not successful.
          */
-        bool Send(std::span<const std::byte> bytes);
+        bool Send(std::span<const std::byte> bytes, NetSendMode netSendMode);
 
         /**
          * Retrieves all the messages received from the server's connection, storing them on our own vector of

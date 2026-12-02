@@ -36,13 +36,14 @@ bool NET::ServerSocket::Accept(const std::uint32_t gnsConnectionHandle) const
     return SteamNetworkingSockets()->SetConnectionPollGroup(gnsConnectionHandle, pollGroup);
 }
 
-bool NET::ServerSocket::Send(const std::uint32_t gnsConnectionHandle, const std::span<const std::byte> bytes)
+bool NET::ServerSocket::Send(const std::uint32_t gnsConnectionHandle, const std::span<const std::byte> bytes,
+                             const NetSendMode netSendMode)
 {
     const EResult result = SteamNetworkingSockets()->SendMessageToConnection(
         gnsConnectionHandle,
         bytes.data(),
         static_cast<std::uint32_t>(bytes.size()),
-        k_nSteamNetworkingSend_Reliable,
+        netSendMode == NetSendMode::Reliable ? k_nSteamNetworkingSend_Reliable : k_nSteamNetworkingSend_UnreliableNoNagle,
         nullptr);
     return result == k_EResultOK;
 }

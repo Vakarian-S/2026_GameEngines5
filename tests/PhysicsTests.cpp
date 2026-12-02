@@ -18,6 +18,8 @@
 #include "core/Components.h"
 #include "core/VectorMath.h"
 #include "game/FigureEightPath.h"
+#include "game/PlayerCommand.h"
+#include "net/NetMessages.h"
 #include "physics/Collision3D.h"
 #include "physics/Components.h"
 #include "physics/Quadratic.h"
@@ -1273,6 +1275,47 @@ int main()
               PHYSICS::Overlap(origin, half, diagonal, half) &&
               !PHYSICS::Overlap(origin, PHYSICS::SphereColliderComponent{.radius = 0.2f}, diagonal,
                                 PHYSICS::SphereColliderComponent{.radius = 0.2f}));
+    }
+
+    std::cout << "\nTEST CASE: CommandFromHeldActions turns each action bit into its direction\n";
+    {
+        const MATH::Vec3 zero(0.0f, 0.0f, 0.0f);
+        const auto move = [](const std::uint8_t actions) { return CommandFromHeldActions(actions).moveDirection; };
+        const auto aim = [](const std::uint8_t actions) { return CommandFromHeldActions(actions).aimDirection; };
+
+        const PlayerCommandComponent none = CommandFromHeldActions(0);
+        Check("no actions: move and aim are both zero", Near(none.moveDirection, zero) && Near(none.aimDirection, zero));
+
+        /* W is up the screen, which is -z from the overhead camera */
+        Check("MoveUp is (0, 0, -1)", Near(move(NET::kInputMoveUp), MATH::Vec3(0.0f, 0.0f, -1.0f)));
+        Check("MoveDown is (0, 0, 1)", Near(move(NET::kInputMoveDown), MATH::Vec3(0.0f, 0.0f, 1.0f)));
+        Check("MoveLeft is (-1, 0, 0)", Near(move(NET::kInputMoveLeft), MATH::Vec3(-1.0f, 0.0f, 0.0f)));
+        Check("MoveRight is (1, 0, 0)", Near(move(NET::kInputMoveRight), MATH::Vec3(1.0f, 0.0f, 0.0f)));
+        Check("AimUp is (0, 0, -1)", Near(aim(NET::kInputAimUp), MATH::Vec3(0.0f, 0.0f, -1.0f)));
+        Check("AimDown is (0, 0, 1)", Near(aim(NET::kInputAimDown), MATH::Vec3(0.0f, 0.0f, 1.0f)));
+        Check("AimLeft is (-1, 0, 0)", Near(aim(NET::kInputAimLeft), MATH::Vec3(-1.0f, 0.0f, 0.0f)));
+        Check("AimRight is (1, 0, 0)", Near(aim(NET::kInputAimRight), MATH::Vec3(1.0f, 0.0f, 0.0f)));
+
+        /* A bit read by the wrong half moves the player when the client only aims, or the other way round */
+        bool moveBitsLeaveAimZero = true;
+        for (const std::uint8_t bit : {NET::kInputMoveUp, NET::kInputMoveDown, NET::kInputMoveLeft, NET::kInputMoveRight})
+            moveBitsLeaveAimZero = moveBitsLeaveAimZero && Near(aim(bit), zero);
+        Check("each move bit leaves the aim zero", moveBitsLeaveAimZero);
+        bool aimBitsLeaveMoveZero = true;
+        for (const std::uint8_t bit : {NET::kInputAimUp, NET::kInputAimDown, NET::kInputAimLeft, NET::kInputAimRight})
+            aimBitsLeaveMoveZero = aimBitsLeaveMoveZero && Near(move(bit), zero);
+        Check("each aim bit leaves the move zero", aimBitsLeaveMoveZero);
+
+        const float diagonal = 1.0f / std::sqrt(2.0f);
+        Check("MoveUp with MoveRight is (0.707, 0, -0.707), length 1",
+              Near(move(NET::kInputMoveUp | NET::kInputMoveRight), MATH::Vec3(diagonal, 0.0f, -diagonal)));
+        Check("AimDown with AimLeft is (-0.707, 0, 0.707), length 1",
+              Near(aim(NET::kInputAimDown | NET::kInputAimLeft), MATH::Vec3(-diagonal, 0.0f, diagonal)));
+
+        Check("MoveUp with MoveDown cancels to zero", Near(move(NET::kInputMoveUp | NET::kInputMoveDown), zero));
+        Check("MoveLeft with MoveRight cancels to zero", Near(move(NET::kInputMoveLeft | NET::kInputMoveRight), zero));
+        const PlayerCommandComponent all = CommandFromHeldActions(0xFF);
+        Check("all eight bits cancel both directions to zero", Near(all.moveDirection, zero) && Near(all.aimDirection, zero));
     }
 
     std::cout << "\n" << (failures ? Fail : Pass)

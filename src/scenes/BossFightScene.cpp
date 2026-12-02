@@ -17,9 +17,11 @@
 #include "game/systems/FigureEightPathSystem.h"
 #include "game/systems/ClampToArenaSystem.h"
 #include "game/systems/GNSClientConnectionEventSystem.h"
-#include "game/systems/PlayerCommandSystem.h"
+#include "game/systems/LocalPlayerCommandSystem.h"
+#include "game/systems/PlayerCommandFromClientSystem.h"
 #include "game/systems/PlayerMoveSystem.h"
 #include "game/systems/ProjectileHitSystem.h"
+#include "game/systems/SendInputNetMessageSystem.h"
 #include "game/systems/ServerNetMessageReceiveSystem.h"
 #include "game/systems/ShootSystem.h"
 #include "net/ClientConnection.h"
@@ -78,6 +80,8 @@ namespace
     constexpr float kFloorThickness = 0.1f;
     /** The floor's top face. The player, the walls and everything on them stand on it */
     constexpr float kFloorTop = kFloorCenterY + kFloorThickness * 0.5f;
+    /** Position where the players spawn on the arena */
+    constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(0.f, kFloorTop - kPlayerMeshBottom, 5.f);
 
     /** Height of the low walls around the arena */
     constexpr float kWallHeight = 1.0f;
@@ -191,9 +195,11 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         world.GetResources().Insert<NET::ServerSocket>(network.port);
         world.GetResources().Insert<NET::ConnectionEventQueue>();
         world.GetResources().Insert<NET::NetMessageInbox<NET::RequestConnectionNetMessage>>();
+        world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
         systems.Add(Phase::Fixed, std::make_unique<GNSServerConnectionEventSystem>(world, kMaxPlayers));
         systems.Add(Phase::Fixed, std::make_unique<ServerNetMessageReceiveSystem>());
-        systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(world, kPlayerSpawn));
+        systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(world));
     }
     else if (network.role == NetworkRole::Client)
     {
@@ -202,6 +208,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         world.GetResources().Insert<NET::ClientConnection>(address);
         world.GetResources().Insert<NET::ConnectionEventQueue>();
         systems.Add(Phase::Update, std::make_unique<GNSClientConnectionEventSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<SendInputNetMessageSystem>());
     }
 
     /* ======== Systems ======== */
@@ -213,7 +220,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     systems.Add(Phase::Fixed, std::make_unique<LifespanSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<ProjectileHitSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<BossDeathSystem>(world));
-    systems.Add(Phase::Update, std::make_unique<PlayerCommandSystem>(world));
+    systems.Add(Phase::Update, std::make_unique<LocalPlayerCommandSystem>(world));
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
     drawColliders = systems.Add(Phase::Extract, std::make_unique<DrawCollidersSystem>(world));
     systems.SetEnabled(drawColliders, false);
@@ -232,11 +239,16 @@ void BossFightScene::HandleEvents(const SDL_Event& sdlEvent)
 
 void BossFightScene::SpawnEntities()
 {
+    const NetworkRole role = world.GetResources().Get<NetworkSettings>().role;
+
     SpawnFloor();
     SpawnWalls();
     SpawnColumns();
     SpawnTorches();
-    SpawnPlayer();
+    if (role != NetworkRole::Server)
+    {
+        SpawnPlayer();
+    }
     SpawnBoss();
 }
 
@@ -336,7 +348,7 @@ void BossFightScene::SpawnTorches()
 void BossFightScene::SpawnPlayer()
 {
     world.CreateEntity(
-        TransformComponent{.position = MATH::Vec3(0.f, kFloorTop - kPlayerMeshBottom, 5.f)},
+        TransformComponent{.position = kPlayerSpawn},
         PHYSICS::VelocityComponent{},
         playerRenderable,
         PlayerCommandComponent{},
