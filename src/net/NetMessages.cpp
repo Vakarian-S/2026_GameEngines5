@@ -65,7 +65,7 @@ std::optional<NET::NetMessageType> NET::PeekMessageType(const std::span<const st
     if (bytes.empty()) return std::nullopt;
     const auto value = std::to_integer<std::uint8_t>(bytes[0]);
     if (value < static_cast<std::uint8_t>(NetMessageType::RequestConnection) || value > static_cast<std::uint8_t>(
-        NetMessageType::PlayerLeft))
+        NetMessageType::Input))
         return std::nullopt;
     return static_cast<NetMessageType>(value);
 }
@@ -95,6 +95,14 @@ std::vector<std::byte> NET::WriteNetMessage(const PlayerLeftNetMessage& message)
 {
     ByteWriter writer = Begin(NetMessageType::PlayerLeft);
     WriteServerEntity(writer, message.player);
+    return writer.TakeBytes();
+}
+
+std::vector<std::byte> NET::WriteNetMessage(const InputNetMessage& message)
+{
+    ByteWriter writer = Begin(NetMessageType::Input);
+    writer.WriteU32(message.sequence);
+    writer.WriteU8(message.heldActions);
     return writer.TakeBytes();
 }
 
@@ -128,4 +136,12 @@ std::optional<NET::PlayerLeftNetMessage> NET::ReadPlayerLeftNetMessage(const std
     if (!IsExpectedNetMessageType(reader, NetMessageType::PlayerLeft)) return std::nullopt;
     const PlayerLeftNetMessage message{.player = ReadServerEntity(reader)};
     return FinishReadingNetMessage(reader, message);
+}
+
+std::optional<NET::InputNetMessage> NET::ReadInputNetMessage(const std::span<const std::byte> bytes)
+{
+    ByteReader reader(bytes);
+    if (!IsExpectedNetMessageType(reader, NetMessageType::Input)) return std::nullopt;
+    const InputNetMessage message{.sequence = reader.ReadU32(), .heldActions = reader.ReadU8()};
+    return FinishReadingNetMessage(reader, message);   
 }

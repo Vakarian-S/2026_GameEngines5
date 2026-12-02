@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "Vector.h"
 #include "ecs/Entity.h"
 #include "ecs/Query.h"
 #include "ecs/System.h"
@@ -17,8 +18,9 @@ class World;
 class AuthorizeAndCreatePlayerEntitiesSystem : public System
 {
 public:
-    /** @param world the world this system spawns players in */
-    explicit AuthorizeAndCreatePlayerEntitiesSystem(World& world);
+    /** @param world the world this system spawns players in
+     * @param playerSpawn_ Position on where the joined player will spawn */
+    explicit AuthorizeAndCreatePlayerEntitiesSystem(World& world, const MATH::Vec3& playerSpawn_);
 
     void Run(const SystemContext& context) override;
 
@@ -36,4 +38,6 @@ private:
     Query authorizedConnections;
     /** Connections entities that joined in this run. But have not yet been authorized by this system */
     std::vector<JoinedConnection> joinedThisRun;
+    /** Position where the players will spawn */
+    MATH::Vec3 playerSpawn;
 };

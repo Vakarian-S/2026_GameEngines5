@@ -17,12 +17,15 @@ ServerNetMessageReceiveSystem::ServerNetMessageReceiveSystem() :
 void ServerNetMessageReceiveSystem::Run(const SystemContext& context)
 {
     const NET::ServerSocket& serverSocket = context.Get<NET::ServerSocket>();
-    auto& [inboxEntries] =
+    auto& [requestConnectionInboxEntries] =
         context.Get<NET::NetMessageInbox<NET::RequestConnectionNetMessage>>();
+    auto& [inputNetInboxEntries] =
+        context.Get<NET::NetMessageInbox<NET::InputNetMessage>>();
     const World& world = context.world;
 
     /* Cleared here, not by the readers, so a disabled reader never sees last tick's messages */
-    inboxEntries.clear();
+    requestConnectionInboxEntries.clear();
+    inputNetInboxEntries.clear();
     netMessages.clear();
     serverSocket.Receive(netMessages);
 
@@ -33,14 +36,34 @@ void ServerNetMessageReceiveSystem::Run(const SystemContext& context)
         if (!world.DoesEntityExist(sender)) continue;
 
         const std::optional<NET::NetMessageType> type = NET::PeekMessageType(bytes);
-        if (type == NET::NetMessageType::RequestConnection)
+        if (!type.has_value())
         {
-            if (const std::optional<NET::RequestConnectionNetMessage> hello = NET::ReadNetMessage<
+            std::cout << "[Server] dropped a message from connection " << sender.index << ":" << sender.version << "\n";
+            continue;
+        }
+
+        switch (type.value())
+        {
+        case NET::NetMessageType::RequestConnection:
+            if (const std::optional<NET::RequestConnectionNetMessage> requestConnection = NET::ReadNetMessage<
                 NET::RequestConnectionNetMessage>(bytes))
             {
-                inboxEntries.push_back({userData, gnsConnectionHandle, *hello});
+                requestConnectionInboxEntries.push_back({userData, gnsConnectionHandle, *requestConnection});
                 continue;
             }
+            break;
+        case NET::NetMessageType::Input:
+            if (const std::optional<NET::InputNetMessage> input = NET::ReadNetMessage<
+                NET::InputNetMessage>(bytes))
+            {
+                inputNetInboxEntries.push_back({userData, gnsConnectionHandle, *input});
+                continue;
+            }
+            break;
+        case NET::NetMessageType::Welcome:
+        case NET::NetMessageType::PlayerJoined:
+        case NET::NetMessageType::PlayerLeft:
+            break;
         }
         std::cout << "[Server] dropped a message from connection " << sender.index << ":" << sender.version << "\n";
     }

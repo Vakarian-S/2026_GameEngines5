@@ -110,7 +110,7 @@ void GNSServerConnectionEventSystem::Leave(NET::ServerSocket& server, CommandBuf
             for (std::uint32_t row = 0; row < chunk.Count(); ++row)
             {
                 if (others[row].gnsConnectionHandle != gnsConnectionHandle) server.Send(
-                    others[row].gnsConnectionHandle, left);
+                    others[row].gnsConnectionHandle, left, NET::NetSendMode::Reliable);
             }
         });
     }

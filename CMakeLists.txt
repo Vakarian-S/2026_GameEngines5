@@ -428,6 +428,8 @@ add_executable(PhysicsTests
         src/physics/Ray.cpp
         src/game/FigureEightPath.cpp
         include/game/FigureEightPath.h
+        src/game/PlayerCommand.cpp
+        include/game/PlayerCommand.h
         src/physics/Collision3D.cpp
         include/physics/Collision3D.h
         include/physics/Quadratic.h
@@ -469,6 +471,8 @@ if (GE5_PLATFORM STREQUAL "x64")
             src/game/systems/AuthorizeAndCreatePlayerEntitiesSystem.cpp
             src/game/systems/ServerNetMessageReceiveSystem.cpp
             src/game/systems/GNSClientConnectionEventSystem.cpp
+            src/game/systems/PlayerCommandFromClientSystem.cpp
+            src/game/PlayerCommand.cpp
             ${ECS_SOURCES}
             ${ECS_HEADERS}
     )

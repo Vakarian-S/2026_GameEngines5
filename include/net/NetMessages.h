@@ -26,6 +26,15 @@ namespace NET
         std::int64_t userData = -1;
     };
     
+    /** Types of Send mode for each Net Message */
+    enum class NetSendMode : std::uint8_t
+    {
+        /** Reliable Messages arrive once and in order */
+        Reliable,
+        /** Unreliable messages might get dropped, reordered, or duplicated */
+        Unreliable
+    };
+    
     /** The first Byte of every Net Message. We use this to identify what kind of message we are receiving, as until
      * now we just know it is a bunch of bytes
      */
@@ -35,6 +44,7 @@ namespace NET
         Welcome = 2,
         PlayerJoined = 3,
         PlayerLeft = 4,
+        Input = 5
     };
 
     /** Protocol Version used to identify the layout of the messages, if the messages change their structure with any
@@ -42,7 +52,7 @@ namespace NET
      */
     inline constexpr std::uint16_t kProtocolVersion = 1;
 
-    /** Client to Server - Initial messaging request from the client to the server, sending the protocol version
+    /** Client to Server \n Initial messaging request from the client to the server, sending the protocol version
      * to check if the versions match */
     struct RequestConnectionNetMessage
     {
@@ -50,25 +60,53 @@ namespace NET
         std::uint16_t protocolVersion = 0;
     };
 
-    /** Server to Client - Message confirming that the connection was accepted */
+    /** Server to Client \n Message confirming that the connection was accepted */
     struct WelcomeNetMessage
     {
         /** Entity data of the player entity inside the server */
         ServerEntity player;
     };
 
-    /** Server to Client - Message Notifying that a new client has joined the server */
+    /** Server to Client \n Message Notifying that a new client has joined the server */
     struct PlayerJoinedNetMessage
     {
         /** Entity data of the player entity inside the server */
         ServerEntity player;
     };
 
-    /** Server to Client -  Message Notifying that a client has left the server */
+    /** Server to Client \n Message Notifying that a client has left the server */
     struct PlayerLeftNetMessage
     {
         /** Entity data of the player entity inside the server */
         ServerEntity player;
+    };
+
+    /** Move up the screen, W by default */
+    inline constexpr std::uint8_t kInputMoveUp = 1 << 0;
+    /** Move down the screen, S by default */
+    inline constexpr std::uint8_t kInputMoveDown = 1 << 1;
+    /** Move left the screen, A by default */
+    inline constexpr std::uint8_t kInputMoveLeft = 1 << 2;
+    /** Move right the screen, D by default */
+    inline constexpr std::uint8_t kInputMoveRight = 1 << 3;
+    /** Shoot Up, Up Arrow Key by default */
+    inline constexpr std::uint8_t kInputAimUp = 1 << 4;
+    /** Shoot Down, Down Arrow Key by default */
+    inline constexpr std::uint8_t kInputAimDown = 1 << 5;
+    /** Shoot Left, Left Arrow Key by default */
+    inline constexpr std::uint8_t kInputAimLeft = 1 << 6;
+    /** Shoot Right, Right Arrow Key by default */
+    inline constexpr std::uint8_t kInputAimRight = 1 << 7;
+
+    /**
+     * Client to Server \n Message notifying the server the client performed a certain input
+     */
+    struct InputNetMessage
+    {
+        /** Number indicating the fixed step where this message was inputted */
+        std::uint32_t sequence = 0;
+        /** 8 Bit int where every bit maps to an action */
+        std::uint8_t heldActions = 0;
     };
 
     /**
@@ -102,6 +140,12 @@ namespace NET
      */
     std::vector<std::byte> WriteNetMessage(const PlayerLeftNetMessage& message);
     
+    /** Serializes a InputNetMessage into a vector of bytes
+     * @param message the InputNetMessage to serialize
+     * @return the encoded message bytes
+     */
+    std::vector<std::byte> WriteNetMessage(const InputNetMessage& message);
+    
     /**
      * Reads a Connection Request message from a byte sequence.
      * @param bytes the bytes to parse
@@ -126,6 +170,12 @@ namespace NET
      * @return the decoded PlayerLeftNetMessage, or no value when the bytes do not contain a complete and valid PlayerLeft message
      */
     std::optional<PlayerLeftNetMessage> ReadPlayerLeftNetMessage(std::span<const std::byte> bytes);
+    /**
+     * Reads a InputNetMessage from its serialized byte representation.
+     * @param bytes the bytes to parse
+     * @return the decoded InputNetMessage, or no value when the bytes do not contain a complete and valid InputNetMessage
+     */
+    std::optional<InputNetMessage> ReadInputNetMessage(std::span<const std::byte> bytes);
 
     /**
      * Reads a Net Message and calls its corresponding Read Function
@@ -147,6 +197,9 @@ namespace NET
         } 
         else if constexpr (std::same_as<NetMessageT, PlayerLeftNetMessage>) {
             return ReadPlayerLeftNetMessage(bytes);
+        } 
+        else if constexpr (std::same_as<NetMessageT, InputNetMessage>) {
+            return ReadInputNetMessage(bytes);
         } 
         else {
             static_assert(false, "Unsupported NetMessageType passed to ReadNetMessage");

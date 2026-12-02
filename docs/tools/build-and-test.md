@@ -1,6 +1,6 @@
 # Build and test
 
-**Last updated:** 2026-11-26.
+**Last updated:** 2026-12-02.
 
 How the repository is laid out, how to build it, how to run its checks, and how to run the game from
 a script. Taking MemoryMonitor into another project is in tools/memory-monitor.md.
@@ -16,10 +16,10 @@ Eleven programs and one library.
 | `MemoryMonitorTests` | program | `tests/MemoryMonitorTests.cpp`, the monitor's checks |
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
-| `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, and the per-axis scale math |
+| `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, and the per-axis scale math. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
-| `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining and leaving over loopback. Links GNS. x64 only |
+| `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving and sending input over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
 | `MathLibrary` | static library | `external/MathLibrary/include/` |
@@ -146,8 +146,10 @@ the frame time stats, 11 for the GPU timestamp math in `core/TimestampMath.h`, a
 `AlignUp` in `core/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
 
-`PhysicsTests` compiles the `PHYSICS` math files and links `MathLibrary`, with no ECS, SDL or
-Vulkan, so it builds for Win32 too. It runs 218 checks in every configuration (2026-11-14): the ray,
+`PhysicsTests` compiles the `PHYSICS` math files, plus `game/FigureEightPath.cpp` and
+`game/PlayerCommand.cpp`, and links `MathLibrary`, with no ECS systems, SDL or Vulkan, so it builds
+for Win32 too. A `game` function that needs `InputState`, such as `HeldActionsFromInput`, stays out,
+because `InputState.h` includes SDL. It runs 218 checks in every configuration (2026-11-14): the ray,
 `SolveQuadratic` (including a touching root that float rounding pushes below 0), ray against
 sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the forces, drag, position,
 orientation, inertia per shape, grip, the spin limit and `MouseConstraint`, and from the non-uniform
@@ -317,6 +319,31 @@ It opens three game windows for about 45 s, so leave the desktop alone while it 
 in `-OutDir`, `%TEMP%\ge5-check-join` by default, one `.out` and one `.err` per process. The first
 run passed 15 of 15 checks (2026-11-25), and the run after connection entities 17 of 17 (2026-11-28).
 
+## Checking input over the network
+
+`scripts/check-input.ps1` runs a real server and two real clients, presses D in one of them, and
+reads the server's log. Build x64 first; it runs whatever exe is there.
+
+```powershell
+.\scripts\check-input.ps1
+.\scripts\check-input.ps1 -Config Release -HoldMs 3000
+```
+
+It starts the server with `--ticks 1500`, idle client B at 2 s and client A at 6 s. At about 12 s it
+focuses A's window and holds D for `-HoldMs`, 1,500 ms by default. Then it closes A and B, and lets
+the server stop on its own at about 25 s. It passes when:
+
+- A and B are welcomed as different players, named by their server entity, `index:version`
+- the server logs A's player moving right, `moves (1, 0)`, and then stopping, `moves (0, 0)`
+- the server logs no move for B's player
+- the server drops no message, so every input reached its inbox
+- the server, A and B exit 0, show 0 leaked blocks, and print no `[WARNING]`
+
+The script sends keys only while A's window holds focus. If another window keeps focus, it sends
+nothing, and the move checks fail instead of typing D into that window. Leave the desktop alone for
+about 30 s. The logs land in `-OutDir`, `%TEMP%\ge5-check-input` by default. The first run passed 13
+of 13 checks (2026-12-02).
+
 ## Checking the include rules
 
 `scripts/check-includes.ps1` reads every `#include` under `include/` and `src/` and checks it against
@@ -337,10 +364,11 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 - `scripts/run-tests.bat`: builds and runs the five test programs, and `GpuTests` and `NetTests` on
   x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
-- `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining and
-  leaving over loopback.
+- `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
+  leaving and input over loopback, and the input rules with a filled inbox.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.
+- `scripts/check-input.ps1`: a real server and two clients, one moving from its keys.
 - `scripts/check-includes.ps1`: the include rules.
 - `vcpkg.json`: the packages vcpkg builds for x64, today only `protobuf`.

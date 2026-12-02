@@ -24,13 +24,13 @@ NET::ClientConnection::~ClientConnection()
     SteamNetworkingSockets()->CloseConnection(serverGNSConnectionHandle, 0, nullptr, false);
 }
 
-bool NET::ClientConnection::Send(const std::span<const std::byte> bytes)
+bool NET::ClientConnection::Send(const std::span<const std::byte> bytes, const NetSendMode netSendMode)
 {
     const EResult result = SteamNetworkingSockets()->SendMessageToConnection(
         serverGNSConnectionHandle,
         bytes.data(),
         static_cast<std::uint32_t>(bytes.size()),
-        k_nSteamNetworkingSend_Reliable,
+        netSendMode == NetSendMode::Reliable ? k_nSteamNetworkingSend_Reliable : k_nSteamNetworkingSend_UnreliableNoNagle,
         nullptr);
     return result == k_EResultOK;
 }
@@ -41,7 +41,8 @@ std::size_t NET::ClientConnection::Receive(std::vector<ReceivedNetMessage>& out)
     SteamNetworkingMessage_t* messages[kReceiveBatch];
     while (true)
     {
-        const int count = SteamNetworkingSockets()->ReceiveMessagesOnConnection(serverGNSConnectionHandle, messages, kReceiveBatch);
+        const int count = SteamNetworkingSockets()->ReceiveMessagesOnConnection(
+            serverGNSConnectionHandle, messages, kReceiveBatch);
         for (int i = 0; i < count; ++i)
         {
             const auto* data = static_cast<const std::byte*>(messages[i]->m_pData);
