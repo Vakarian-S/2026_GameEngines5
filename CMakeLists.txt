@@ -447,10 +447,10 @@ add_executable(MessageTests
         tests/MessageTests.cpp
         src/net/ByteWriter.cpp
         src/net/ByteReader.cpp
-        src/net/Messages.cpp
+        src/net/NetMessages.cpp
         include/net/ByteWriter.h
         include/net/ByteReader.h
-        include/net/Messages.h
+        include/net/NetMessages.h
 )
 target_include_directories(MessageTests PRIVATE include)
 ge5_apply_common_settings(MessageTests)
@@ -465,9 +465,10 @@ if (GE5_PLATFORM STREQUAL "x64")
     add_executable(NetTests
             tests/NetTests.cpp
             ${NET_SOURCES}
-            src/game/systems/AcceptClientsSystem.cpp
-            src/game/systems/ServerReceiveSystem.cpp
-            src/game/systems/ClientReceiveSystem.cpp
+            src/game/systems/GNSServerConnectionEventSystem.cpp
+            src/game/systems/AuthorizeAndCreatePlayerEntitiesSystem.cpp
+            src/game/systems/ServerNetMessageReceiveSystem.cpp
+            src/game/systems/GNSClientConnectionEventSystem.cpp
             ${ECS_SOURCES}
             ${ECS_HEADERS}
     )

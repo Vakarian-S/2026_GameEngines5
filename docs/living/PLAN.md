@@ -1,6 +1,6 @@
 # Plan
 
-**Last updated:** 2026-11-26.
+**Last updated:** 2026-11-27.
 
 This initiative builds the Boss Fight Scene: a headless server runs a small boss fight, and clients
 connect to it through Valve's GameNetworkingSockets (GNS). Joins and leaves go as reliable messages,
@@ -15,8 +15,8 @@ mode and a server and client split that later networked features and headless te
 | E1 | A headless mode: the engine starts with a server flag, opens no window, and the Fixed phase still ticks | A server run prints its tick count, opens no window, and closes clean | done (d58e448) |
 | E2 | The Boss Fight Scene offline: a boss on a pattern, a player that moves and shoots, in one process | The scene plays in one window, with no network | done (cacd49e, 1d06049) |
 | E3 | Join and leave over GNS: the server hands the client an ID, and spawns or despawns its player | Two clients join and leave, and the server's player count follows | done (b8b2036, 51c2ac0) |
-| E4 | Input as unreliable messages: WASD on a client moves its player on the server | The server logs each player moving from its own client's keys | outline |
-| E5 | Snapshots as unreliable messages, mirrored on the client through `NetworkIdMap` and drawn raw | Both clients show the boss and both players, with visible jitter | outline |
+| E4 | Input as unreliable messages: WASD on a client moves its player on the server | The server logs each player moving from its own client's keys | designed |
+| E5 | Snapshots as unreliable messages, mirrored on the client through a `ServerEntity` lookup and drawn raw | Both clients show the boss and both players, with visible jitter | outline |
 | E6 | Interpolation from a `SnapshotBuffer`, drawn about 100 ms in the past | The jitter from E5 is gone | outline |
 | E7 | Shooting: fire goes up as input, and the projectile comes back in a snapshot | A client fires, and both clients see the projectile | outline |
 | E8 | A lag test: a stats line (ping, loss, snapshot age), a switch that sends snapshots as reliable messages, and GNS's fake loss at 5% | Under 5% loss, unreliable snapshots skip a frame and reliable ones freeze then jump | outline |
@@ -631,28 +631,357 @@ window and 0 leaked blocks.
 
 ## E4. Input as unreliable messages
 
-**Carried over from E3.** Raised while building E3, for this epic's design to settle:
+**The problem.** A client's WASD moves only the Mario in its own World. The server spawns a player
+for each client, but nothing writes that player's `PlayerCommandComponent`, so it never moves. E4
+sends each client's command to the server, and the server writes it into that client's player. Both
+`Send` functions send reliable only today, and GNS may drop, reorder or duplicate an unreliable
+message (`isteamnetworkingsockets.h`, lines 347 to 349). Agreed 2026-11-27.
 
-- **Split `ServerReceiveSystem`.** Today it reads the socket, checks the version and spawns: three
-  jobs. Only one system may call `ServerSocket::Receive`, because one call takes every waiting
-  message. The likely shape: `ServerReceiveSystem` only sorts messages by type into per-type inbox
-  resources, and one system per kind of work reads its inbox, `JoinSystem` for Hello and an input
-  system for this epic. The client side gets the same split in E5.
-- **How input finds its player.** An input message arrives with a connection number. With only the
-  `ClientTable`, the server looks up the slot, then scans players by NetworkId. A
-  `ConnectionComponent { connection, clientId }` on the player, as Overwatch does (its GDC 2017 ECS
-  talk), makes it one query. The table stays for the 8-slot cap and for clients before their Hello.
-- **Unreliable sends.** Both `Send` functions pass `k_nSteamNetworkingSend_Reliable` only. Input
-  needs `k_nSteamNetworkingSend_Unreliable`: a second parameter, or a second function.
-- **Spawning by role.** The server still spawns the offline Mario and its own boss, and each client
-  spawns its own Mario and boss. The server's network players have no gun and no renderable. Which
-  role spawns what is decided here or in E5.
-- **Late joiners.** A client that joins late does not learn about the players already there.
-  E5's snapshots fix that.
-- **Lost inputs, from E2's design talk.** The server keeps a small buffer of unsimulated inputs and
-  reuses the last one when an input is lost (transcript lines 674 to 689). The client sends every
-  input since the server's last acknowledgment in each packet, so one lost packet costs nothing
-  (lines 728 to 746).
+The design talk covered E4.1 to E4.5, and resumes for E4.6 to E4.12 once E4.5 is built.
+
+**Prototype, 2026-11-27.** Claude built E4.1 to E4.5 in a scratch copy, not a branch, so the build
+starts again from this plan. x64 Debug, 0 warnings: `EcsTests` 397 checks, `MessageTests` 29,
+`NetTests` 26, `PhysicsTests` 235, `ArenaTests` 73, `MemoryMonitorTests` 81, `check-includes.ps1`
+clean, `run-game.ps1 -Server -Scene 4 -Ticks 600` at 60.1 fps with 0 leaked blocks, and
+`check-join.ps1` 15 of 15. What it changed in the design is written under each task.
+
+**Living docs to update as the tasks land.** ECS.md: the four placeholder lines (40, 76, 80 to 84,
+and the note at 133) and "The command buffer records into its own memory" (E4.3). STATE.md: rule 2's
+list of GNS-free `net` files gains `ServerEntity.h` and `Inbox.h`, rule 12's "client table" becomes
+the connection entities, and the ECS row names reserved creates (E4.3 to E4.5).
+`scripts/check-includes.ps1`'s GNS-free list gains `include/net/ServerEntity.h` and
+`include/net/Inbox.h`. ROADMAP.md's ECS Hardening row 3 leaves when E4.3 starts.
+
+| task | title |
+|---|---|
+| E4.1 | Profiler frames on the server |
+| E4.2 | `Query::Count` |
+| E4.3 | A create that returns the real handle |
+| E4.4 | Connection entities |
+| E4.5 | Split `ServerReceiveSystem` |
+| E4.6 | Unreliable sends |
+| E4.7 | The `Input` message |
+| E4.8 | The client sends its command |
+| E4.9 | The server applies input |
+| E4.10 | Lost inputs |
+| E4.11 | Spawning by role |
+| E4.12 | The checks |
+
+### E4.1. Profiler frames on the server
+
+`ServerApplication::Run` never calls `Profiler::BeginFrame` or `EndFrame`, so the server's profile
+report prints "no frames recorded" (`Profiler.cpp`, line 173). `BeginFrame` becomes the first line of
+each tick and `EndFrame` the last, after `frameCap.Wait()`, as in `Application::Run`. A new
+"[Server]: Network" span covers `PollConnectionEvents` and the queue append, which run outside every
+span today. It comes first, so the later tasks can be measured. The check:
+`run-game.ps1 -Server -Scene 4 -Ticks 600` reports 600 frames at about 60 fps.
+
+- **Chose ending the frame after `Wait` over ending it before,** so a frame means the same in both
+  applications, and the fps line checks the server's pacing. The work time is the
+  "[Server]: Fixed Update" span.
+- **No over-budget frame dump on the server,** because nothing reads it yet.
+
+### E4.2. `Query::Count`
+
+`Query::Count()` adds up the row counts of the query's cached archetypes, so it reads no rows.
+`AcceptClientsSystem` is its first caller, for E4.4's player cap. Bevy 0.20.1's `Query` has `count`
+and `is_empty` ([docs](https://docs.rs/bevy/latest/bevy/ecs/system/struct.Query.html)). `IsEmpty`
+waits for a caller. `EcsTests` checks a count across two archetypes, a count after a destroy plays
+back, and 0 for an empty World.
+
+### E4.3. A create that returns the real handle
+
+ROADMAP.md, ECS, Hardening row 3. `CommandBuffer::CreateEntity` returns a placeholder that dies with
+its pass (ECS.md, "Invariants worth protecting"), so a connection entity created on Connecting has no
+real handle to serve as the client id. Bevy's `Commands::spawn(...).id()` returns an id that the same
+system uses before the commands apply, and its docs imply Bevy allocates the id at record time
+([docs](https://docs.rs/bevy/latest/bevy/ecs/system/struct.Commands.html)). Vakarian chose on
+2026-11-27 to build it inside E4, because E4.4 is its first caller.
+
+Bevy 0.20.1 spawns in two steps: its `EntityAllocator` hands out an id that "is valid and unique, but
+it is not yet spawned", and a later `spawn_at` puts it in the World. The id has no location and
+cannot be queried. An id that is never spawned leaks
+([EntityAllocator](https://docs.rs/bevy/latest/bevy/ecs/entity/struct.EntityAllocator.html)).
+
+The engine copies the two steps:
+
+- `World::ReserveEntity()` takes a slot from the free list, or grows the table, and marks it
+  `kReservedArchetype` (0xFFFE, next to `kInvalidArchetype`'s 0xFFFF). The handle is real.
+- `World::CreateReserved(entity, values)` asserts the slot is reserved with a matching version, then
+  finds the archetype, adds the row and copies the values. `CreateEntityByComponentIds` is
+  `CreateReserved(ReserveEntity(), values)`.
+- `World::ReleaseReserved(entity)` bumps the version and puts the slot back on the free list.
+- `CommandBuffer(World&)` is bound to one World, and `SystemRegistry` builds its buffer with its own
+  World. A recorded create calls `ReserveEntity` and returns that handle. `Playback()` calls
+  `CreateReserved` for each create and uses every other target as it is. `Clear()` releases every create
+  that did not play.
+- `kPlaceholderBit`, `placeholderCount`, `created`, `Resolve` and `playedInto` go away.
+- An `IsAlive(slot)` helper answers `archetype < kReservedArchetype`. `DoesEntityExist`, `Locate`,
+  the `liveEntities` count and `World::Clear` use it.
+
+- **Chose reserving in the World over patching handles inside component bytes,** because patching
+  needs to know which fields of each component hold an `Entity`, and it never reaches handles kept
+  in resources or locals.
+- **Chose a buffer bound to its World over a World passed to each create,** because each World's
+  `SystemRegistry` already owns one buffer. The 8 standalone buffers in `EcsTests` pass their World.
+- **Chose releasing a dropped reservation over Bevy's leak,** because the slot table holds only
+  `maxEntities` slots, 128 in the boss fight.
+- **Chose a third archetype value over a reserved flag on `EntitySlot`,** so one field holds the
+  slot's state, and no two fields can disagree. The flag would have cost nothing: it fits in the 2
+  padding bytes after `archetype`. A fourth slot state would make a state field worth it.
+
+Recording a create now writes the slot table, so ECS.md's rule "The command buffer records into its
+own memory" no longer holds, along with its placeholder lines ("Placeholders are a flag bit", "A
+placeholder is a command target, never a value", "A placeholder dies with the pass that made it").
+When systems run on threads, `ReserveEntity` needs a lock, or a batch of free slots handed to each
+buffer before the phase. The full-World assert now fires in the system that records the create.
+`World::Clear` frees reserved slots too, which is safe because it runs after the playback.
+
+`EcsTests`: a reserved handle is not alive before playback and is alive after, with the same index
+and version; a handle stored in a component names the right entity after playback; `Clear()` without
+playback returns the slot with a new version; a create and a destroy in one pass leave nothing.
+ECS Hardening row 3 leaves ROADMAP.md when this task starts.
+
+- **Measured in the prototype.** `EcsBench`, Release, the old and new exe alternated, the mean of 3
+  runs with the cold one dropped. `Playback` stayed inside noise at every size. Recording creates
+  (the `CullAndRespawn` span) rose from about 0.20 ms to 0.23 to 0.26 ms a frame at 100,000
+  entities, and 2 to 3% at 10,000, inside noise. The free-list pop moved to record time, and
+  playback did not get cheaper.
+- **A buffer must be destroyed before its World,** because its destructor gives its reservations
+  back. Scenes and tests already declare the World first.
+
+### E4.4. Connection entities
+
+Connection entities replace `ClientTable`, as in bevy_replicon 0.45.8, where each client is an entity
+with `ConnectedClient`, and `AuthorizedClient` marks the ones whose protocol matched
+([ConnectedClient](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/backend/connected_client/struct.ConnectedClient.html),
+[AuthorizedClient](https://docs.rs/bevy_replicon/latest/bevy_replicon/server/struct.AuthorizedClient.html)).
+
+- On Connecting, `AcceptClientsSystem` creates a connection entity with
+  `ConnectionComponent { connection }`, the GNS number. Its `Entity` is the client id, as replicon's
+  `ClientId` is `Client(Entity)`, and it never leaves the server. The system stores the `Entity`'s 8
+  bytes in GNS with `SetConnectionUserData` (`isteamnetworkingsockets.h`, line 219), so every
+  message from that connection carries its sender in `m_nConnUserData`. `ToBits` and `FromBits` in
+  `ecs/Entity.h` pack the `Entity` into GNS's `int64`, as Bevy's `to_bits` does.
+- On a good Hello, `ClientJoinSystem` adds an `AuthorizedConnectionTag` to it and spawns Mario with
+  an `OwningConnectionComponent { Entity connection }`. It lives in `game/Components.h`, because
+  `net` may include no engine module (`check-includes.ps1`), so it cannot name `Entity`.
+- `Welcome`, `PlayerJoined` and `PlayerLeft` carry the player's `NET::ServerEntity { index, version }`
+  in place of `clientId`: Mario's own handle on the server. There is no NetworkId counter and no
+  `NetworkIdComponent`. `net/ServerEntity.h` includes no GNS header. `kProtocolVersion` stays 1:
+  Vakarian chose on 2026-11-28 to raise it only once a build ships, because until then every client
+  is built from the same code.
+- On a leave, `AcceptClientsSystem` destroys the connection entity and its Mario. It finds the
+  connection entity by reading the connection's user data with `ServerSocket::GetUserData` before it
+  calls `Close`, not by a query. A query cannot see a connection entity whose Connecting is in the
+  same tick, because it is still reserved, and the prototype leaked it. The user data inside the
+  event (`m_info.m_nUserData`, `steamnetworkingtypes.h`, line 685) is a copy GNS takes when it queues
+  the callback, so a leave queued before `SetUserData` ran would carry -1. `GetUserData` returns -1
+  for a connection that never got an entity, and `Leave` then only closes it.
+- `ServerApplication::CloseClients` queries the connection entities instead of the table's slots.
+- The cap is a game rule. `kMaxPlayers` is a constant in `BossFightScene.cpp`, passed to
+  `AcceptClientsSystem`'s constructor. The check is `connections.Count() + acceptedThisRun`, and only
+  `AcceptClientsSystem` creates connection entities, so the local counter sees every create.
+
+- **Vakarian chose connection entities over `ClientTable` on 2026-11-27,** to build the server the ECS
+  way. Speed does not decide it: 8 clients fit in two cache lines either way.
+- **Chose a cap passed by the scene over a constant in the system,** because the cap is the fight's
+  rule. `NetTests` can pass 2 and turn away a third client.
+- **Chose `Count()` plus a per-run counter over `Count()` alone,** because creates wait for the end of
+  the phase (STATE.md rule 6), and two clients connecting in one tick would both see room.
+- **Chose `OwningConnectionComponent { Entity }` over the GNS connection number,** so the GNS number
+  lives only on the connection entity and in `net`. Input still finds its player in one query,
+  because each inbox entry names its sender `Entity`, as replicon's `FromClient` names its client.
+  `PlayerInputSystem` reads it to apply only the owning connection's input, and `Leave` reads it to
+  despawn what a leaver owned.
+- **Vakarian chose `OwningConnectionComponent` over `OwnerComponent` on 2026-11-27,** because E7's
+  projectiles get an owner too, the Mario that fired them. **And `AuthorizedConnectionTag` over
+  `AuthorizedTag`,** because it sits on the connection entity. "Authorized" follows replicon's
+  `AuthorizedClient`, and leaves room for a real check, such as a password, beyond the Hello.
+- **Vakarian chose the server's `Entity` on the wire over a NetworkId counter on 2026-11-27,** as
+  replicon names replicated entities by the server's entity and maps them on each client
+  ([ServerEntityMap](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/server_entity_map/struct.ServerEntityMap.html)).
+  It removes an id, and the version keeps a reused slot from matching a stale name. `ServerEntity` is
+  its own type, so a client cannot pass it where its World expects an `Entity`. The client id stays
+  on the server, as in replicon. A lobby list of clients with no player yet would make a client id on
+  the wire worth it.
+- **What the 8-byte name costs, measured.** `NetBench` in the prototype: a GNS loopback connection, a
+  stand-in E5 snapshot (id, kind byte, 3 position floats, 4 orientation floats) sent unreliably 30
+  times a second for 6 s, Release, the mean of 3 runs, every snapshot arrived. At 110 entities, 3,637
+  bytes and 109 KB/s on the wire with a 4-byte id, 4,077 bytes and 124 KB/s with 8 bytes: 12% more
+  bytes, and 3 packets a snapshot become 4. At 1,000 entities, 1,175 against 1,295 KB/s. Reading a
+  snapshot and finding each id took 0.1 to 0.9 µs longer. GNS's wire rate is a moving average, so
+  it is read after the queue drains. Packing the index and version into bits (`kMaxEntities` 128
+  needs 7 bits of index) wins it back if E8 shows the packets matter.
+
+Late joiners wait for E5's snapshots.
+
+### E4.5. Split `ServerReceiveSystem`
+
+`ServerReceiveSystem` reads the socket and does three jobs today, and only one system may call
+`ServerSocket::Receive`, because one call takes every waiting message. After the split it only sorts:
+it clears every inbox, then moves each message into the `NET::Inbox<type>` World resource for its
+type. Each entry carries its sender `Entity`, read from `m_nConnUserData`. The sorter drops a message
+whose sender fails `DoesEntityExist`, which also drops messages from a client that just left, and a
+message of an unknown type. `ClientJoinSystem` reads
+`Inbox<Hello>`: it drops a second Hello, closes a wrong version, and spawns and sends `Welcome` and
+`PlayerJoined`. Its `AuthorizedConnectionTag` lands only at playback, so it keeps its own
+`joinedThisRun` list, as `AcceptClientsSystem` keeps `acceptedThisRun`. Without it, the prototype
+showed, two Hellos in one tick leave the first joiner unaware of the second, and a second Hello from
+one client in the same tick passes the "already joined" check. `net/Inbox.h` includes no GNS header.
+The network systems move to the front of Fixed: `AcceptClients`, `ServerReceive`, `ClientJoin`, then the input system, then `PlayerMove`.
+`NetTests` adds `ClientJoinSystem` and its inbox, and its join checks pass unchanged. The client side
+gets the same split in E5.
+
+- **Chose one inbox per type over one shared list that each system filters,** so the sorter is the
+  only place that switches on the type. It flips past about 20 message types, which would fill the
+  64 resource slots.
+- **Chose the front of Fixed for the network systems,** because input written after `PlayerMove`
+  waits a tick.
+
+### E4.6. Unreliable sends
+
+Both `Send` functions get a way to send unreliably. Input goes out with `UnreliableNoNagle`, because
+GNS holds a small message for 5 ms by default (`steamnetworkingtypes.h`, lines 987 to 992 and 1250).
+
+### E4.7. The `Input` message
+
+A new type with a sequence number and the command, and `kProtocolVersion` 2. Open: the held keys as
+bits, or the two directions as floats. `ByteWriter` has no float writer.
+
+### E4.8. The client sends its command
+
+A client system sends the command once per fixed step, with a sequence number that grows by 1.
+
+### E4.9. The server applies input
+
+`PlayerInputSystem` reads `NetMessageInbox<InputNetMessage>` and writes each player's `PlayerCommandComponent`. It drops a
+message whose sequence number is not newer than the last one applied, and a player with no new input
+keeps its last command. Open: where the last applied sequence number lives.
+
+### E4.10. Lost inputs
+
+From E2's design talk: the server keeps a small buffer of unsimulated inputs and reuses the last one
+when an input is lost (transcript lines 674 to 689), and the client sends every input since the
+server's last acknowledgment in each packet (lines 728 to 746). An acknowledgment needs a server to
+client message, which E5 builds, so this task decides what E4 builds and what waits.
+
+### E4.11. Spawning by role
+
+The server still spawns the offline Mario and its own boss, and each client spawns its own Mario and
+boss. The server's network players have no gun and no renderable. Open: the server stops spawning
+the offline Mario, and each client keeps its local Mario until E5.
+
+### E4.12. The checks
+
+`MessageTests` gets the `Input` bytes. `NetTests` checks that A's input moves only A's player, and
+that an old sequence number is dropped. A script run shows the server logging each player moving
+from its own client's keys.
+
+### What was built
+
+Built 2026-11-27 to 2026-12-01, E4.1 to E4.5 so far. The E4.4 and E4.5 task sections and their entries
+here use the names from before the recap renames, which the last entry lists.
+
+- **E4.1.** `ServerApplication::Run` opens and closes a profiler frame each tick. A
+  "[Server]: Network" span covers the GNS poll and the queue append.
+- **E4.2.** `Query::Count()` in `include/ecs/Query.h`.
+- **E4.3.** `World::ReserveEntity`, `CreateReserved` and `ReleaseReserved`, `kReservedArchetype` and
+  `IsEntitySlotAlive` in `include/ecs/EntitySlot.h`, and `CommandBuffer(World&)`. Changes from the
+  task:
+  - **`CreateReserved` over `SpawnAt`,** because the engine says "create" everywhere. It still
+    differs from `CreateEntity`, because it makes no handle, and an overload would match
+    `World::CreateEntity`'s template with `Entity` as a component.
+  - **`ReleaseReserved` checks the index range and the version, and counts no destroy.** Without the
+    version check, a buffer cleared after `World::Clear` would release a slot that a new create had
+    reserved since. The reservation was never counted as created, so counting a destroy would throw
+    the two counters out of balance.
+  - **`Playback` empties its vectors directly, not through `Clear()`,** because every create has
+    played by then, so `Clear()` would walk the commands to release nothing.
+- **E4.4.** `ConnectionComponent`, `AuthorizedConnectionTag` and `OwningConnectionComponent` in
+  `game/Components.h`, `NET::ServerEntity` in `net/ServerEntity.h`, `ToBits` and `FromBits` in
+  `ecs/Entity.h`, `ServerSocket::SetUserData` and `GetUserData`, and `ReceivedMessage::userData`.
+  `AcceptClientsSystem(world, maxPlayers)` with `kMaxPlayers` 8 in `BossFightScene.cpp`.
+  `ClientTable` and `net/Components.h` are gone. Changes from the task:
+  - **`Leave` reads `GetUserData` before `Close`, not the event's user data,** for the stale copy
+    described under E4.4.
+  - **`ServerReceiveSystem` does the join until E4.5 splits it out.** It finds the sender with
+    `FromBits(message.userData)`, and keeps a `joinedThisRun` list, because the
+    `AuthorizedConnectionTag` lands only at playback. A second Hello in the same tick is dropped.
+  - **Logs name entities as `index:version`,** as in "[Server] connection 25:1 joined as player
+    26:1". `CloseClients` closes with "Server shutting down", and a full server with "Server full".
+- **E4.5.** `NET::Inbox<Message>` in `net/Inbox.h`: a vector of entries, each with the sender's user
+  data as an `int64`, the GNS connection number and the parsed message. `ServerReceiveSystem` only
+  sorts now, and `ClientJoinSystem` does the join. The scene inserts `Inbox<HelloMessage>`, and adds
+  its network systems before every other system, so Fixed runs `AcceptClients`, `ServerReceive`,
+  `ClientJoin`, then `FigureEightPath` and `PlayerMove`. Changes from the task:
+  - **The sender is the raw `int64`, not an `Entity`,** because `net` may not include `ecs`, and
+    E5's client inbox has the server as its sender, which is no entity. Each reader calls
+    `FromBits`.
+  - **The sorter parses each message, and drops one it cannot read** with "dropped a message", so
+    the connection stays open. Before, a Hello that failed to parse was closed as a wrong version.
+    Now only a Hello that parses with another version is closed, by `ClientJoinSystem`.
+  - **The sorter clears every inbox at the start of its run,** not the readers, so a disabled reader
+    never sees last tick's messages.
+- **Recap renames, 2026-12-01.** Vakarian renamed the network code after his recap, so each name says
+  which id or job it means. No behaviour changed except the wire order.
+
+  | before | after |
+  |---|---|
+  | `net/Messages.h`, `.cpp` | `net/NetMessages.h`, `.cpp` |
+  | `net/ReceivedMessage.h`, `ReceivedMessage` | `ReceivedNetMessage`, inside `NetMessages.h` |
+  | `net/Inbox.h`, `Inbox<Message>`, `Entry` | `net/NetMessageInbox.h`, `NetMessageInbox<NetMessageT>`, `InboxEntry` |
+  | `HelloMessage`, `MessageType::Hello` | `RequestConnectionNetMessage`, `NetMessageType::RequestConnection` |
+  | `WelcomeMessage`, `PlayerJoinedMessage`, `PlayerLeftMessage` | `WelcomeNetMessage`, `PlayerJoinedNetMessage`, `PlayerLeftNetMessage` |
+  | `Write(...)`, `ReadHello` and the other readers | `WriteNetMessage(...)`, `ReadRequestConnectionNetMessage` and the others, plus `ReadNetMessage<T>` |
+  | `AcceptClientsSystem` | `GNSServerConnectionEventSystem` |
+  | `ServerReceiveSystem` | `ServerNetMessageReceiveSystem` |
+  | `ClientJoinSystem` | `AuthorizeAndCreatePlayerEntitiesSystem` |
+  | `ClientReceiveSystem` | `GNSClientConnectionEventSystem` |
+  | the GNS handle, `connection` | `gnsConnectionHandle`, in `ConnectionComponent`, `ConnectionEvent`, `ReceivedNetMessage`, `InboxEntry` and every `ServerSocket` parameter |
+  | `OwningConnectionComponent::connection` | `OwningConnectionComponent::connectionEntity` |
+  | `ClientConnection::GetConnection` | `ClientConnection::GetServerConnectionHandle` |
+  | `kInvalidArchetype` | `kFreeSlotArchetype` |
+
+  - **`ServerEntity` goes on the wire version first, then index,** the same order `ToBits` packs
+    them, so the bytes match `WriteU64(ToBits(entity))`.
+  - **`GNSClientConnectionEventSystem` still receives the client's messages.** Its comment says so.
+    `ClientNetMessageReceiveSystem` exists as an empty placeholder for E5's client split.
+
+### What was checked
+
+x64 Debug, 0 warnings. After each task, `run-tests.bat` passed in all four configurations.
+
+- **E4.1.** `run-game.ps1 -Server -Scene 4 -Ticks 600`: 600 frames, average 16.632 ms, 60.1 fps, 0
+  leaked blocks.
+- **E4.2.** `EcsTests` 391 checks: a count in an empty World, across two archetypes, and after a
+  destroy plays back.
+- **E4.3.** `EcsTests` 402 checks, with 11 new: a reserved handle not alive before playback and alive
+  after; a handle stored in a component naming the right entity; `Clear()` returning the slot with a
+  new version; a create and a destroy in one pass leaving nothing; and a buffer cleared after
+  `World::Clear` leaving a newer entity in the same slot alone. `run-game.ps1 -Server -Scene 4 -Ticks
+  600` at 60.1 fps with 0 leaked blocks. `run-game.ps1 -Scene 4` with 6 s of shooting and moving: 57
+  entities created, 30 destroyed, 0 asserts, 0 leaked blocks.
+- **E4.3, `EcsBench`, x64 Release,** `bin\x64\Release\EcsBench.exe`, the mean of runs 2 to 4, arena and
+  16 KB chunks: `CullAndRespawn` 0.021 ms a frame at 10,000 entities and 0.274 ms at 100,000, against
+  the prototype's 0.23 to 0.26 ms. `Playback` 0.399 ms at 100,000. The old build was not run beside
+  it.
+- **E4.4.** `EcsTests` 406 checks, with 4 new for `ToBits` and `FromBits`, `-1` included.
+  `MessageTests` 29, with each message carrying `{index, version}`. `NetTests` 31, rewritten for
+  connection entities with a cap of 2: names read from each Welcome, a second Hello in one tick
+  spawning one player, and a third client turned away with "Server full". `check-includes.ps1`
+  clean over 209 files. `run-game.ps1 -Server -Scene 4 -Ticks 600` at 60.1 fps with 0 leaked blocks.
+  `check-join.ps1` 17 of 17: 3 joins and 2 leaves, A welcomed as 26:1 and B as 28:1, C told
+  "Server shutting down" 0.0 s after the server's exit. The tests found one bug before it shipped:
+  `Write(PlayerJoinedMessage)` wrote the Welcome type byte.
+- **E4.5.** `NetTests` 31 of 31 with `ClientJoinSystem` and the inbox added and no check changed, as
+  the plan expected. `check-includes.ps1` clean over 212 files, `Inbox.h` in the GNS-free list.
+  `run-game.ps1 -Server -Scene 4 -Ticks 600` at 60.1 fps with 0 asserts and 0 leaked blocks;
+  `ClientJoin` averages 0.001 ms a tick. `check-join.ps1` 17 of 17.
+- **Recap renames.** `run-tests.bat` passed in x64 Release and Win32 Release, with no check added:
+  `MessageTests` 29 of 29, with Welcome and PlayerJoined now expecting the version bytes first, and
+  `NetTests` 31 of 31. `check-includes.ps1` clean over 213 files, with `NetMessages` and
+  `NetMessageInbox.h` in the GNS-free list.
 
 ## E5. Snapshots as unreliable messages
 
@@ -665,13 +994,42 @@ handle depends on load order and differs between processes. Only one writer and 
 byte order, so a generic layout can replace them later. A generic layout needs ROADMAP.md, ECS Hardening row 8,
 stable asset IDs, and a way to send components that point at other entities. Row 8 does not cover
 that last one: it makes a type ID match between processes, but an entity handle is a slot index in
-creation order, with no name to hash, so each World numbers its entities differently. Only the
-`NetworkId` matches on both sides. Two ways to use it, still to design: rewrite network IDs into
-local handles as a packet loads, as EnTT's `continuous_loader` does, or store the network ID in the
-component and look it up through `NetworkIdMap` on each access, as Unreal sends object references as
-`FNetworkGUID`s.
+creation order, with no name to hash, so each World numbers its entities differently. E4.4 settled
+the name both sides share: the server's own entity, sent as `NET::ServerEntity`. Two ways to use it,
+still to design: rewrite server entities into local handles as a packet loads, as EnTT's
+`continuous_loader` does, or store the `ServerEntity` in the component and look it up on each
+access, as Unreal sends object references as `FNetworkGUID`s.
 
 **Open:** the tick rate, the send rate and the snapshot layout.
+
+**Applying a snapshot, from E4's design talk.** The client finds the entity for each snapshot entry
+by its `ServerEntity`. Profile three shapes at 110 and 1,000 networked entities, with spawns and
+despawns in each snapshot: a query scan per entry, a sorted id-to-entity table built from one query
+per snapshot in the frame arena, and a stored map kept in sync, as bevy_replicon's `ServerEntityMap`
+does ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/server_entity_map/struct.ServerEntityMap.html)).
+The profile needs the snapshot layout first.
+
+**Bandwidth, from E4's prototype and Valve's pages.** The raw layout (every entity's full state,
+raw floats) is the cost, not the id. E4.4's `NetBench` numbers at 30 snapshots a second: 110
+entities 124 KB/s per client, 1,000 entities 1,295 KB/s. The fight holds about 28 networked
+entities (3 players, the boss, about 8 live projectiles each), about 1 KB a snapshot and 28 KB/s, an
+estimate from the layout, not measured. For scale: WhistleOut lists Fortnite and Overwatch 2 at 100
+MB an hour, about 28 KB/s, and Counter-Strike 2 at 250 MB, about 69 KB/s, without saying how it
+measured ([guide](https://www.whistleout.com.au/Broadband/Guides/how-much-data-do-I-need-for-online-gaming)).
+Valve's Source page gives clients 20 snapshots a second and a `rate` of 10,000 bytes a second for
+DSL ([Source Multiplayer Networking](https://developer.valvesoftware.com/wiki/Source_Multiplayer_Networking)).
+Source gets there with three things, which E5's layout should weigh in this order
+([Networking Entities](https://developer.valvesoftware.com/wiki/Networking_Entities)):
+
+1. **Delta against the last snapshot the client acknowledged.** Only changed fields travel, and a
+   full snapshot goes only at the start or after heavy loss. The acknowledgment is the same one
+   E4.10's lost inputs need, so design the two together.
+2. **A bit width per field.** A world coordinate takes up to 21 bits, a normal 12. One moving
+   player's update came to 19 bytes, against 37 in our stand-in.
+3. **Interest filtering.** Only entities a client can see or hear are sent.
+
+Source ticks at 66 and sends 20 snapshots a second, so E5 can pick a send rate below the 60 Hz tick.
+GNS caps a connection at 256 KB/s by default (`steamnetworkingtypes.h`, line 1238).
 
 ## E6. Interpolation
 

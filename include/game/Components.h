@@ -2,6 +2,7 @@
 
 #include "Vector.h"
 #include "core/Components.h"
+#include "ecs/Entity.h"
 
 #include <cstdint>
 
@@ -73,7 +74,6 @@ struct GunComponent
     float projectileScale = 1.0f;
     /** The renderable for the mesh */
     RenderableComponent projectileRenderable;
-    
 };
 
 /** Component that indicates this entity can be damaged and destroyed */
@@ -86,4 +86,22 @@ struct HealthComponent
 struct DamageComponent
 {
     std::int32_t damage;
+};
+
+/** Server Only \n Component indicating a client's connection to the server, stores the Handle of the GNS Connection */
+struct ConnectionComponent
+{
+    /** Handle of the GNS Connection for this connection */
+    std::uint32_t gnsConnectionHandle;
+};
+
+/** Server Only \n Indicates whether a connection entity has been authorized to join */
+struct AuthorizedConnectionTag
+{
+};
+
+/** Server Only \n The connection entity that owns this entity, such as a client's player */
+struct OwningConnectionComponent
+{
+    Entity connectionEntity;
 };

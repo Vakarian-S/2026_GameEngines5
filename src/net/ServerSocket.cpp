@@ -30,16 +30,16 @@ NET::ServerSocket::~ServerSocket()
     SteamNetworkingSockets()->DestroyPollGroup(pollGroup);
 }
 
-bool NET::ServerSocket::Accept(const std::uint32_t connection)
+bool NET::ServerSocket::Accept(const std::uint32_t gnsConnectionHandle) const
 {
-    if (SteamNetworkingSockets()->AcceptConnection(connection) != k_EResultOK) return false;
-    return SteamNetworkingSockets()->SetConnectionPollGroup(connection, pollGroup);
+    if (SteamNetworkingSockets()->AcceptConnection(gnsConnectionHandle) != k_EResultOK) return false;
+    return SteamNetworkingSockets()->SetConnectionPollGroup(gnsConnectionHandle, pollGroup);
 }
 
-bool NET::ServerSocket::Send(std::uint32_t connection, std::span<const std::byte> bytes)
+bool NET::ServerSocket::Send(const std::uint32_t gnsConnectionHandle, const std::span<const std::byte> bytes)
 {
     const EResult result = SteamNetworkingSockets()->SendMessageToConnection(
-        connection,
+        gnsConnectionHandle,
         bytes.data(),
         static_cast<std::uint32_t>(bytes.size()),
         k_nSteamNetworkingSend_Reliable,
@@ -47,13 +47,23 @@ bool NET::ServerSocket::Send(std::uint32_t connection, std::span<const std::byte
     return result == k_EResultOK;
 }
 
-void NET::ServerSocket::Close(const std::uint32_t connection, const char* reason)
+void NET::ServerSocket::Close(const std::uint32_t gnsConnectionHandle, const char* reason)
 {
     /* Linger: GNS tries to send queued reliable messages before the close */
-    SteamNetworkingSockets()->CloseConnection(connection, 0, reason, true);
+    SteamNetworkingSockets()->CloseConnection(gnsConnectionHandle, 0, reason, true);
 }
 
-std::size_t NET::ServerSocket::Receive(std::vector<ReceivedMessage>& out)
+bool NET::ServerSocket::SetUserData(const std::uint32_t gnsConnectionHandle, const std::int64_t userData)
+{
+    return SteamNetworkingSockets()->SetConnectionUserData(gnsConnectionHandle, userData);
+}
+
+std::int64_t NET::ServerSocket::GetUserData(const std::uint32_t gnsConnectionHandle)
+{
+    return SteamNetworkingSockets()->GetConnectionUserData(gnsConnectionHandle);
+}
+
+std::size_t NET::ServerSocket::Receive(std::vector<ReceivedNetMessage>& out) const
 {
     std::size_t added = 0;
     SteamNetworkingMessage_t* messages[kReceiveBatch];
@@ -64,8 +74,9 @@ std::size_t NET::ServerSocket::Receive(std::vector<ReceivedMessage>& out)
         {
             const auto* data = static_cast<const std::byte*>(messages[i]->m_pData);
             out.push_back({
-                .connection = messages[i]->m_conn,
-                .bytes = {data, data + messages[i]->m_cbSize}
+                .gnsConnectionHandle = messages[i]->m_conn,
+                .bytes = {data, data + messages[i]->m_cbSize},
+                .userData = messages[i]->m_nConnUserData
             });
             messages[i]->Release();
         }
