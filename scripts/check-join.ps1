@@ -5,9 +5,10 @@ Checks joining and leaving over GNS with a real server and three real clients.
 .DESCRIPTION
 Starts the server, client A at 2 s, client B at 9 s, closes A at 16 s and B at 19 s, starts client
 C at 21 s, then lets the server stop on its own after -Ticks. It passes when:
-  - the server prints players 1, 2, 1, 0, 1
-  - A prints "player 2 joined" and B prints "player 1 left"
-  - C prints "lost the server: server closed" within 2 s of the server's exit, and exits 1
+  - the server logs 3 joins (A, B, C) and 2 leaves (A, B), and turns no one away
+  - A hears that B's player joined, and B hears that A's player left. Each player is named by its
+    server entity, index:version, read from that client's Welcome
+  - C prints "lost the server: Server shutting down" within 2 s of the server's exit, and exits 1
   - the server, A and B exit 0
   - every process shows 0 leaked blocks, and nothing prints [WARNING]
 Build first. The script runs whatever exe is there. It opens three game windows, so leave the PC
@@ -63,6 +64,14 @@ function Test-Check([string]$What, [bool]$Held)
     if (-not $Held) { $failures.Add($What) }
 }
 
+function Get-PlayerName($Log)
+{
+    # The index:version from this client's Welcome, or empty when it has none
+    $line = $Log | Select-String "welcome: player (\d+:\d+)" | Select-Object -First 1
+    if ($line) { return $line.Matches[0].Groups[1].Value }
+    return ""
+}
+
 $server = Start-Role "server" @("--server", "--scene", "4", "--ticks", "$Ticks")
 Start-Sleep -Seconds 2
 $a = Start-Role "clientA" @("--connect", "127.0.0.1", "--scene", "4")
@@ -82,11 +91,18 @@ Write-Step ("client C exited {0:N1} s after the server" -f $noticed)
 
 Write-Host "`nChecks"
 $serverLog = Read-Log "server"
-$counts = ($serverLog | Select-String "players: (\d+)" | ForEach-Object { $_.Matches[0].Groups[1].Value }) -join ","
-Test-Check "the server prints players 1, 2, 1, 0, 1 (got $counts)" ($counts -eq "1,2,1,0,1")
-Test-Check "client A hears that player 2 joined" ([bool]((Read-Log "clientA") -match "\[Client\] player 2 joined"))
-Test-Check "client B hears that player 1 left" ([bool]((Read-Log "clientB") -match "\[Client\] player 1 left"))
-Test-Check "client C is told the server closed" ([bool]((Read-Log "clientC") -match "lost the server: server closed"))
+$joins = @($serverLog | Select-String "joined as player").Count
+$leaves = @($serverLog | Select-String "\] connection \d+:\d+ left \(").Count
+Test-Check "the server logs 3 joins and 2 leaves (got $joins and $leaves)" ($joins -eq 3 -and $leaves -eq 2)
+Test-Check "the server turns no one away" (-not ($serverLog -match "turned a client away"))
+$logA = Read-Log "clientA"
+$logB = Read-Log "clientB"
+$nameA = Get-PlayerName $logA
+$nameB = Get-PlayerName $logB
+Test-Check "A and B are welcomed as different players (got '$nameA' and '$nameB')" ($nameA -and $nameB -and $nameA -ne $nameB)
+Test-Check "client A hears that B's player joined" ([bool]$nameB -and [bool]($logA -match "\[Client\] player $nameB joined"))
+Test-Check "client B hears that A's player left" ([bool]$nameA -and [bool]($logB -match "\[Client\] player $nameA left"))
+Test-Check "client C is told the server is shutting down" ([bool]((Read-Log "clientC") -match "lost the server: Server shutting down"))
 Test-Check ("client C notices within 2 s (took {0:N1} s)" -f $noticed) ($noticed -lt 2.0)
 Test-Check "the server, A and B exit 0" ($server.ExitCode -eq 0 -and $a.ExitCode -eq 0 -and $b.ExitCode -eq 0)
 Test-Check "client C exits 1" ($c.ExitCode -eq 1)

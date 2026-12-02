@@ -36,10 +36,10 @@ Do not reopen these without a measurement.
 | **Tags have size 0** | from `std::is_empty_v<T>`, not `sizeof`, which is 1 for an empty struct |
 | **`GetComponent<T>` rejects tags at compile time** | a tag has no data to point at; `HasComponent<T>` tests the mask instead |
 | **Archetypes are never destroyed** | slots hold indices into the vector and queries hold pointers into it |
-| **The command buffer records into its own memory** | recording never reads or writes the world, which is what makes one buffer per thread possible later with no locking |
-| **Placeholders are a flag bit on the index**, DOTS-style | an index above 2^31 is past the end of any slot table, so every existing `World` check already answers correctly for one, with no new code |
+| **The command buffer records into its own memory, except a create's slot** | a recorded create calls `World::ReserveEntity`, which writes the slot table. No archetype row moves until playback. When systems run on threads, `ReserveEntity` needs a lock, or a batch of free slots handed to each buffer before the phase |
+| **A recorded create returns the real handle**, as Bevy's `Commands::spawn(...).id()` does | `ReserveEntity` takes a slot and marks it `kReservedArchetype` (0xFFFE), and playback fills it with `CreateReserved`. A system can store the handle in a component in the same pass. Chosen over patching handles inside component bytes at playback, because patching needs to know which fields of each component hold an `Entity`, and it never reaches handles kept in resources or locals (E4.3) |
 | **Playback applies in recording order**, no coalescing | grouping an entity's operations into one move is a real win with sharp edges. The counters decided it on 2026-09-30: not needed. 24,000 migrations fit inside a 4.2 ms frame |
-| **One call places every new entity: `CreateEntityByComponentIds`** | it ORs the ids into one mask, finds the final archetype and copies each value in, so a spawn makes no migration. The typed `CreateEntity(values...)` and command buffer playback both end in it, and `CreateEntity()` is the same call with an empty list |
+| **One call places every new entity: `CreateReserved`** | it ORs the ids into one mask, finds the final archetype and copies each value in, so a spawn makes no migration. `CreateEntityByComponentIds` is `ReserveEntity` then `CreateReserved`, and command buffer playback calls `CreateReserved` on the slot it reserved. `CreateEntity()` is the same call with an empty list |
 | **A queued create stores each component as an `{id, size}` header and its bytes, by offset** | the payload vector moves as it grows, so playback builds pointers into it only when nothing appends any more |
 | **`AddComponentById` is public, not friended** | playback holds a `ComponentId` and loose bytes, never a type. One honest public method beats making `CommandBuffer` a friend of `World` |
 
@@ -52,8 +52,11 @@ and packing `Entity` into one 32-bit integer.
 ## Invariants worth protecting
 
 - **Versions start at 1.** A default `Entity{}` is `{0, 0}` and must never match a live slot.
-- **The version bump happens only when a slot is freed, in `DestroyEntity` and `Clear`.** Bump it
-  anywhere else and handles stop matching the slots they name.
+- **The version bump happens only when a slot is freed, in `DestroyEntity`, `ReleaseReserved` and
+  `Clear`.** Bump it anywhere else and handles stop matching the slots they name.
+- **A slot's `archetype` field holds its state:** an archetype index when live, `kReservedArchetype`
+  when reserved, `kFreeSlotArchetype` when free. `IsEntitySlotAlive` answers live, so
+  `DoesEntityExist`, `Locate` and the live count skip a reserved slot.
 - **One source of truth for a row.** Nothing anywhere stores a row except the entity's slot.
   `RemoveRow` returns the entity that moved so exactly one slot gets patched.
 - **A free slot's `row` is a link, not a row.** It holds the index of the next free slot, and
@@ -73,15 +76,10 @@ and packing `Entity` into one 32-bit integer.
 - **An archetype gives a chunk back the moment it empties, and its destructor gives back the
   rest.** So every chunk is on the pool's free list when the pool dies, and the pool frees them all.
   This keeps heap mode at 0 leaked blocks.
-- **`Clear()` resets `placeholderCount` alongside `created`.** If the counter kept climbing
-  while the list restarted, `Resolve` would read the wrong slot and say nothing.
-- **`Clear()` does not reset `playedInto`.** Every other member belongs to one round; that one
-  belongs to the buffer's whole life, and resetting it turns the wrong-world assert off.
-- **A placeholder is a command target, never a value.** Component bytes are copied when the
-  command is recorded and playback never looks inside them, so a placeholder stored in a
-  component holds a fake handle forever.
-- **A placeholder dies with the pass that made it.** After a playback its number means whatever
-  the next round hands out. Outside a loop, call `World::CreateEntity` and get a real handle.
+- **A `CommandBuffer` is bound to one World and is destroyed before it.** Its destructor calls
+  `Clear()`, which gives every unplayed create's slot back to that World. Declare the World first.
+- **`ReleaseReserved` checks the version.** `World::Clear` frees reserved slots too and bumps their
+  version, so a buffer cleared afterwards gives nothing back, even if a new entity took the slot.
 - **`Playback` clears the buffer.** Replaying one twice would apply handles the first pass
   invalidated, so it is made impossible rather than written down.
 - **The arena members of `World` are declared before every container that uses them, and the
@@ -121,16 +119,16 @@ query.ForEachChunk([&](const ChunkView chunk)
     }
 });
 
-buffer.Playback(world);
+buffer.Playback();
 ```
 
-Recording touches nothing outside the buffer, so `health` stays valid and `Count()` is fixed
-for the whole pass. That property is also what makes one buffer per thread possible later.
+Recording moves no archetype row, so `health` stays valid and `Count()` is fixed for the whole
+pass. A recorded create writes only the slot table.
 
 **Only shape changes need the buffer.** Writing a component's value moves nothing and resizes
 nothing, so it goes straight to memory, always.
 
-The only remaining rule is about placeholders, in "Invariants worth protecting".
+The rules for reserved creates are in "Invariants worth protecting".
 
 ---
 

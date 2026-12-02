@@ -41,7 +41,7 @@ namespace
     void OnStatusChanged(SteamNetConnectionStatusChangedCallback_t* change)
     {
         NET::ConnectionEvent event{};
-        event.connection = change->m_hConn;
+        event.gnsConnectionHandle = change->m_hConn;
         event.listenSocket = change->m_info.m_hListenSocket;
         event.oldState = ToConnectionState(change->m_eOldState);
         event.state = ToConnectionState(change->m_info.m_eState);

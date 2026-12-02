@@ -20,8 +20,8 @@ namespace NET
     /** One connection changing state, copied out of GNS's status callback */
     struct ConnectionEvent
     {
-        /** The connection that changed, as GNS's HSteamNetConnection number */
-        std::uint32_t connection = 0;
+        /** Handle of the GNS Connection that changed in the event */
+        std::uint32_t gnsConnectionHandle = 0;
         /** The listen socket the connection arrived on, or 0 for a connection this program opened */
         std::uint32_t listenSocket = 0;
         /** The state before the change */

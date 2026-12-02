@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "net/ReceivedMessage.h"
+#include "net/NetMessages.h"
 
 namespace NET
 {
@@ -30,22 +30,26 @@ namespace NET
         ClientConnection(ClientConnection&&) = delete;
         ClientConnection& operator=(ClientConnection&&) = delete;
 
-        /** @return The connection's number, which ConnectionEvent::connection carries for it */
-        [[nodiscard]] std::uint32_t GetConnection() const { return connection; }
+        /** @return Handle of the connected server's GNS Connection */
+        [[nodiscard]] std::uint32_t GetServerConnectionHandle() const { return serverGNSConnectionHandle; }
 
         /**
-         * Sends bytes to the server, reliably and in order
-         * @return false for a bad or closed connection, a message that is too big, or a full send queue
+         * Sends a message to the connected server's GNS Connection Handle with the reliable flag on.
+         * @param bytes The Data to send
+         * @return false if the send was not successful.
          */
         bool Send(std::span<const std::byte> bytes);
 
-        /** Appends every waiting message from the server to out. 
-         * @return How many messages it added 
+        /**
+         * Retrieves all the messages received from the server's connection, storing them on our own vector of
+         * ReceivedNetMessages and releasing the GNS message after the copy.
+         * @param out Reference to the vector where we are storing the messages
+         * @return The number of messages received.
          */
-        std::size_t Receive(std::vector<ReceivedMessage>& out);
+        std::size_t Receive(std::vector<ReceivedNetMessage>& out);
 
     private:
-        /** GNS's HSteamNetConnection */
-        std::uint32_t connection = 0;
+        /** Handle of the connected server's GNS Connection */
+        std::uint32_t serverGNSConnectionHandle = 0;
     };
 }

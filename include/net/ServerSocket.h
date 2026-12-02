@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-#include "net/ReceivedMessage.h"
+#include "net/NetMessages.h"
 
 namespace NET
 {
@@ -35,32 +35,53 @@ namespace NET
 
         /**
          * Accepts a connecting client and adds it to the poll group. Returns false when GNS refuses
+         * @param gnsConnectionHandle Connection handle of the connection to accept
          * @return false when GNS refuses the connection or cannot add it to the poll group. 
          */
-        bool Accept(std::uint32_t connection);
+        bool Accept(std::uint32_t gnsConnectionHandle) const;
 
         /**
-         * Sends bytes to one accepted client, reliably and in order
-         * @return false when GNS refuses, such as for a closed connection
+         * Sends a message to a given GNS Connection Handle with the reliable flag on.
+         * @param gnsConnectionHandle Connection handle to send the bytes onto
+         * @param bytes The Data to send
+         * @return false if the send was not successful.
          */
-        bool Send(std::uint32_t connection, std::span<const std::byte> bytes);
+        bool Send(std::uint32_t gnsConnectionHandle, std::span<const std::byte> bytes);
 
         /**
          * Closes one client's connection and frees its handle. GNS reports no more events for it
+         * @param gnsConnectionHandle Connection handle to close
          * @param reason text the client sees as the end reason, or null
          */
-        void Close(std::uint32_t connection, const char* reason);
+        void Close(std::uint32_t gnsConnectionHandle, const char* reason);
 
         /**
-         * Appends every waiting message from every accepted client to out. Returns how many it added
-         * @return the number of messages received
+         * Given a GNS Connection handle, set that handle's user data to an arbitrary int64 value.
+         * @param gnsConnectionHandle Connection handle to set the data into
+         * @param userData int64 field containing the data we want to insert
+         * @return false if the handle is invalid
          */
-        std::size_t Receive(std::vector<ReceivedMessage>& out);
+        bool SetUserData(std::uint32_t gnsConnectionHandle, std::int64_t userData);
+
+        /**
+         * Given a GNS Connection handle, get that handle's user data
+         * @param gnsConnectionHandle Connection handle to read
+         * @return The connection handle's user data. Returns -1 if no data is found or the handle is invalid
+         */
+        std::int64_t GetUserData(std::uint32_t gnsConnectionHandle);
+        
+        /**
+         * Takes the current Poll group of connection and retrieves all of its messages, storing it on our own vector of
+         * ReceivedNetMessages and releasing the GNS message after the copy.
+         * @param out Reference to the vector where we are storing the messages
+         * @return The number of messages received.
+         */
+        std::size_t Receive(std::vector<ReceivedNetMessage>& out) const;
 
     private:
-        /** GNS's HSteamListenSocket */
+        /** Handle used to identify a GNS Listen Socket. */
         std::uint32_t listenSocket = 0;
-        /** GNS's HSteamNetPollGroup */
+        /** Handle used to identify a GNS Poll group.\n A poll group is a set of connections that can be polled efficiently */
         std::uint32_t pollGroup = 0;
     };
 }

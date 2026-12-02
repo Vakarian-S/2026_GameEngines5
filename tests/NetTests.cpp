@@ -5,6 +5,9 @@
  * hand them over, so each World's systems must pick out their own. Each World's prints go to
  * its own log, so the checks can read what each side said.
  *
+ * Players are named by their server entity, index:version. The test reads each name from the
+ * Welcome a client printed, so it never depends on which slot the World hands out.
+ *
  * It listens on port 27098, so a game server on the default port 27020 does not get in the way.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
@@ -26,14 +29,15 @@
 #include "ecs/Query.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
-#include "game/systems/AcceptClientsSystem.h"
-#include "game/systems/ClientReceiveSystem.h"
-#include "game/systems/ServerReceiveSystem.h"
+#include "game/Components.h"
+#include "game/systems/GNSServerConnectionEventSystem.h"
+#include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
+#include "game/systems/GNSClientConnectionEventSystem.h"
+#include "game/systems/ServerNetMessageReceiveSystem.h"
 #include "net/ClientConnection.h"
-#include "net/ClientTable.h"
-#include "net/Components.h"
 #include "net/ConnectionEvents.h"
-#include "net/Messages.h"
+#include "net/NetMessageInbox.h"
+#include "net/NetMessages.h"
 #include "net/NetworkLibrary.h"
 #include "net/ServerSocket.h"
 
@@ -50,6 +54,8 @@ namespace
     constexpr std::uint16_t kPort = 27098;
     /** Most frames a step waits for its answer. 300 frames of 10 ms is 3 s */
     constexpr int kMaxFrames = 300;
+    /** The test server's player cap. Small, so the full case needs only two clients */
+    constexpr std::uint32_t kMaxPlayers = 2;
 
     /** Prints one named expectation, and remembers whether it held. */
     void Check(const char* what, const bool held)
@@ -98,16 +104,28 @@ namespace
             for (std::size_t at = all.find(text); at != std::string::npos; at = all.find(text, at + text.size())) ++count;
             return count;
         }
+
+        /** @return the word that follows the first prefix in this side's log, or empty when the prefix is missing */
+        [[nodiscard]] std::string WordAfter(const std::string& prefix) const
+        {
+            const std::string all = log.str();
+            const std::size_t at = all.find(prefix);
+            if (at == std::string::npos) return {};
+            const std::size_t start = at + prefix.size();
+            const std::size_t end = all.find_first_of(" \n", start);
+            return all.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        }
     };
 
-    /** @return a server side, built as BossFightScene builds one */
+    /** @return a server side, built as BossFightScene builds one, with a cap of kMaxPlayers */
     std::unique_ptr<Side> MakeServer()
     {
         auto server = std::make_unique<Side>(Phase::Fixed);
         server->world.GetResources().Insert<NET::ServerSocket>(kPort);
-        server->world.GetResources().Insert<NET::ClientTable>();
-        server->systems.Add(Phase::Fixed, std::make_unique<AcceptClientsSystem>(server->world));
-        server->systems.Add(Phase::Fixed, std::make_unique<ServerReceiveSystem>(server->world));
+        server->world.GetResources().Insert<NET::NetMessageInbox<NET::RequestConnectionNetMessage>>();
+        server->systems.Add(Phase::Fixed, std::make_unique<GNSServerConnectionEventSystem>(server->world, kMaxPlayers));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerNetMessageReceiveSystem>());
+        server->systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(server->world));
         return server;
     }
 
@@ -116,17 +134,17 @@ namespace
     {
         auto client = std::make_unique<Side>(Phase::Update);
         client->world.GetResources().Insert<NET::ClientConnection>("127.0.0.1:" + std::to_string(kPort));
-        client->systems.Add(Phase::Update, std::make_unique<ClientReceiveSystem>(client->world));
+        client->systems.Add(Phase::Update, std::make_unique<GNSClientConnectionEventSystem>(client->world));
         return client;
     }
+
+    /** Every event the test has polled, so a bare ClientConnection with no World can be checked too */
+    std::vector<NET::ConnectionEvent> seenEvents;
 
     /**
      * Polls GNS, hands every event to every side, and runs each side, once per frame
      * @return true once done() returns true, false after kMaxFrames frames
      */
-    /** Every event the test has polled, so a bare ClientConnection with no World can be checked too */
-    std::vector<NET::ConnectionEvent> seenEvents;
-
     template <typename Done>
     bool Pump(NET::NetworkLibrary& library, const std::vector<Side*>& sides, Done done)
     {
@@ -146,13 +164,23 @@ namespace
         return false;
     }
 
-    /** @return how many entities in world carry a NetworkIdComponent */
-    std::size_t CountPlayers(World& world)
+    /** @return how many entities in world match mask */
+    std::uint32_t CountMatching(World& world, const ComponentMask mask)
     {
-        std::size_t count = 0;
-        Query players(world, COMPONENTS::MaskOf<NET::NetworkIdComponent>());
-        players.ForEachChunk([&count](ChunkView chunk) { count += chunk.Count(); });
-        return count;
+        Query query(world, mask);
+        return query.Count();
+    }
+
+    /** @return how many players the server holds: entities owned by a connection */
+    std::uint32_t CountPlayers(World& world)
+    {
+        return CountMatching(world, COMPONENTS::MaskOf<OwningConnectionComponent>());
+    }
+
+    /** @return how many connection entities the server holds */
+    std::uint32_t CountConnections(World& world)
+    {
+        return CountMatching(world, COMPONENTS::MaskOf<ConnectionComponent>());
     }
 
     /** @return the first polled event that moved connection into state, or null */
@@ -160,19 +188,22 @@ namespace
     {
         for (const NET::ConnectionEvent& event : seenEvents)
         {
-            if (event.connection == connection && event.state == state) return &event;
+            if (event.gnsConnectionHandle == connection && event.state == state) return &event;
         }
         return nullptr;
     }
 
-    /** @return true when every ClientTable slot is free */
-    bool AllSlotsFree(const NET::ClientTable& table)
+    /** @return true once the bare connection has seen Connected */
+    bool IsConnected(const NET::ClientConnection& connection)
     {
-        for (const NET::ClientSlot& slot : table.slots)
-        {
-            if (slot.connection != 0) return false;
-        }
-        return true;
+        return FindEvent(connection.GetServerConnectionHandle(), NET::ConnectionState::Connected) != nullptr;
+    }
+
+    /** @return the reason the server gave when it closed the bare connection, or empty when it has not */
+    std::string CloseReason(const NET::ClientConnection& connection)
+    {
+        const NET::ConnectionEvent* close = FindEvent(connection.GetServerConnectionHandle(), NET::ConnectionState::ClosedByPeer);
+        return close ? std::string(close->endMessage.data()) : std::string{};
     }
 }
 
@@ -184,7 +215,7 @@ int main()
         /* First, so it is destroyed last: no socket or connection outlives GNS */
         NET::NetworkLibrary library;
         const std::unique_ptr<Side> server = MakeServer();
-        const NET::ClientTable& table = server->world.GetResources().Get<NET::ClientTable>();
+        World& serverWorld = server->world;
 
         std::cout << "TEST CASE: client A joins\n";
         std::unique_ptr<Side> clientA = MakeClient();
@@ -192,22 +223,26 @@ int main()
         {
             return clientA->Count("[Client] welcome") == 1;
         });
+        const std::string nameA = clientA->WordAfter("[Client] welcome: player ");
         Check("client A gets a Welcome", aWelcomed);
-        Check("the Welcome names client 1 and player NetworkId 1",
-              clientA->Count("welcome: client 1, player NetworkId 1") == 1);
-        Check("the server holds one player", table.PlayerCount() == 1 && CountPlayers(server->world) == 1);
+        Check("the Welcome names the player the server spawned",
+              !nameA.empty() && server->Count("joined as player " + nameA + "\n") == 1);
+        Check("the server holds one connection and one player",
+              CountConnections(serverWorld) == 1 && CountPlayers(serverWorld) == 1);
 
         std::cout << "\nTEST CASE: client B joins, and A hears about it\n";
         std::unique_ptr<Side> clientB = MakeClient();
         const bool bWelcomed = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
         {
-            return clientB->Count("[Client] welcome") == 1 && clientA->Count("player 2 joined") == 1;
+            return clientB->Count("[Client] welcome") == 1 && clientA->Count(" joined") == 1;
         });
-        Check("client B gets a Welcome as client 2",
-              bWelcomed && clientB->Count("welcome: client 2, player NetworkId 2") == 1);
-        Check("client A hears that player 2 joined", clientA->Count("[Client] player 2 joined") == 1);
-        Check("client B hears nothing about itself", clientB->Count("joined") == 0);
-        Check("the server holds two players", table.PlayerCount() == 2 && CountPlayers(server->world) == 2);
+        const std::string nameB = clientB->WordAfter("[Client] welcome: player ");
+        Check("client B gets a Welcome", bWelcomed);
+        Check("B's player has its own name", !nameB.empty() && nameB != nameA);
+        Check("client A hears that B's player joined", clientA->Count("[Client] player " + nameB + " joined") == 1);
+        Check("client B hears nothing about itself", clientB->Count(" joined") == 0);
+        Check("the server holds two connections and two players",
+              CountConnections(serverWorld) == 2 && CountPlayers(serverWorld) == 2);
         Check("each client sent one Hello, though every World saw every event",
               clientA->Count("sending Hello") == 1 && clientB->Count("sending Hello") == 1);
 
@@ -215,46 +250,59 @@ int main()
         clientA.reset();
         const bool aGone = Pump(library, {server.get(), clientB.get()}, [&]
         {
-            return clientB->Count("player 1 left") == 1;
+            return clientB->Count("[Client] player " + nameA + " left") == 1;
         });
-        Check("client B hears that player 1 left", aGone);
-        Check("the server drops to one player", table.PlayerCount() == 1 && CountPlayers(server->world) == 1);
-        Check("the server logged client 1 leaving", server->Count("client 1 left") == 1);
+        Check("client B hears that A's player left", aGone);
+        Check("the server drops to one connection and one player",
+              CountConnections(serverWorld) == 1 && CountPlayers(serverWorld) == 1);
+        Check("the server logged one leave", server->Count(" left (") == 1);
 
         std::cout << "\nTEST CASE: client B leaves\n";
         clientB.reset();
-        const bool bGone = Pump(library, {server.get()}, [&] { return table.PlayerCount() == 0; });
-        Check("the server drops to zero players", bGone && CountPlayers(server->world) == 0);
-        Check("the server logged client 2 leaving", server->Count("client 2 left") == 1);
+        const bool bGone = Pump(library, {server.get()}, [&] { return CountConnections(serverWorld) == 0; });
+        Check("the server drops to zero connections and zero players", bGone && CountPlayers(serverWorld) == 0);
+        Check("the server logged two leaves", server->Count(" left (") == 2);
 
         std::cout << "\nTEST CASE: a Hello with the wrong protocol version is turned away\n";
         {
             /* A bare connection with no World, so the test chooses what it sends */
             NET::ClientConnection stranger("127.0.0.1:" + std::to_string(kPort));
-            const bool connected = Pump(library, {server.get()}, [&]
-            {
-                return FindEvent(stranger.GetConnection(), NET::ConnectionState::Connected) != nullptr;
-            });
-            Check("the stranger connects", connected);
-            Check("the stranger's Hello with version 2 is sent",
-                  stranger.Send(NET::Write(NET::HelloMessage{NET::kProtocolVersion + 1})));
-            const bool closed = Pump(library, {server.get()}, [&]
-            {
-                return FindEvent(stranger.GetConnection(), NET::ConnectionState::ClosedByPeer) != nullptr;
-            });
-            const NET::ConnectionEvent* close = FindEvent(stranger.GetConnection(), NET::ConnectionState::ClosedByPeer);
+            Check("the stranger connects", Pump(library, {server.get()}, [&] { return IsConnected(stranger); }));
+            Check("the stranger's Hello with the next version is sent",
+                  stranger.Send(NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion + 1})));
+            const bool closed = Pump(library, {server.get()}, [&] { return !CloseReason(stranger).empty(); });
             Check("the server closes the stranger", closed);
             Check("the close says why: wrong protocol version",
-                  close && std::string(close->endMessage.data()).find("wrong protocol version") != std::string::npos);
-            Check("no player was spawned for it", table.PlayerCount() == 0 && CountPlayers(server->world) == 0);
-            Check("its slot is free again", AllSlotsFree(table));
+                  CloseReason(stranger).find("wrong protocol version") != std::string::npos);
+            Check("no player was spawned, and its connection entity is gone",
+                  CountPlayers(serverWorld) == 0 && CountConnections(serverWorld) == 0);
         }
 
-        std::cout << "\nTEST CASE: a ninth client is turned away while 8 are in\n";
+        std::cout << "\nTEST CASE: a second Hello from the same connection spawns no second player\n";
+        {
+            const std::size_t joinsBefore = server->Count("joined as player");
+            const std::size_t dropsBefore = server->Count("dropped a message");
+            NET::ClientConnection twice("127.0.0.1:" + std::to_string(kPort));
+            Check("the client connects", Pump(library, {server.get()}, [&] { return IsConnected(twice); }));
+            /* Both leave together, so they most likely land in one tick, before the tag lands at playback */
+            const std::vector<std::byte> hello = NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion});
+            Check("both Hellos are sent", twice.Send(hello) && twice.Send(hello));
+            const bool handled = Pump(library, {server.get()}, [&]
+            {
+                return server->Count("dropped a message") == dropsBefore + 1;
+            });
+            Check("the server drops the second Hello", handled);
+            Check("it spawned one player", server->Count("joined as player") == joinsBefore + 1 &&
+                  CountPlayers(serverWorld) == 1);
+        }
+        const bool twiceGone = Pump(library, {server.get()}, [&] { return CountConnections(serverWorld) == 0; });
+        Check("when it closes, the server drops its connection and player", twiceGone && CountPlayers(serverWorld) == 0);
+
+        std::cout << "\nTEST CASE: a third client is turned away while 2 are in\n";
         {
             std::vector<std::unique_ptr<Side>> full;
             std::vector<Side*> sides{server.get()};
-            for (std::size_t i = 0; i < NET::kMaxClients; ++i)
+            for (std::uint32_t i = 0; i < kMaxPlayers; ++i)
             {
                 full.push_back(MakeClient());
                 sides.push_back(full.back().get());
@@ -267,24 +315,20 @@ int main()
                 }
                 return true;
             });
-            Check("8 clients are welcomed", allIn);
-            Check("the server holds 8 players", table.PlayerCount() == 8 && CountPlayers(server->world) == 8);
+            Check("2 clients are welcomed", allIn);
+            Check("the server holds 2 players", CountPlayers(serverWorld) == 2);
 
-            NET::ClientConnection ninth("127.0.0.1:" + std::to_string(kPort));
-            const bool refused = Pump(library, sides, [&]
-            {
-                return FindEvent(ninth.GetConnection(), NET::ConnectionState::ClosedByPeer) != nullptr;
-            });
-            const NET::ConnectionEvent* close = FindEvent(ninth.GetConnection(), NET::ConnectionState::ClosedByPeer);
-            Check("the ninth client is closed", refused);
-            Check("the close says why: server full",
-                  close && std::string(close->endMessage.data()).find("server full") != std::string::npos);
+            NET::ClientConnection third("127.0.0.1:" + std::to_string(kPort));
+            const bool refused = Pump(library, sides, [&] { return !CloseReason(third).empty(); });
+            Check("the third client is closed", refused);
+            Check("the close says why: Server full", CloseReason(third).find("Server full") != std::string::npos);
             Check("the server logged turning it away", server->Count("turned a client away: full") == 1);
-            Check("the server still holds 8 players", table.PlayerCount() == 8 && CountPlayers(server->world) == 8);
+            Check("the server still holds 2 connections and 2 players",
+                  CountConnections(serverWorld) == 2 && CountPlayers(serverWorld) == 2);
 
             full.clear();
-            const bool empty = Pump(library, {server.get()}, [&] { return table.PlayerCount() == 0; });
-            Check("all 8 leave, and the server drops to zero", empty && CountPlayers(server->world) == 0 && AllSlotsFree(table));
+            const bool empty = Pump(library, {server.get()}, [&] { return CountConnections(serverWorld) == 0; });
+            Check("both leave, and the server drops to zero", empty && CountPlayers(serverWorld) == 0);
         }
     }
     catch (const std::exception& error)

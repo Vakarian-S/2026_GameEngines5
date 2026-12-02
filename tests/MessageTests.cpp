@@ -16,7 +16,7 @@
 
 #include "net/ByteReader.h"
 #include "net/ByteWriter.h"
-#include "net/Messages.h"
+#include "net/NetMessages.h"
 
 namespace
 {
@@ -98,44 +98,46 @@ int main()
 
     std::cout << "\nTEST CASE: each message has the exact bytes the plan sets\n";
     {
-        Check("Hello { 1 } is 01 00 01", NET::Write(NET::HelloMessage{NET::kProtocolVersion}) == Bytes({1, 0, 1}));
-        Check("Welcome { 0x01020304, 5 } is 02 01 02 03 04 00 00 00 05",
-              NET::Write(NET::WelcomeMessage{0x01020304, 5}) == Bytes({2, 1, 2, 3, 4, 0, 0, 0, 5}));
-        Check("PlayerJoined { 7 } is 03 00 00 00 07", NET::Write(NET::PlayerJoinedMessage{7}) == Bytes({3, 0, 0, 0, 7}));
-        Check("PlayerLeft { FFFFFFFF } is 04 FF FF FF FF",
-              NET::Write(NET::PlayerLeftMessage{0xFFFFFFFFu}) == Bytes({4, 0xFF, 0xFF, 0xFF, 0xFF}));
+        Check("RequestConnection { 1 } is 01 00 01", NET::WriteNetMessage(NET::RequestConnectionNetMessage{NET::kProtocolVersion}) == Bytes({1, 0, 1}));
+        Check("Welcome { index 0x01020304, version 5 } is 02 00 00 00 05 01 02 03 04, version first as in ToBits",
+              NET::WriteNetMessage(NET::WelcomeNetMessage{{0x01020304, 5}}) == Bytes({2, 0, 0, 0, 5, 1, 2, 3, 4}));
+        Check("PlayerJoined { index 7, version 9 } is 03 00 00 00 09 00 00 00 07",
+              NET::WriteNetMessage(NET::PlayerJoinedNetMessage{{7, 9}}) == Bytes({3, 0, 0, 0, 9, 0, 0, 0, 7}));
+        Check("PlayerLeft { FFFFFFFF, FFFFFFFF } is 04 and eight FF",
+              NET::WriteNetMessage(NET::PlayerLeftNetMessage{{0xFFFFFFFFu, 0xFFFFFFFFu}}) ==
+              Bytes({4, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}));
     }
 
     std::cout << "\nTEST CASE: each message round-trips\n";
     {
-        const auto hello = NET::ReadHello(NET::Write(NET::HelloMessage{0xBEEF}));
-        Check("Hello", hello && hello->protocolVersion == 0xBEEF);
-        const auto welcome = NET::ReadWelcome(NET::Write(NET::WelcomeMessage{123456789, 987654321}));
-        Check("Welcome, with its two fields in order",
-              welcome && welcome->clientId == 123456789 && welcome->playerNetworkId == 987654321);
-        const auto joined = NET::ReadPlayerJoined(NET::Write(NET::PlayerJoinedMessage{42}));
-        Check("PlayerJoined", joined && joined->clientId == 42);
-        const auto left = NET::ReadPlayerLeft(NET::Write(NET::PlayerLeftMessage{43}));
-        Check("PlayerLeft", left && left->clientId == 43);
+        const auto hello = NET::ReadRequestConnectionNetMessage(NET::WriteNetMessage(NET::RequestConnectionNetMessage{0xBEEF}));
+        Check("RequestConnection", hello && hello->protocolVersion == 0xBEEF);
+        const auto welcome = NET::ReadWelcomeNetMessage(NET::WriteNetMessage(NET::WelcomeNetMessage{{123456789, 987654321}}));
+        Check("Welcome, with index and version in order",
+              welcome && welcome->player.index == 123456789 && welcome->player.version == 987654321);
+        const auto joined = NET::ReadPlayerJoinedNetMessage(NET::WriteNetMessage(NET::PlayerJoinedNetMessage{{42, 1}}));
+        Check("PlayerJoined", joined && joined->player.index == 42 && joined->player.version == 1);
+        const auto left = NET::ReadPlayerLeftNetMessage(NET::WriteNetMessage(NET::PlayerLeftNetMessage{{43, 2}}));
+        Check("PlayerLeft", left && left->player.index == 43 && left->player.version == 2);
     }
 
     std::cout << "\nTEST CASE: a bad message reads as no value\n";
     {
-        const std::vector<std::byte> welcome = NET::Write(NET::WelcomeMessage{1, 2});
+        const std::vector<std::byte> welcome = NET::WriteNetMessage(NET::WelcomeNetMessage{{1, 2}});
         bool everyCutFails = true;
         for (std::size_t size = 0; size < welcome.size(); ++size)
         {
             const std::vector<std::byte> cut(welcome.begin(), welcome.begin() + static_cast<std::ptrdiff_t>(size));
-            if (NET::ReadWelcome(cut)) everyCutFails = false;
+            if (NET::ReadWelcomeNetMessage(cut)) everyCutFails = false;
         }
         Check("every cut-short Welcome, 0 to 8 bytes", everyCutFails);
 
         std::vector<std::byte> extra = welcome;
         extra.push_back(std::byte{0});
-        Check("a Welcome with one extra byte", !NET::ReadWelcome(extra));
-        Check("Welcome bytes read as a Hello", !NET::ReadHello(welcome));
-        Check("PlayerLeft bytes read as a PlayerJoined", !NET::ReadPlayerJoined(NET::Write(NET::PlayerLeftMessage{9})));
-        Check("an empty message read as a Hello", !NET::ReadHello({}));
+        Check("a Welcome with one extra byte", !NET::ReadWelcomeNetMessage(extra));
+        Check("Welcome bytes read as a RequestConnection", !NET::ReadRequestConnectionNetMessage(welcome));
+        Check("PlayerLeft bytes read as a PlayerJoined", !NET::ReadPlayerJoinedNetMessage(NET::WriteNetMessage(NET::PlayerLeftNetMessage{{9, 1}})));
+        Check("an empty message read as a RequestConnection", !NET::ReadRequestConnectionNetMessage({}));
     }
 
     std::cout << "\nTEST CASE: PeekMessageType knows types 1 to 4 and nothing else\n";
@@ -151,8 +153,8 @@ int main()
             allKnown = allKnown && peeked && static_cast<int>(*peeked) == type;
         }
         Check("types 1 to 4 are known", allKnown);
-        const auto peeked = NET::PeekMessageType(NET::Write(NET::WelcomeMessage{1, 2}));
-        Check("a written Welcome peeks as Welcome", peeked && *peeked == NET::MessageType::Welcome);
+        const auto peeked = NET::PeekMessageType(NET::WriteNetMessage(NET::WelcomeNetMessage{{1, 2}}));
+        Check("a written Welcome peeks as Welcome", peeked && *peeked == NET::NetMessageType::Welcome);
     }
 
     std::cout << "\n" << (failures == 0 ? Pass : Fail) << checks - failures << " of " << checks

@@ -68,6 +68,12 @@ struct Health
     float current, max;
 };
 
+/** A component that holds another entity's handle, so a test can check the handle after playback. */
+struct Follows
+{
+    Entity leader;
+};
+
 /** A test system that writes its name into a log each time it runs, and keeps what its context held */
 class LoggingSystem : public System
 {
@@ -461,6 +467,33 @@ int main()
     Check("GetComponent finds an entity in the last chunk",
           chunkWorld.GetComponent<Position>(chunkEntities.back())->x == 1.0f);
 
+    std::cout << "\n-- query, count --\n";
+
+    World countWorld;
+    /* Built before any archetype exists, so Count must refresh the stale match list */
+    Query countQuery(countWorld, COMPONENTS::MaskOf<Position>());
+    Check("an empty World counts 0", countQuery.Count() == 0);
+
+    Entity countVictim{};
+    for (uint32_t i = 0; i < 3; ++i)
+    {
+        countVictim = countWorld.CreateEntity();
+        countWorld.AddComponent<Position>(countVictim, {0.0f, 0.0f, 0.0f});
+    }
+    for (uint32_t i = 0; i < 2; ++i)
+    {
+        const Entity moving = countWorld.CreateEntity();
+        countWorld.AddComponent<Position>(moving, {0.0f, 0.0f, 0.0f});
+        countWorld.AddComponent<Velocity>(moving, {0.0f, 0.0f, 0.0f});
+    }
+    Check("a count adds the rows of both archetypes", countQuery.Count() == 5);
+
+    /* Declared after its World, so it is destroyed first */
+    CommandBuffer countCommands(countWorld);
+    countCommands.DestroyEntity(countVictim);
+    countCommands.Playback();
+    Check("a count drops by one after a destroy plays back", countQuery.Count() == 4);
+
     /*
      * World and archetypes together. A fresh world, so the row numbers are predictable.
      */
@@ -652,7 +685,7 @@ int main()
     cmdWorld.AddComponent<Position>(first, {1.0f, 0.0f, 0.0f});
     cmdWorld.AddComponent<Position>(second, {2.0f, 0.0f, 0.0f});
 
-    CommandBuffer commands;
+    CommandBuffer commands(cmdWorld);
     commands.DestroyEntity(first);
     commands.DestroyEntity(second);
 
@@ -660,7 +693,7 @@ int main()
           cmdWorld.DoesEntityExist(first) && cmdWorld.DoesEntityExist(second));
     Check("the buffer holds both commands", commands.Count() == 2);
 
-    commands.Playback(cmdWorld);
+    commands.Playback();
 
     Check("playback destroys the queued entities",
           !cmdWorld.DoesEntityExist(first) && !cmdWorld.DoesEntityExist(second));
@@ -672,18 +705,18 @@ int main()
 
     commands.DestroyEntity(first);
     commands.DestroyEntity(second);
-    commands.Playback(cmdWorld);
+    commands.Playback();
 
     Check("a stale handle does not destroy whoever reused its index",
           cmdWorld.DoesEntityExist(reusedA) && cmdWorld.DoesEntityExist(reusedB));
 
-    commands.Playback(cmdWorld);
+    commands.Playback();
     Check("playing back an empty buffer does nothing", cmdWorld.DoesEntityExist(keep));
 
     const Entity spared = cmdWorld.CreateEntity();
     commands.DestroyEntity(spared);
     commands.Clear();
-    commands.Playback(cmdWorld);
+    commands.Playback();
 
     Check("Clear drops commands without applying them", cmdWorld.DoesEntityExist(spared));
     Check("Clear empties the buffer", commands.Count() == 0);
@@ -697,13 +730,13 @@ int main()
     removeWorld.AddComponent<Velocity>(shrinking, {1.0f, 1.0f, 1.0f});
     removeWorld.AddComponent<Dead>(shrinking);
 
-    CommandBuffer removals;
+    CommandBuffer removals(removeWorld);
     removals.RemoveComponent<Velocity>(shrinking);
 
     Check("a queued removal leaves the component in place",
           removeWorld.HasComponent<Velocity>(shrinking));
 
-    removals.Playback(removeWorld);
+    removals.Playback();
 
     Check("playback removes the component", !removeWorld.HasComponent<Velocity>(shrinking));
     Check("playback leaves the other components alone",
@@ -712,7 +745,7 @@ int main()
           removeWorld.GetComponent<Position>(shrinking)->z == 7.0f);
 
     removals.RemoveComponent<Velocity>(shrinking);
-    removals.Playback(removeWorld);
+    removals.Playback();
 
     Check("removing a component the entity does not have is a no-op",
           removeWorld.HasComponent<Position>(shrinking));
@@ -722,7 +755,7 @@ int main()
 
     Check("two removals queue as two commands", removals.Count() == 2);
 
-    removals.Playback(removeWorld);
+    removals.Playback();
 
     Check("both removals land in one playback",
           !removeWorld.HasComponent<Dead>(shrinking) && !removeWorld.HasComponent<Position>(shrinking));
@@ -732,7 +765,7 @@ int main()
     removeWorld.AddComponent<Position>(goneBeforePlayback, {0.0f, 0.0f, 0.0f});
     removals.RemoveComponent<Position>(goneBeforePlayback);
     removeWorld.DestroyEntity(goneBeforePlayback);
-    removals.Playback(removeWorld);
+    removals.Playback();
 
     Check("a removal on an entity destroyed before playback is ignored",
           !removeWorld.DoesEntityExist(goneBeforePlayback));
@@ -743,23 +776,23 @@ int main()
     World addWorld;
     const Entity growing = addWorld.CreateEntity();
 
-    CommandBuffer additions;
+    CommandBuffer additions(addWorld);
     additions.AddComponent<Position>(growing, {1.0f, 2.0f, 3.0f});
 
     Check("a queued add leaves the entity alone", !addWorld.HasComponent<Position>(growing));
 
-    additions.Playback(addWorld);
+    additions.Playback();
 
     Check("playback adds the component", addWorld.HasComponent<Position>(growing));
     Check("playback copies the value", addWorld.GetComponent<Position>(growing)->y == 2.0f);
 
     additions.AddComponent<Dead>(growing);
-    additions.Playback(addWorld);
+    additions.Playback();
 
     Check("a tag goes through the buffer with no payload", addWorld.HasComponent<Dead>(growing));
 
     additions.AddComponent<Position>(growing, {9.0f, 9.0f, 9.0f});
-    additions.Playback(addWorld);
+    additions.Playback();
 
     Check("adding a component the entity already has overwrites it",
           addWorld.GetComponent<Position>(growing)->x == 9.0f);
@@ -775,7 +808,7 @@ int main()
 
     Check("four adds queue as four commands", additions.Count() == 4);
 
-    additions.Playback(addWorld);
+    additions.Playback();
 
     Check("each entity got its own components",
           addWorld.HasComponent<Position>(mixedA) && addWorld.HasComponent<Velocity>(mixedA) &&
@@ -791,7 +824,7 @@ int main()
     const Entity goneBeforeAdd = addWorld.CreateEntity();
     additions.AddComponent<Position>(goneBeforeAdd, {4.0f, 4.0f, 4.0f});
     addWorld.DestroyEntity(goneBeforeAdd);
-    additions.Playback(addWorld);
+    additions.Playback();
 
     Check("an add on an entity destroyed before playback is ignored",
           !addWorld.DoesEntityExist(goneBeforeAdd));
@@ -799,7 +832,7 @@ int main()
 
     additions.AddComponent<Velocity>(mixedB, {5.0f, 5.0f, 5.0f});
     additions.RemoveComponent<Dead>(mixedB);
-    additions.Playback(addWorld);
+    additions.Playback();
 
     Check("an add and a remove in one buffer both land",
           addWorld.HasComponent<Velocity>(mixedB) && !addWorld.HasComponent<Dead>(mixedB));
@@ -819,7 +852,7 @@ int main()
 
     Query living(frameWorld, COMPONENTS::MaskOf<Health>(), COMPONENTS::MaskOf<Dead>());
 
-    CommandBuffer frame;
+    CommandBuffer frame(frameWorld);
     uint32_t rowsVisited = 0;
 
     living.ForEachChunk([&](const ChunkView chunk)
@@ -838,7 +871,7 @@ int main()
     Check("the loop changed nothing while it ran",
           !frameWorld.HasComponent<Dead>(zeroFirst) && !frameWorld.HasComponent<Dead>(zeroLast));
 
-    frame.Playback(frameWorld);
+    frame.Playback();
 
     Check("every entity at zero health is tagged",
           frameWorld.HasComponent<Dead>(zeroFirst) && frameWorld.HasComponent<Dead>(zeroLast));
@@ -860,7 +893,7 @@ int main()
 
     Check("the second frame queued only its own commands", frame.Count() == 2);
 
-    frame.Playback(frameWorld);
+    frame.Playback();
 
     Check("the tagged entities are gone",
           !frameWorld.DoesEntityExist(zeroFirst) && !frameWorld.DoesEntityExist(zeroLast));
@@ -872,23 +905,21 @@ int main()
     std::cout << "\n-- command buffer, create --\n";
 
     World createWorld;
-    CommandBuffer spawns;
+    CommandBuffer spawns(createWorld);
 
-    const Entity firstPlaceholder = spawns.CreateEntity();
-    const Entity secondPlaceholder = spawns.CreateEntity();
+    const Entity firstReserved = spawns.CreateEntity();
+    const Entity secondReserved = spawns.CreateEntity();
 
-    Check("a placeholder carries the placeholder bit",
-          (firstPlaceholder.index & kPlaceholderBit) != 0);
-    Check("placeholders are numbered from zero",
-          (firstPlaceholder.index & ~kPlaceholderBit) == 0 &&
-          (secondPlaceholder.index & ~kPlaceholderBit) == 1);
-    Check("a placeholder does not exist in the world",
-          !createWorld.DoesEntityExist(firstPlaceholder));
-    Check("a placeholder has no components",
-          createWorld.GetComponent<Position>(firstPlaceholder) == nullptr);
+    Check("a recorded create returns a real handle, starting at version 1",
+          firstReserved.version == 1 && secondReserved.version == 1);
+    Check("two recorded creates take two slots", firstReserved.index != secondReserved.index);
+    Check("a reserved handle does not exist in the world",
+          !createWorld.DoesEntityExist(firstReserved));
+    Check("a reserved handle has no components",
+          createWorld.GetComponent<Position>(firstReserved) == nullptr);
     Check("two creates queue as two commands", spawns.Count() == 2);
 
-    spawns.Playback(createWorld);
+    spawns.Playback();
 
     std::vector<Archetype*> spawnedArchetypes;
     createWorld.CollectMatching(0, 0, spawnedArchetypes);
@@ -901,15 +932,15 @@ int main()
 
     const Entity afterPlayback = spawns.CreateEntity();
 
-    Check("the next round starts placeholders back at zero",
-          (afterPlayback.index & ~kPlaceholderBit) == 0);
+    Check("a create after playback takes a new slot",
+          afterPlayback.index != firstReserved.index && afterPlayback.index != secondReserved.index);
 
     spawns.Clear();
 
-    std::cout << "\n-- command buffer, placeholders resolve --\n";
+    std::cout << "\n-- command buffer, reserved handles name their entity --\n";
 
     World resolveWorld;
-    CommandBuffer building;
+    CommandBuffer building(resolveWorld);
 
     const Entity built = building.CreateEntity();
     building.AddComponent<Position>(built, {11.0f, 12.0f, 13.0f});
@@ -918,7 +949,7 @@ int main()
 
     Check("create and three adds queue as four commands", building.Count() == 4);
 
-    building.Playback(resolveWorld);
+    building.Playback();
 
     std::vector<Archetype*> builtArchetypes;
     resolveWorld.CollectMatching(COMPONENTS::MaskOf<Position, Health, Dead>(), 0, builtArchetypes);
@@ -929,29 +960,31 @@ int main()
     const Entity realBuilt = FirstChunk(builtArchetypes[0]).Entities()[0];
 
     Check("the created entity is live", resolveWorld.DoesEntityExist(realBuilt));
+    Check("the row holds the handle the create returned",
+          realBuilt.index == built.index && realBuilt.version == built.version);
     Check("its first value survived", resolveWorld.GetComponent<Position>(realBuilt)->y == 12.0f);
     Check("its second value survived", resolveWorld.GetComponent<Health>(realBuilt)->current == 75.0f);
 
-    /* Two placeholders in one buffer, to prove one ordinal cannot bleed into the other. */
+    /* Two creates in one buffer, to prove one handle's adds cannot land on the other. */
     const Entity twinA = building.CreateEntity();
     const Entity twinB = building.CreateEntity();
     building.AddComponent<Position>(twinA, {1.0f, 0.0f, 0.0f});
     building.AddComponent<Position>(twinB, {2.0f, 0.0f, 0.0f});
     building.AddComponent<Velocity>(twinB, {9.0f, 0.0f, 0.0f});
-    building.Playback(resolveWorld);
+    building.Playback();
 
     std::vector<Archetype*> plainPosition;
     resolveWorld.CollectMatching(COMPONENTS::MaskOf<Position>(),
                                  COMPONENTS::MaskOf<Velocity, Health, Dead>(), plainPosition);
 
-    Check("the first placeholder got only its own component",
+    Check("the first create got only its own component",
           plainPosition.size() == 1 && plainPosition[0]->Count() == 1 &&
           FirstChunk(plainPosition[0]).Column<Position>()[0].x == 1.0f);
 
     std::vector<Archetype*> movingPosition;
     resolveWorld.CollectMatching(COMPONENTS::MaskOf<Position, Velocity>(), 0, movingPosition);
 
-    Check("the second placeholder got its own two",
+    Check("the second create got its own two",
           movingPosition.size() == 1 && movingPosition[0]->Count() == 1 &&
           FirstChunk(movingPosition[0]).Column<Position>()[0].x == 2.0f &&
           FirstChunk(movingPosition[0]).Column<Velocity>()[0].x == 9.0f);
@@ -959,7 +992,7 @@ int main()
     const Entity shortLived = building.CreateEntity();
     building.AddComponent<Health>(shortLived, {5.0f, 5.0f});
     building.DestroyEntity(shortLived);
-    building.Playback(resolveWorld);
+    building.Playback();
 
     std::vector<Archetype*> healthOnly;
     resolveWorld.CollectMatching(COMPONENTS::MaskOf<Health>(), COMPONENTS::MaskOf<Position>(), healthOnly);
@@ -971,7 +1004,7 @@ int main()
 
     const Entity alreadyReal = resolveWorld.CreateEntity();
     building.AddComponent<Velocity>(alreadyReal, {3.0f, 3.0f, 3.0f});
-    building.Playback(resolveWorld);
+    building.Playback();
 
     Check("a real handle still goes through untouched",
           resolveWorld.GetComponent<Velocity>(alreadyReal)->x == 3.0f);
@@ -979,7 +1012,7 @@ int main()
     std::cout << "\n-- command buffer, spawning mid-loop --\n";
 
     World spawnWorld;
-    CommandBuffer spawnFrame;
+    CommandBuffer spawnFrame(spawnWorld);
 
     for (uint32_t i = 0; i < 4; ++i)
     {
@@ -1010,21 +1043,82 @@ int main()
     Check("the spawning loop visits only the rows it started with", moverRowsVisited == 4);
     Check("nothing was spawned while the loop ran", movers.Matches()[0]->Count() == 4);
 
-    spawnFrame.Playback(spawnWorld);
+    spawnFrame.Playback();
 
     Check("every spawn landed at playback", movers.Matches()[0]->Count() == 8);
 
-    /* A second round on the same buffer, where ordinals must start over. */
+    /* A second round on the same buffer, after the first round's slots are filled. */
     const Entity secondRound = spawnFrame.CreateEntity();
     spawnFrame.AddComponent<Health>(secondRound, {42.0f, 42.0f});
-    spawnFrame.Playback(spawnWorld);
+    spawnFrame.Playback();
 
     std::vector<Archetype*> healthHolders;
     spawnWorld.CollectMatching(COMPONENTS::MaskOf<Health>(), 0, healthHolders);
 
-    Check("the second round resolves to its own entity",
+    Check("the second round lands on its own entity",
           healthHolders.size() == 1 && healthHolders[0]->Count() == 1 &&
           FirstChunk(healthHolders[0]).Column<Health>()[0].current == 42.0f);
+
+    std::cout << "\n-- entity bits --\n";
+
+    constexpr Entity bitsEntity{.index = 7, .version = 3};
+    Check("ToBits puts the version high and the index low", ToBits(bitsEntity) == ((std::int64_t{3} << 32) | 7));
+    const Entity bitsBack = FromBits(ToBits(bitsEntity));
+    Check("FromBits gives back the same entity", bitsBack.index == 7 && bitsBack.version == 3);
+    constexpr Entity bitsHighest{.index = 0xFFFFFFFEu, .version = 0x7FFFFFFFu};
+    const Entity bitsHighestBack = FromBits(ToBits(bitsHighest));
+    Check("the largest index and version round-trip",
+          bitsHighestBack.index == 0xFFFFFFFEu && bitsHighestBack.version == 0x7FFFFFFFu);
+    Check("-1, GNS's no user data, names slot 0xFFFFFFFF, which no world holds",
+          FromBits(-1).index == 0xFFFFFFFFu && !World().DoesEntityExist(FromBits(-1)));
+
+    std::cout << "\n-- command buffer, reserved creates --\n";
+
+    World reservingWorld;
+    CommandBuffer reserving(reservingWorld);
+
+    const Entity reserved = reserving.CreateEntity(Position{4.0f, 0.0f, 0.0f});
+    Check("a reserved handle is not alive before playback", !reservingWorld.DoesEntityExist(reserved));
+    Check("a reserved slot is not counted as live", reservingWorld.Snapshot().liveEntities == 0);
+    reserving.Playback();
+    Check("the same handle is alive after playback, with its value",
+          reservingWorld.DoesEntityExist(reserved) && reservingWorld.GetComponent<Position>(reserved)->x == 4.0f);
+
+    /* The follower stores the leader's handle before either entity exists. */
+    const Entity leader = reserving.CreateEntity(Health{10.0f, 10.0f});
+    const Entity follower = reserving.CreateEntity(Follows{leader});
+    reserving.Playback();
+    const Follows* link = reservingWorld.GetComponent<Follows>(follower);
+    Check("a handle stored in a component names the right entity after playback",
+          link != nullptr && reservingWorld.GetComponent<Health>(link->leader) != nullptr &&
+          reservingWorld.GetComponent<Health>(link->leader)->current == 10.0f);
+
+    const Entity dropped = reserving.CreateEntity(Position{});
+    reserving.Clear();
+    Check("Clear without playback leaves the reserved handle dead", !reservingWorld.DoesEntityExist(dropped));
+    /* The free list hands out the slot it took back last */
+    const Entity reusedSlot = reservingWorld.CreateEntity();
+    Check("Clear returns the reserved slot with a new version",
+          reusedSlot.index == dropped.index && reusedSlot.version == dropped.version + 1);
+    Check("the free list holds after a Clear", reservingWorld.CheckFreeList());
+
+    const uint32_t liveBeforeBrief = reservingWorld.Snapshot().liveEntities;
+    const Entity brief = reserving.CreateEntity(Position{});
+    reserving.DestroyEntity(brief);
+    reserving.Playback();
+    Check("a create and a destroy in one pass leave nothing",
+          !reservingWorld.DoesEntityExist(brief) && reservingWorld.Snapshot().liveEntities == liveBeforeBrief &&
+          reservingWorld.CheckFreeList());
+
+    /* World::Clear frees the reserved slot first, so the buffer's Clear must give nothing back */
+    const Entity pending = reserving.CreateEntity(Position{});
+    reservingWorld.Clear();
+    const Entity afterWorldClear = reservingWorld.CreateEntity();
+    reserving.Clear();
+    Check("a new entity takes the slot World::Clear freed from a reservation",
+          afterWorldClear.index == pending.index);
+    Check("a buffer cleared after World::Clear leaves that newer entity alone",
+          reservingWorld.DoesEntityExist(afterWorldClear) && reservingWorld.CheckFreeList());
 
     /* ===== Counters ===== */
 
@@ -1071,11 +1165,11 @@ int main()
     Check("the free list holds the one dead slot", statsWorld.CheckFreeList());
 
     World bufferWorld;
-    CommandBuffer statsBuffer;
+    CommandBuffer statsBuffer(bufferWorld);
 
-    const Entity placeholder = statsBuffer.CreateEntity();
-    statsBuffer.AddComponent<Position>(placeholder, {1.0f, 1.0f, 1.0f});
-    statsBuffer.Playback(bufferWorld);
+    const Entity statsCreated = statsBuffer.CreateEntity();
+    statsBuffer.AddComponent<Position>(statsCreated, {1.0f, 1.0f, 1.0f});
+    statsBuffer.Playback();
     Check("playback counts through the world it played into",
           bufferWorld.Stats().entitiesCreated == 1 && bufferWorld.Stats().componentsAdded == 1);
 
@@ -1374,15 +1468,15 @@ int main()
     /* ===== Command buffer ===== */
 
     World bufferedWorld;
-    CommandBuffer bufferedSpawns;
+    CommandBuffer bufferedSpawns(bufferedWorld);
     bufferedWorld.ResetFrameStats();
 
     const Entity plainFirst = bufferedSpawns.CreateEntity();
     const Entity withSecond = bufferedSpawns.CreateEntity(Position{1.0f, 0.0f, 0.0f}, Velocity{2.0f, 0.0f, 0.0f});
 
-    Check("a queued create with components returns a placeholder", (withSecond.index & kPlaceholderBit) != 0);
-    Check("plain and full creates share one placeholder count",
-          (plainFirst.index & ~kPlaceholderBit) == 0 && (withSecond.index & ~kPlaceholderBit) == 1);
+    Check("a queued create with components returns a reserved handle, not yet alive",
+          withSecond.version != 0 && !bufferedWorld.DoesEntityExist(withSecond));
+    Check("plain and full creates reserve two different slots", plainFirst.index != withSecond.index);
     Check("a create with components queues one command", bufferedSpawns.Count() == 2);
 
     /* Enough creates that the payload vector grows and moves while recording. */
@@ -1393,7 +1487,7 @@ int main()
                                     Velocity{0.0f, static_cast<float>(2 * i), 0.0f});
     }
 
-    bufferedSpawns.Playback(bufferedWorld);
+    bufferedSpawns.Playback();
 
     Check("playback of creates with components makes zero migrations", bufferedWorld.Stats().migrations == 0);
     Check("playback counts every create", bufferedWorld.Stats().entitiesCreated == 2 + kQueuedCreates);
@@ -1426,15 +1520,15 @@ int main()
     Check("every queued Position survived the payload growing", positionSum == 1.0f + 4950.0f);
     Check("every queued Velocity survived the payload growing", velocitySum == 9900.0f);
 
-    /* A later command in the same pass can still name the placeholder. */
+    /* A later command in the same pass can still name the reserved handle. */
     bufferedWorld.ResetFrameStats();
     const Entity tagLater = bufferedSpawns.CreateEntity(Health{3.0f, 3.0f});
     bufferedSpawns.AddComponent<Dead>(tagLater);
-    bufferedSpawns.Playback(bufferedWorld);
+    bufferedSpawns.Playback();
 
     std::vector<Archetype*> deadHealth;
     bufferedWorld.CollectMatching(COMPONENTS::MaskOf<Health, Dead>(), 0, deadHealth);
-    Check("an add on the placeholder resolves to the created entity",
+    Check("an add on the reserved handle lands on the created entity",
           deadHealth.size() == 1 && deadHealth[0]->Count() == 1 &&
           FirstChunk(deadHealth[0]).Column<Health>()[0].current == 3.0f);
     Check("only the later add migrates", bufferedWorld.Stats().migrations == 1);

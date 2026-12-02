@@ -1,0 +1,39 @@
+﻿#pragma once
+#include <cstdint>
+#include <vector>
+
+#include "ecs/Entity.h"
+#include "ecs/Query.h"
+#include "ecs/System.h"
+
+class World;
+
+/**
+ * Server only \n
+ * Reads the RequestConnectionNetMessage Inbox and attempts to create the player entities
+ * for each of the found connections, notifying the connecting and all other clients that a new
+ * client has joined the server
+ */
+class AuthorizeAndCreatePlayerEntitiesSystem : public System
+{
+public:
+    /** @param world the world this system spawns players in */
+    explicit AuthorizeAndCreatePlayerEntitiesSystem(World& world);
+
+    void Run(const SystemContext& context) override;
+
+private:
+    /** One connection that joined in this run, before its AuthorizedConnectionTag lands at playback */
+    struct JoinedConnection
+    {
+        /** The connection entity */
+        Entity entity;
+        /** GNS's connection number, to send to it */
+        std::uint32_t connection;
+    };
+
+    /** Connection Entities that are already authorized */
+    Query authorizedConnections;
+    /** Connections entities that joined in this run. But have not yet been authorized by this system */
+    std::vector<JoinedConnection> joinedThisRun;
+};

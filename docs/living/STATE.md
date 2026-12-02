@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-11-26.
+**Last updated:** 2026-12-01.
 
 What the engine has today, and the architecture rules that hold everywhere. Read this first.
 
@@ -14,7 +14,7 @@ What the engine has today, and the architecture rules that hold everywhere. Read
 
 | part | what it does | where | details |
 |---|---|---|---|
-| ECS | Archetype storage in fixed-size chunks (16 KB by default) from the World's `ChunkPool`. Each chunk holds every column for a range of rows. Systems loop with `Query::ForEachChunk`, which hands them one `ChunkView` per chunk. `CreateEntity(values...)` puts a new entity straight in its final archetype, in the World and through the command buffer. `World::Clear` empties every archetype in one call and keeps the archetypes, so a respawn reuses their chunks. Dead entity slots form a free list inside the slot table, linked through each dead slot's `row`. A `DEBUG::DebugWatch` tag stops the debugger in every system that reaches the tagged entity, or in one named system. Queries with a cached match list, a command buffer for structural changes, per-frame counters (`WorldFrameStats`), chunk takes and returns included. Each World also owns a `Resources` store: one value per type, up to 64, each built in its own block from the World's arena. Systems read a value with `SystemContext::Get<T>()`. The engine refreshes the time, the input, the camera and the draw list and debug line targets there with `Set<T>`. `Insert<T>(args...)` builds a value that cannot be copied, such as a socket. `World::Clear` leaves resources alone. Single threaded | `include/ecs` | ECS.md; dev-notes/ecs-chunks.md, create-with-components.md, clear-the-world.md, intrusive-free-list.md, entity-breakpoints.md, resources.md |
+| ECS | Archetype storage in fixed-size chunks (16 KB by default) from the World's `ChunkPool`. Each chunk holds every column for a range of rows. Systems loop with `Query::ForEachChunk`, which hands them one `ChunkView` per chunk. `CreateEntity(values...)` puts a new entity straight in its final archetype, in the World and through the command buffer. `World::Clear` empties every archetype in one call and keeps the archetypes, so a respawn reuses their chunks. Dead entity slots form a free list inside the slot table, linked through each dead slot's `row`. A `DEBUG::DebugWatch` tag stops the debugger in every system that reaches the tagged entity, or in one named system. Queries with a cached match list and `Query::Count`, and a command buffer for structural changes, bound to one World. A create recorded in the buffer reserves its slot at once and returns the real handle, which playback fills. Per-frame counters (`WorldFrameStats`), chunk takes and returns included. Each World also owns a `Resources` store: one value per type, up to 64, each built in its own block from the World's arena. Systems read a value with `SystemContext::Get<T>()`. The engine refreshes the time, the input, the camera and the draw list and debug line targets there with `Set<T>`. `Insert<T>(args...)` builds a value that cannot be copied, such as a socket. `World::Clear` leaves resources alone. Single threaded | `include/ecs` | ECS.md; dev-notes/ecs-chunks.md, create-with-components.md, clear-the-world.md, intrusive-free-list.md, entity-breakpoints.md, resources.md |
 | Systems and phases | Each scene owns a `SystemRegistry` and adds its systems in `OnCreate`. Phases run in order: Fixed (a 1/60 s `FixedStep`, 0 or more times a frame), Update, Extract. The command buffer plays back after each phase. `SetEnabled` switches a system off | `include/ecs`, `include/core/time/FixedStep.h` | ECS.md, dev-notes/systems-and-phases.md |
 | Components and systems | Split by module, each with a `Components.h` and a `systems/` folder: `core` (transform, drawing), `physics` (motion, colliders, picking), `game` (Scene0's test load, and the Pacing Scene's row tags, `SlideRightSystem` and `LoadSystem`) | `include/core`, `include/physics`, `include/game` | the headers |
 | Transform | One component: position, a scale per axis (default `(1, 1, 1)`), a quaternion orientation. `ModelMatrix` is the one place translate × rotate × scale is built, and `NormalMatrix` builds the cofactor matrix that keeps normals right under uneven scale | `include/core/Components.h` | dev-notes/transform.md, dev-notes/non-uniform-scale.md |
@@ -31,7 +31,7 @@ What the engine has today, and the architecture rules that hold everywhere. Read
 | Frame timing | `Timer` counts nanoseconds with `SDL_GetTicksNS`. `FrameCap` holds a cap (off, 30, 60, 100, half the refresh rate, refresh minus 3) by sleeping with `SDL_DelayNS` to 1 ms before a fixed deadline, then spinning. `FrameTimeStats` sums the frame times once a second, and `Application` puts the line `FIFO \| cap off \| 239.8 fps \| 4.17 ms (min, max)`, plus the GPU times, in the window title and the console. With no cap, FIFO and the display pace the loop | `include/core/time` | dev-notes/frame-cap-and-timer.md, dev-notes/live-fps-and-pacing-scene.md |
 | Physics | Ray picking against four collider shapes, and rigid bodies held by a mouse constraint with inertia per shape. Boxes scale per axis; spheres and capsules need uniform scale, and cylinders x equal to z. Plain free functions in `PHYSICS`, called by the systems | `include/physics` | dev-notes/dangle-physics.md; picking in dev-notes/physics-scene.md |
 | Tools | `MemoryMonitor`, `Profiler`, `Arena` | `include/utils` | tools/ |
-| Tests | `MemoryMonitorTests`, `EcsTests` (with `FixedStep`, `FrameTimeStats`, the timestamp math, `AlignUp` and `Resources`), `ArenaTests`, `PhysicsTests` (with the per-axis scale math and `NormalMatrix`), `MessageTests` (the byte layout of the network messages), in x64 and Win32, Debug and Release. `GpuTests` (`CubeMap` on a real GPU, with validation messages as failures) and `NetTests` (a server World and two client Worlds joining and leaving over loopback), x64 only. `scripts/check-join.ps1` runs a real server and three clients | `tests/`, `scripts/` | tools/build-and-test.md |
+| Tests | `MemoryMonitorTests`, `EcsTests` (with `FixedStep`, `FrameTimeStats`, the timestamp math, `AlignUp` and `Resources`), `ArenaTests`, `PhysicsTests` (with the per-axis scale math and `NormalMatrix`), `MessageTests` (the byte layout of the network messages), in x64 and Win32, Debug and Release. `GpuTests` (`CubeMap` on a real GPU, with validation messages as failures) and `NetTests` (a server World and two client Worlds joining and leaving over loopback, with a player cap of 2), x64 only. `scripts/check-join.ps1` runs a real server and three clients | `tests/`, `scripts/` | tools/build-and-test.md |
 
 ## Architecture rules
 
@@ -40,7 +40,7 @@ What the engine has today, and the architecture rules that hold everywhere. Read
 2. **Modules depend downward only.** `physics` may include `core`, `game` may include both, and `core`
    never includes `physics` or `game`. `net` holds the only GNS includes; `game`, `scenes` and `app`
    may include `net`, and `core`, `physics` and `ecs` never do. `net`'s `ByteWriter`, `ByteReader`,
-   `Messages` and `Components.h` include no GNS header, so targets without GNS can use them.
+   `NetMessages`, `ServerEntity.h` and `NetMessageInbox.h` include no GNS header, so targets without GNS can use them.
 3. **The ECS depends on the standard library only.** Its headers name no outside type. Per-World data
    such as input, the camera and the draw lists lives in `Resources`, which only the outer code names,
    so the ECS-only targets build without SDL, on Win32 too.
@@ -68,8 +68,8 @@ What the engine has today, and the architecture rules that hold everywhere. Read
     reads one with `Get<T>()`, which asserts when it is missing. One exception: GNS allows one
     instance per program, so `NET::NetworkLibrary` lives in the application, one per program, and
     `NetworkLibrary.cpp` reaches its event list through one documented static pointer, because GNS's
-    status callback takes no context. Every socket, connection, client table and event queue still
-    lives per World.
+    status callback takes no context. Every socket, connection entity and event queue still lives
+    per World.
 
 ## How to build and test
 

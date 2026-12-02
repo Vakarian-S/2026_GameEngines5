@@ -41,7 +41,7 @@ uint32_t World::TakeNextEntitySlot()
     if (firstFreeEntitySlot != kNoFreeSlot)
     {
         index = firstFreeEntitySlot;
-        assert(entitySlots[index].archetype == kInvalidArchetype && "the free list points at a live slot");
+        assert(entitySlots[index].archetype == kFreeSlotArchetype && "the free list points at a live slot");
         assert((entitySlots[index].row == kNoFreeSlot || entitySlots[index].row < entitySlots.size())
             && "the free list links past the slot table");
         /* Recycled slots point to the next recyclable slot */

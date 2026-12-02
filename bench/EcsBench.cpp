@@ -179,7 +179,7 @@ namespace
         config.chunkBytes = chunkBytes;
 
         World world(config);
-        CommandBuffer buffer;
+        CommandBuffer buffer(world);
         Query movers(world, COMPONENTS::MaskOf<Position, Velocity>());
         Query untagged(world, COMPONENTS::MaskOf<Position, Velocity>(), COMPONENTS::MaskOf<Hit>());
         Query tagged(world, COMPONENTS::MaskOf<Position, Velocity, Hit>());
@@ -215,7 +215,7 @@ namespace
 
             {
                 PROFILE_SCOPE_ECS(world, "Playback");
-                buffer.Playback(world);
+                buffer.Playback();
             }
 
             Profiler::EndFrame();

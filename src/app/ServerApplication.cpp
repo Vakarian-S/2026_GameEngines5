@@ -13,7 +13,6 @@
 #include "core/time/FixedTickCount.h"
 #include "ecs/World.h"
 #include "game/Components.h"
-#include "net/ClientTable.h"
 #include "net/ServerSocket.h"
 
 
@@ -103,12 +102,17 @@ void ServerApplication::Run()
         !IsCloseCommandTriggered()
     )
     {
+        Profiler::BeginFrame();
         SystemRegistry& systems = sceneManager.GetCurrentScene().GetSystems();
-        /* GNS's connection changes go to the World only when its scene asked for them with a queue */
-        const std::span<const NET::ConnectionEvent> connectionEvents = networkLibrary.PollConnectionEvents();
-        if (auto* queue = sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<NET::ConnectionEventQueue>())
         {
-            queue->events.insert(queue->events.end(), connectionEvents.begin(), connectionEvents.end());
+            PROFILE_SCOPE("[Server]: Network");
+            /* GNS's connection changes go to the World only when its scene asked for them with a queue */
+            const std::span<const NET::ConnectionEvent> connectionEvents = networkLibrary.PollConnectionEvents();
+            if (auto* queue = sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<
+                NET::ConnectionEventQueue>())
+            {
+                queue->events.insert(queue->events.end(), connectionEvents.begin(), connectionEvents.end());
+            }
         }
         {
             PROFILE_SCOPE("[Server]: Fixed Update");
@@ -133,6 +137,7 @@ void ServerApplication::Run()
             PROFILE_SCOPE("[Server]: Wait");
             frameCap.Wait();
         }
+        Profiler::EndFrame();
     }
     CloseClients();
     std::cout << "Ran for " << tickCount << " ticks" << std::endl;
@@ -141,16 +146,19 @@ void ServerApplication::Run()
 void ServerApplication::CloseClients()
 {
     Resources& resources = sceneManager.GetCurrentScene().GetWorld().GetResources();
-    auto* table = resources.TryGet<NET::ClientTable>();
     auto* server = resources.TryGet<NET::ServerSocket>();
-    if (!table || !server) return;
+    if (!server) return;
 
-    for (NET::ClientSlot& slot : table->slots)
+    auto connections = Query(sceneManager.GetCurrentScene().GetWorld(), COMPONENTS::MaskOf<ConnectionComponent>());
+    connections.ForEachChunk([server](ChunkView chunk)
     {
-        if (slot.connection == 0) continue;
-        server->Close(slot.connection, "server closed");
-        slot = {};
-    }
+        const ConnectionComponent* connectionsComponents = chunk.Column<ConnectionComponent>();
+        const uint32_t rows = chunk.Count();
+        for (uint32_t i = 0; i < rows; ++i)
+        {
+            server->Close(connectionsComponents[i].gnsConnectionHandle, "Server shutting down");
+        }
+    });
     
     /* GNS sends on its own thread, so give it time before GNS stops */
     const auto end = std::chrono::steady_clock::now() + kCloseWait;

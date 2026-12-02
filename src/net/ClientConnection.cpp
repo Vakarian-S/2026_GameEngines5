@@ -16,18 +16,18 @@ NET::ClientConnection::ClientConnection(const std::string& address)
     {
         throw std::invalid_argument("not an address with a port: \"" + address + "\"");
     }
-    connection = SteamNetworkingSockets()->ConnectByIPAddress(serverAddress, 0, nullptr);
+    serverGNSConnectionHandle = SteamNetworkingSockets()->ConnectByIPAddress(serverAddress, 0, nullptr);
 }
 
 NET::ClientConnection::~ClientConnection()
 {
-    SteamNetworkingSockets()->CloseConnection(connection, 0, nullptr, false);
+    SteamNetworkingSockets()->CloseConnection(serverGNSConnectionHandle, 0, nullptr, false);
 }
 
 bool NET::ClientConnection::Send(const std::span<const std::byte> bytes)
 {
     const EResult result = SteamNetworkingSockets()->SendMessageToConnection(
-        connection,
+        serverGNSConnectionHandle,
         bytes.data(),
         static_cast<std::uint32_t>(bytes.size()),
         k_nSteamNetworkingSend_Reliable,
@@ -35,18 +35,18 @@ bool NET::ClientConnection::Send(const std::span<const std::byte> bytes)
     return result == k_EResultOK;
 }
 
-std::size_t NET::ClientConnection::Receive(std::vector<ReceivedMessage>& out)
+std::size_t NET::ClientConnection::Receive(std::vector<ReceivedNetMessage>& out)
 {
     std::size_t added = 0;
     SteamNetworkingMessage_t* messages[kReceiveBatch];
     while (true)
     {
-        const int count = SteamNetworkingSockets()->ReceiveMessagesOnConnection(connection, messages, kReceiveBatch);
+        const int count = SteamNetworkingSockets()->ReceiveMessagesOnConnection(serverGNSConnectionHandle, messages, kReceiveBatch);
         for (int i = 0; i < count; ++i)
         {
             const auto* data = static_cast<const std::byte*>(messages[i]->m_pData);
             out.push_back({
-                .connection = messages[i]->m_conn,
+                .gnsConnectionHandle = messages[i]->m_conn,
                 .bytes = {data, data + messages[i]->m_cbSize}
             });
             messages[i]->Release();

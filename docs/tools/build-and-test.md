@@ -18,7 +18,7 @@ Eleven programs and one library.
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, and the per-axis scale math |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
-| `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages: `ByteWriter`, `ByteReader` and `Messages`, with no GNS |
+| `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining and leaving over loopback. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
@@ -140,8 +140,8 @@ Each test starts with a `TEST CASE:` header and one plain line saying what it ch
 
 `EcsTests`, `ArenaTests`, `PhysicsTests` and `MessageTests` are their own programs, registered with
 CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs all five, and
-`ctest --preset x64-Debug` runs those five, `GpuTests` and `NetTests`. `EcsTests` runs 348 checks in
-every configuration (2026-11-13). Some cover core code that needs nothing else: 5 for `FixedStep`,
+`ctest --preset x64-Debug` runs those five, `GpuTests` and `NetTests`. `EcsTests` runs 406 checks in
+every configuration (2026-11-28). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `core/TimestampMath.h`, and 11 for
 `AlignUp` in `core/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
@@ -163,20 +163,24 @@ cleanly, and a face of the wrong size, a face that is not square and a missing f
 the file's name. Its images live in `tests/assets/cubemaps/`, and a POST_BUILD step copies them next
 to the executable as `tests/assets/...`.
 
-`MessageTests` compiles only `ByteWriter`, `ByteReader` and `Messages`, which include no GNS header,
+`MessageTests` compiles only `ByteWriter`, `ByteReader` and `NetMessages`, which include no GNS header,
 so it builds for Win32 too and checks the byte layout on both platforms. It runs 29 checks in every
-configuration (2026-11-25): round trips of every width, a read past the end returning 0 and staying
-failed, the exact bytes of all four step 3 messages, cut-short, too-long and wrong-type messages, and
+configuration (2026-12-01): round trips of every width, a read past the end returning 0 and staying
+failed, the exact bytes of all four step 3 messages (a `ServerEntity` goes version first, as `ToBits` packs it), cut-short, too-long and wrong-type messages, and
 `PeekMessageType`.
 
 `NetTests` runs a server World and two client Worlds in one program, over loopback on port 27098,
-each built the way `BossFightScene` builds it. Every World gets every connection event, as the
+each built the way `BossFightScene` builds it: the server runs `GNSServerConnectionEventSystem`,
+`ServerNetMessageReceiveSystem` and `AuthorizeAndCreatePlayerEntitiesSystem`, with a `NetMessageInbox<RequestConnectionNetMessage>` between the last two. Every World gets every connection event, as the
 applications hand them over, and each World's prints go to its own log, so the checks read what
-each side said. It runs 26 checks (2026-11-26): both clients are welcomed with the right ids, each
-hears about the other, the server's player count follows 1, 2, 1, 0, and each client sends one
-Hello though every World sees every event. A bare `ClientConnection` with no World sends a Hello
-with version 2 and is closed with "wrong protocol version", and a ninth client, while 8 are in, is
-closed with "server full"; neither gets a player or keeps a slot. It links GNS, so it is x64 only, and it fails if
+each side said. The server's player cap is 2. Each player's name, its server entity's
+`index:version`, is read from the Welcome its client printed, so no check depends on which slot the
+World hands out. It runs 31 checks (2026-11-28): both clients are welcomed as different players, each
+hears about the other, the server's connection and player counts follow 1, 2, 1, 0, and each client
+sends one Hello though every World sees every event. A bare `ClientConnection` with no World sends a
+Hello with the next protocol version and is closed with "wrong protocol version". Another sends two
+Hellos at once, and the server drops the second and spawns one player. A third client, while 2 are
+in, is closed with "Server full". No refused client keeps a player or a connection entity. It links GNS, so it is x64 only, and it fails if
 something else holds port 27098.
 
 Four of the tests start threads: they hammer the counters and the leak list from 4 threads at once, ask for reports while that happens, and race two frees on the same block. They repeat their work 3 times per run. Timing bugs do not show up every run, so it is worth running the tests a few times in a row.
@@ -301,22 +305,24 @@ first; it runs whatever exe is there.
 It starts the server with `--ticks 1800`, client A at 2 s and client B at 9 s, closes A at 16 s and B
 at 19 s, starts client C at 21 s, and lets the server stop on its own at about 30 s. It passes when:
 
-- the server prints players 1, 2, 1, 0, 1
-- A prints "player 2 joined", and B prints "player 1 left"
-- C prints "lost the server: server closed" within 2 s of the server's exit, and exits 1
+- the server logs 3 joins (A, B and C) and 2 leaves (A and B), and turns no one away
+- A and B are welcomed as different players. Each player is named by its server entity,
+  `index:version`, which the script reads from that client's Welcome line
+- A prints that B's player joined, and B prints that A's player left
+- C prints "lost the server: Server shutting down" within 2 s of the server's exit, and exits 1
 - the server, A and B exit 0
 - all four show 0 leaked blocks and no `[WARNING]`
 
 It opens three game windows for about 45 s, so leave the desktop alone while it runs. The logs land
 in `-OutDir`, `%TEMP%\ge5-check-join` by default, one `.out` and one `.err` per process. The first
-run passed 15 of 15 checks (2026-11-25).
+run passed 15 of 15 checks (2026-11-25), and the run after connection entities 17 of 17 (2026-11-28).
 
 ## Checking the include rules
 
 `scripts/check-includes.ps1` reads every `#include` under `include/` and `src/` and checks it against
 STATE.md's architecture rules. Each module may include only the modules its table row lists; the
 GNS headers (`<steam/...>`) may appear only in `net`, and Vulkan's only in `vulkan`; and a short list
-of files, such as `ByteWriter` and `Messages`, must include neither, so targets without GNS can
+of files, such as `ByteWriter` and `NetMessages`, must include neither, so targets without GNS can
 compile them. It prints each broken include as file:line and exits 1, or exits 0 when every include
 follows the rules. The rules sit in tables at the top of the script, so a new rule is one line.
 
