@@ -33,29 +33,4 @@ void GNSClientConnectionEventSystem::Run(const SystemContext& context)
         }
     }
     connectionEvents.clear();
-
-    netMessages.clear();
-    clientConnection.Receive(netMessages);
-    for (const NET::ReceivedNetMessage& message : netMessages)
-    {
-        const std::optional<NET::NetMessageType> type = NET::PeekMessageType(message.bytes);
-        if (!type) continue;
-        switch (*type)
-        {
-        case NET::NetMessageType::Welcome:
-            if (const auto welcome = NET::ReadWelcomeNetMessage(message.bytes))
-                std::cout << "[Client] welcome: player " << welcome->player.index << ":" << welcome->player.version << "\n";
-            break;
-        case NET::NetMessageType::PlayerJoined:
-            if (const auto joined = NET::ReadPlayerJoinedNetMessage(message.bytes))
-                std::cout << "[Client] player " << joined->player.index << ":" << joined->player.version << " joined\n";
-            break;
-        case NET::NetMessageType::PlayerLeft:
-            if (const auto left = NET::ReadPlayerLeftNetMessage(message.bytes))
-                std::cout << "[Client] player " << left->player.index << ":" << left->player.version << " left\n";
-            break;
-        case NET::NetMessageType::RequestConnection:
-            break;
-        }
-    }
 }

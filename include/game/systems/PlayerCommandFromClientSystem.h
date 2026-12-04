@@ -18,6 +18,6 @@ public:
     void Run(const SystemContext& context) override;
 
 private:
-    /** Every network player: an owning connection, a command, and the last applied input sequence */
+    /** Every network player: an owning connection, a command, and the last applied input tick */
     Query networkPlayers;
 };

@@ -13,8 +13,4 @@ public:
     SendInputNetMessageSystem();
 
     void Run(const SystemContext& context) override;
-
-private:
-    /** Fixed step count of the next Input Message */
-    std::uint32_t nextSequence = 1;
 };

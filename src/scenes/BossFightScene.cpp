@@ -11,11 +11,16 @@
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/LifespanSystem.h"
 #include "game/Components.h"
+#include "game/KindVisualTable.h"
+#include "game/ReplicationComponents.h"
+#include "game/ServerEntityMap.h"
+#include "game/systems/ApplySnapshotSystem.h"
 #include "game/systems/GNSServerConnectionEventSystem.h"
 #include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
 #include "game/systems/BossDeathSystem.h"
 #include "game/systems/FigureEightPathSystem.h"
 #include "game/systems/ClampToArenaSystem.h"
+#include "game/systems/ClientNetMessageReceiveSystem.h"
 #include "game/systems/GNSClientConnectionEventSystem.h"
 #include "game/systems/LocalPlayerCommandSystem.h"
 #include "game/systems/PlayerCommandFromClientSystem.h"
@@ -24,14 +29,17 @@
 #include "game/systems/SendInputNetMessageSystem.h"
 #include "game/systems/ServerNetMessageReceiveSystem.h"
 #include "game/systems/ShootSystem.h"
+#include "game/systems/SnapshotSendSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerSocket.h"
+#include "net/Tick.h"
 #include "physics/Components.h"
 #include "physics/systems/DrawCollidersSystem.h"
 #include "physics/systems/UpdatePositionSystem.h"
+
 
 namespace
 {
@@ -46,13 +54,13 @@ namespace
     /** Speed of the player character */
     constexpr float kPlayerSpeed = 6.0f;
     /** The bottom of the player's mesh in its own units, so the player's feet touch the floor */
-    constexpr float kPlayerMeshBottom = -1.281565f;
+    constexpr float kPlayerMeshBottom = 0.0f;
     /** Half Width of the stage arena across the X axis*/
     constexpr float kArenaHalfWidth = 14.f;
     /** Half Depth of the stage arena across the Z axis*/
     constexpr float kArenaHalfDepth = 10.f;
     /** Where the boss's figure-eight path crosses itself */
-    constexpr MATH::Vec3 kBossPathCenter = MATH::Vec3(0.f, 0.f, -3.f);
+    constexpr MATH::Vec3 kBossPathCenter = MATH::Vec3(0.f, -1.45f, -3.f);
     /** How many ticks it takes for the boss to do a full loop */
     constexpr std::uint64_t kBossPeriodTicks = 960;
     /** Half Width of the boss movement pattern*/
@@ -60,7 +68,7 @@ namespace
     /** Half Depth of the boss movement pattern*/
     constexpr float kBossHalfDepth = 2.f;
     /** Radius of the boss's sphere collider at scale 1. Above the 0.5 default, so smaller projectiles still hit as often */
-    constexpr float kBossColliderRadius = 0.62f;
+    constexpr float kBossColliderRadius = 2.4f;
     /** Speed of a projectile in metres per second */
     constexpr float kProjectileSpeed = 15.f;
     /** Size of a projectile on every axis. It shrinks the projectile's mesh and its collider together */
@@ -117,10 +125,14 @@ BossFightScene::BossFightScene() :
 
 void BossFightScene::Update(float deltaTime, const InputState& input)
 {
-    if (input.Pressed(SDL_SCANCODE_R))
+    const NetworkRole role = world.GetResources().Get<NetworkSettings>().role;
+    if (role == NetworkRole::Offline)
     {
-        world.Clear();
-        SpawnEntities();
+        if (input.Pressed(SDL_SCANCODE_R))
+        {
+            world.Clear();
+            SpawnEntities();
+        }
     }
     if (input.Pressed(SDL_SCANCODE_C))
     {
@@ -163,23 +175,24 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     torchRenderable = {cubeMesh, torchMaterial};
 
     /* ======== Projectile ======== */
-    const TextureHandle projectileTexture = assetLoader.CreateTexture("assets/textures/floor_grey.png");
+    const TextureHandle projectileTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
+    const MeshHandle projectileMesh = assetLoader.CreateMesh("assets/meshes/puck.obj");
     const MaterialHandle projectileMaterial = assetLoader.CreateMaterial({
         .albedo = projectileTexture, .shininess = 4.0f, .specularStrength = 0.1f
     });
-    projectileRenderable = {cubeMesh, projectileMaterial, false};
+    projectileRenderable = {projectileMesh, projectileMaterial, false};
 
     /* ======== Player ======== */
-    const TextureHandle playerTexture = assetLoader.CreateTexture("assets/textures/mario_main.png");
-    const MeshHandle playerMesh = assetLoader.CreateMesh("assets/meshes/Mario.obj");
+    const TextureHandle playerTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
+    const MeshHandle playerMesh = assetLoader.CreateMesh("assets/meshes/puckbot_full.obj");
     const MaterialHandle playerMaterial = assetLoader.CreateMaterial({
         .albedo = playerTexture, .shininess = 32.0f, .specularStrength = 0.5f
     });
     playerRenderable = {playerMesh, playerMaterial};
 
     /* ======== Boss ======== */
-    const TextureHandle bossTexture = assetLoader.CreateTexture("assets/textures/triceratops_palette.png");
-    const MeshHandle bossMesh = assetLoader.CreateMesh("assets/meshes/Triceratops.obj");
+    const TextureHandle bossTexture = assetLoader.CreateTexture("assets/textures/crusher_palette.png");
+    const MeshHandle bossMesh = assetLoader.CreateMesh("assets/meshes/crusher_full.obj");
     const MaterialHandle bossMaterial = assetLoader.CreateMaterial({
         .albedo = bossTexture, .shininess = 32.0f, .specularStrength = 0.5f
     });
@@ -207,20 +220,46 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         std::cout << "[Client] connecting to " << address << "\n";
         world.GetResources().Insert<NET::ClientConnection>(address);
         world.GetResources().Insert<NET::ConnectionEventQueue>();
+        world.GetResources().Insert<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
+        world.GetResources().Insert<ServerEntityMap>();
+        world.GetResources().Insert<NET::LastSnapshotTick>();
+        world.GetResources().Insert<KindVisualTable>(KindVisualTable{
+            .visuals = {
+                {
+                    {.renderable = playerRenderable, .scale = 1.0f},
+                    {.renderable = bossRenderable, .scale = 1.0f},
+                    {.renderable = projectileRenderable, .scale = kProjectileScale},
+                }
+            }
+        });
+
         systems.Add(Phase::Update, std::make_unique<GNSClientConnectionEventSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientNetMessageReceiveSystem>());
+        /* Right after the sorter, which clears the inbox each frame */
+        systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(world));
         systems.Add(Phase::Fixed, std::make_unique<SendInputNetMessageSystem>());
     }
 
     /* ======== Systems ======== */
-    systems.Add(Phase::Fixed, std::make_unique<FigureEightPathSystem>(world));
-    systems.Add(Phase::Fixed, std::make_unique<PlayerMoveSystem>(world, kPlayerSpeed));
-    systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
-    systems.Add(Phase::Fixed, std::make_unique<ClampToArenaSystem>(world, kArenaHalfWidth, kArenaHalfDepth));
-    systems.Add(Phase::Fixed, std::make_unique<ShootSystem>(world));
-    systems.Add(Phase::Fixed, std::make_unique<LifespanSystem>(world));
-    systems.Add(Phase::Fixed, std::make_unique<ProjectileHitSystem>(world));
-    systems.Add(Phase::Fixed, std::make_unique<BossDeathSystem>(world));
-    systems.Add(Phase::Update, std::make_unique<LocalPlayerCommandSystem>(world));
+    if (network.role != NetworkRole::Client)
+    {
+        systems.Add(Phase::Fixed, std::make_unique<FigureEightPathSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<PlayerMoveSystem>(world, kPlayerSpeed));
+        systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ClampToArenaSystem>(world, kArenaHalfWidth, kArenaHalfDepth));
+        systems.Add(Phase::Fixed, std::make_unique<ShootSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<LifespanSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ProjectileHitSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<BossDeathSystem>(world));
+    }
+    if (network.role == NetworkRole::Server)
+    {
+        systems.Add(Phase::Fixed, std::make_unique<SnapshotSendSystem>(world));
+    }
+    if (network.role == NetworkRole::Offline)
+    {
+        systems.Add(Phase::Update, std::make_unique<LocalPlayerCommandSystem>(world));
+    }
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
     drawColliders = systems.Add(Phase::Extract, std::make_unique<DrawCollidersSystem>(world));
     systems.SetEnabled(drawColliders, false);
@@ -245,11 +284,14 @@ void BossFightScene::SpawnEntities()
     SpawnWalls();
     SpawnColumns();
     SpawnTorches();
-    if (role != NetworkRole::Server)
+    if (role == NetworkRole::Offline)
     {
         SpawnPlayer();
     }
-    SpawnBoss();
+    if (role != NetworkRole::Client)
+    {
+        SpawnBoss();
+    }
 }
 
 void BossFightScene::SpawnFloor()
@@ -367,11 +409,12 @@ void BossFightScene::SpawnPlayer()
 void BossFightScene::SpawnBoss()
 {
     world.CreateEntity(
-        TransformComponent{.position = kBossPathCenter, .scale = MATH::Vec3(3.0f, 3.0f, 3.0f)},
+        TransformComponent{.position = kBossPathCenter, .scale = MATH::Vec3(1.0f, 1.0f, 1.0f)},
         bossRenderable,
         FigureEightPathComponent{kBossPathCenter, kBossPeriodTicks, kBossHalfWidth, kBossHalfDepth},
         BossTag{},
         PHYSICS::SphereColliderComponent{.radius = kBossColliderRadius},
-        HealthComponent{.points = kBossHealth}
+        HealthComponent{.points = kBossHealth},
+        ReplicatedComponent{.kind = ReplicatedKind::Boss}
     );
 }

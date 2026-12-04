@@ -5,6 +5,7 @@
 #include "ecs/CommandBuffer.h"
 #include "ecs/SystemContext.h"
 #include "game/Components.h"
+#include "game/ReplicationComponents.h"
 #include "physics/Components.h"
 
 ShootSystem::ShootSystem(World& world) :
@@ -40,7 +41,8 @@ void ShootSystem::Run(const SystemContext& context)
                 LifespanComponent{.ticksLeft = gun.lifetimeTicks},
                 gun.projectileRenderable,
                 PHYSICS::SphereColliderComponent{},
-                DamageComponent{.damage = gun.projectileDamage}
+                DamageComponent{.damage = gun.projectileDamage},
+                ReplicatedComponent{.kind = ReplicatedKind::Projectile}
             );
             gun.readyTick = ticks + gun.cooldownTicks;
         }

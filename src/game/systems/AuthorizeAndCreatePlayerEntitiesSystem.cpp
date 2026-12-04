@@ -8,6 +8,7 @@
 #include "ecs/SystemContext.h"
 #include "ecs/World.h"
 #include "game/Components.h"
+#include "game/ReplicationComponents.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerSocket.h"
@@ -17,7 +18,7 @@ AuthorizeAndCreatePlayerEntitiesSystem::AuthorizeAndCreatePlayerEntitiesSystem(
     World& world, const MATH::Vec3& playerSpawn_) :
     System("AuthorizeAndCreatePlayerEntities", COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>(),
            COMPONENTS::MaskOf<TransformComponent, PHYSICS::VelocityComponent, PlayerCommandComponent,
-                              OwningConnectionComponent, AuthorizedConnectionTag, InputSequenceComponent>()),
+                              OwningConnectionComponent, AuthorizedConnectionTag, InputTickComponent>()),
     authorizedConnections(world, COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>()),
     playerSpawn(playerSpawn_)
 {
@@ -64,7 +65,8 @@ void AuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& context)
             PHYSICS::VelocityComponent{},
             PlayerCommandComponent{},
             OwningConnectionComponent{.connectionEntity = serverConnectionEntity},
-            InputSequenceComponent{}
+            InputTickComponent{},
+            ReplicatedComponent{.kind = ReplicatedKind::Player}
         );
         context.commands.AddComponent<AuthorizedConnectionTag>(serverConnectionEntity);
 

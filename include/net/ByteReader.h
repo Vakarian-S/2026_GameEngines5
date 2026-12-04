@@ -24,6 +24,8 @@ namespace NET
         std::uint16_t ReadU16();
         /** @return the next four bytes as a number, or 0 when fewer are left */
         std::uint32_t ReadU32();
+        /** @return the next four bytes as a float, or 0 when fewer are left */
+        float ReadF32();
 
         /** @return false once any read ran past the end */
         [[nodiscard]] bool IsValid() const { return valid; }

@@ -60,6 +60,7 @@ void ServerNetMessageReceiveSystem::Run(const SystemContext& context)
                 continue;
             }
             break;
+        case NET::NetMessageType::Snapshot:
         case NET::NetMessageType::Welcome:
         case NET::NetMessageType::PlayerJoined:
         case NET::NetMessageType::PlayerLeft:
