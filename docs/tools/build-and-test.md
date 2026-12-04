@@ -1,6 +1,6 @@
 # Build and test
 
-**Last updated:** 2026-12-02.
+**Last updated:** 2026-12-04.
 
 How the repository is laid out, how to build it, how to run its checks, and how to run the game from
 a script. Taking MemoryMonitor into another project is in tools/memory-monitor.md.
@@ -18,8 +18,9 @@ Eleven programs and one library.
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, and the per-axis scale math. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
-| `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
-| `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving and sending input over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
+| `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
+| `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap` and `ApplySnapshotSystem` on a client World with snapshots put in its inbox by hand |
+| `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
 | `MathLibrary` | static library | `external/MathLibrary/include/` |
@@ -111,10 +112,14 @@ From the project root in PowerShell:
 .\scripts\run-tests.bat
 ```
 
-This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests` and `MessageTests`
-targets with CMake and runs them through CTest in Debug and Release, for x64 and Win32. On x64 it
-also builds and runs `GpuTests` and `NetTests`. It configures a build tree first if there is not one
-already. CTest prefixes each line of the program's own output with `1:`.
+This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and
+`ReplicationTests` targets with CMake and runs them through CTest in Debug and Release, for x64 and
+Win32. On x64 it also builds and runs `GpuTests` and `NetTests`. It configures a build tree first if
+there is not one already. CTest prefixes each line of the program's own output with `1:`.
+
+The script builds a fixed list of targets, the `TARGETS` line in `run-tests.bat`. A new test program
+must join that list as well as `add_test` in `CMakeLists.txt`. Otherwise CTest runs an old exe, or
+reports "Not Run" where none was ever built.
 
 To run the tests without the script, against a tree that is already configured:
 
@@ -138,9 +143,9 @@ next to the setting.
 
 Each test starts with a `TEST CASE:` header and one plain line saying what it checks. Debug runs 81 checks. Release runs 42, because the checks that need a check value or the leak list are skipped there.
 
-`EcsTests`, `ArenaTests`, `PhysicsTests` and `MessageTests` are their own programs, registered with
-CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs all five, and
-`ctest --preset x64-Debug` runs those five, `GpuTests` and `NetTests`. `EcsTests` runs 406 checks in
+`EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and `ReplicationTests` are their own
+programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs
+all six, and `ctest --preset x64-Debug` runs those six, `GpuTests` and `NetTests`. `EcsTests` runs 406 checks in
 every configuration (2026-11-28). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `core/TimestampMath.h`, and 11 for
 `AlignUp` in `core/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
@@ -166,20 +171,54 @@ the file's name. Its images live in `tests/assets/cubemaps/`, and a POST_BUILD s
 to the executable as `tests/assets/...`.
 
 `MessageTests` compiles only `ByteWriter`, `ByteReader` and `NetMessages`, which include no GNS header,
-so it builds for Win32 too and checks the byte layout on both platforms. It runs 29 checks in every
-configuration (2026-12-01): round trips of every width, a read past the end returning 0 and staying
-failed, the exact bytes of all four step 3 messages (a `ServerEntity` goes version first, as `ToBits` packs it), cut-short, too-long and wrong-type messages, and
-`PeekMessageType`.
+so it builds for Win32 too and checks the byte layout on both platforms. A snapshot entry holds plain
+float arrays, not `MATH` types, so the target needs no `MathLibrary`. It runs 55 checks in every
+configuration (2026-12-04):
+- round trips of every width, and a read past the end returning 0 and staying failed
+- `WriteF32` and `ReadF32` round-tripping 0, -0, 1.5 and -1e30 bit-exact, compared as bits because
+  `0.0f == -0.0f` would hide a lost sign
+- the exact bytes of every message (a `ServerEntity` goes version first, as `ToBits` packs it): a
+  0-entry snapshot is 7 bytes, a 2-entry one 81, with its fields in order
+- cut-short, too-long and wrong-type messages, and six bad snapshots: cut short, one byte extra, a
+  count too big or too small for its bytes, a count of 65,535 in 7 bytes, and a cut header
+- `PeekMessageType` knowing types 1 to 6
+
+`ReplicationTests` compiles the ECS, `ServerEntityMap` and `ApplySnapshotSystem`, and links
+`MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client` helper builds a client World the
+way `BossFightScene` does: the snapshot inbox, `ServerEntityMap`, `LastSnapshotTick`, a
+`KindVisualTable` with empty renderables, and `ApplySnapshotSystem` in Update. Each `Frame` puts
+snapshots in the inbox by hand and runs Update with its playback. It runs 52 checks in every
+configuration (2026-12-04):
+- `IsNewerTick`, both ways across the `u32` wrap
+- `ServerEntityMap`: find, a wrong version, an index past the end, growth to index 200, `Remove` with
+  an old version keeping the new copy's slot, a destroyed copy not found, and a reserved copy found
+  only after playback
+- `ApplySnapshotSystem`: copies created with each kind's scale, a quarter turn landing as `i j k w`,
+  the next snapshot moving the same copy, an unlisted copy destroyed, a reused server index leaving
+  one copy, an unknown kind dropped and logged once, an old or repeated tick dropped and counted, the
+  newest tick of a frame applied even when it arrived first, and ticks across the wrap
 
 `NetTests` runs a server World and two client Worlds in one program, over loopback on port 27098,
-each built the way `BossFightScene` builds it: the server runs `GNSServerConnectionEventSystem`,
-`ServerNetMessageReceiveSystem` and `AuthorizeAndCreatePlayerEntitiesSystem`, with a `NetMessageInbox<RequestConnectionNetMessage>` between the last two. Every World gets every connection event, as the
-applications hand them over, and each World's prints go to its own log, so the checks read what
-each side said. The server's player cap is 2. Each player's name, its server entity's
-`index:version`, is read from the Welcome its client printed, so no check depends on which slot the
-World hands out. It runs 31 checks (2026-11-28): both clients are welcomed as different players, each
-hears about the other, the server's connection and player counts follow 1, 2, 1, 0, and each client
-sends one Hello though every World sees every event. A bare `ClientConnection` with no World sends a
+each built the way `BossFightScene` builds it, minus the fight systems:
+- the server runs `GNSServerConnectionEventSystem`, `ServerNetMessageReceiveSystem`,
+  `AuthorizeAndCreatePlayerEntitiesSystem`, `PlayerCommandFromClientSystem` and, last,
+  `SnapshotSendSystem`. The test sets `FixedTickCount` before each server tick, as the application
+  does.
+- each client runs `GNSClientConnectionEventSystem`, `ClientNetMessageReceiveSystem` and
+  `ApplySnapshotSystem`, with the resources the scene inserts.
+
+Every World gets every connection event, as the applications hand them over, and each World's prints
+go to its own log, so the checks read what each side said. The server's player cap is 2. Clients log
+nothing on a Welcome, so each player's name, its server entity's `index:version`, is read from the
+server's "joined as player" line, and no check depends on which slot the World hands out. The server
+runs no movement systems, so a player never moves here: `check-snapshot.ps1` checks a copy moving.
+
+It runs 66 checks (2026-12-04): the server spawns a player for each client, with kind Player, and
+its connection and player counts follow 1, 2, 1, 0. Each client sends one Hello though every World
+sees every event, and drops neither the Welcome nor the PlayerJoined. Both clients receive a snapshot
+listing both players, at the spawn point with the identity orientation, and each holds one copy per
+player. A client logs "dropped" for an Input the server sends it. When A leaves, B's copy of A's
+player is destroyed. A bare `ClientConnection` with no World sends a
 Hello with the next protocol version and is closed with "wrong protocol version". Another sends two
 Hellos at once, and the server drops the second and spawns one player. A third client, while 2 are
 in, is closed with "Server full". No refused client keeps a player or a connection entity. It links GNS, so it is x64 only, and it fails if
@@ -308,16 +347,19 @@ It starts the server with `--ticks 1800`, client A at 2 s and client B at 9 s, c
 at 19 s, starts client C at 21 s, and lets the server stop on its own at about 30 s. It passes when:
 
 - the server logs 3 joins (A, B and C) and 2 leaves (A and B), and turns no one away
-- A and B are welcomed as different players. Each player is named by its server entity,
-  `index:version`, which the script reads from that client's Welcome line
-- A prints that B's player joined, and B prints that A's player left
+- A and B join as different players. Each player is named by its server entity, `index:version`,
+  read from the server's "joined as player" lines in start order. B starts 7 s after A, so A's join
+  comes first
+- no client drops a message
 - C prints "lost the server: Server shutting down" within 2 s of the server's exit, and exits 1
 - the server, A and B exit 0
 - all four show 0 leaked blocks and no `[WARNING]`
 
 It opens three game windows for about 45 s, so leave the desktop alone while it runs. The logs land
 in `-OutDir`, `%TEMP%\ge5-check-join` by default, one `.out` and one `.err` per process. The first
-run passed 15 of 15 checks (2026-11-25), and the run after connection entities 17 of 17 (2026-11-28).
+run passed 15 of 15 checks (2026-11-25), the run after connection entities 17 of 17 (2026-11-28),
+and the run after snapshots 16 of 16 (2026-12-04), with the client "hears joined or left" checks
+gone and the client drop check added.
 
 ## Checking input over the network
 
@@ -333,16 +375,48 @@ It starts the server with `--ticks 1500`, idle client B at 2 s and client A at 6
 focuses A's window and holds D for `-HoldMs`, 1,500 ms by default. Then it closes A and B, and lets
 the server stop on its own at about 25 s. It passes when:
 
-- A and B are welcomed as different players, named by their server entity, `index:version`
+- A and B join as different players, named by their server entity, `index:version`, read from the
+  server's "joined as player" lines in start order. B starts 4 s before A, so B's join comes first
 - the server logs A's player moving right, `moves (1, 0)`, and then stopping, `moves (0, 0)`
 - the server logs no move for B's player
-- the server drops no message, so every input reached its inbox
+- the server drops no message, so every input reached its inbox, and no client drops one
 - the server, A and B exit 0, show 0 leaked blocks, and print no `[WARNING]`
 
 The script sends keys only while A's window holds focus. If another window keeps focus, it sends
 nothing, and the move checks fail instead of typing D into that window. Leave the desktop alone for
 about 30 s. The logs land in `-OutDir`, `%TEMP%\ge5-check-input` by default. The first run passed 13
-of 13 checks (2026-12-02).
+of 13 checks (2026-12-02), and the run after snapshots 14 of 14 (2026-12-04).
+
+Keystrokes typed while it runs go to whichever client window has focus. On 2026-12-03 a user's
+typing went to client B's window, B's player moved, and the run failed. A failure with B moving means
+someone typed, not a bug.
+
+## Checking what the clients draw
+
+`scripts/check-snapshot.ps1` runs a real server and two real clients, moves one, and takes
+screenshots of both windows. Build x64 first; it runs whatever exe is there.
+
+```powershell
+.\scripts\check-snapshot.ps1
+```
+
+It starts the server with `--ticks 1500`, client B at 2 s and client A at 6 s. It screenshots A,
+holds D in A for `-HoldMs`, then screenshots A and then B. A goes first because Windows lets a script
+move focus once, then keeps focus on the window it picked: focusing B first left A unfocusable. It
+passes when:
+
+- the server logs A's player moving right
+- the server never prints "spans several packets"
+- no client drops a message
+- all three screenshots were taken
+- the server, A and B exit 0, show 0 leaked blocks, and print no `[WARNING]`
+
+A script cannot see what a window draws, so open the screenshots in `-OutDir`,
+`%TEMP%\ge5-check-snapshot` by default. Each client shows one boss and no local doubles. Both
+players spawn at the same point, so before the move their two Marios overlap. In `clientA-after`, A's
+Mario stands to the right, and `clientB-after` shows it in the same place. The first run that took
+all three shots passed 12 of 12 checks (2026-12-03). A run now and then skips a shot when A loses
+focus; run it again.
 
 ## Checking the include rules
 
@@ -361,14 +435,18 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 
 ## Files
 
-- `scripts/run-tests.bat`: builds and runs the five test programs, and `GpuTests` and `NetTests` on
+- `scripts/run-tests.bat`: builds and runs the six test programs, and `GpuTests` and `NetTests` on
   x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
-  leaving and input over loopback, and the input rules with a filled inbox.
+  leaving, input and snapshots over loopback, and the input rules with a filled inbox.
+- `tests/ReplicationTests.cpp`: `IsNewerTick`, `ServerEntityMap` and `ApplySnapshotSystem` on a
+  client World, with no GNS.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.
 - `scripts/check-input.ps1`: a real server and two clients, one moving from its keys.
+- `scripts/check-snapshot.ps1`: a real server and two clients, with screenshots of what the clients
+  draw.
 - `scripts/check-includes.ps1`: the include rules.
 - `vcpkg.json`: the packages vcpkg builds for x64, today only `protobuf`.

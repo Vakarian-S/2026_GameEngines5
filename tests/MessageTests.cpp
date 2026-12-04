@@ -7,6 +7,8 @@
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */
 
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -106,7 +108,7 @@ int main()
         Check("PlayerLeft { FFFFFFFF, FFFFFFFF } is 04 and eight FF",
               NET::WriteNetMessage(NET::PlayerLeftNetMessage{{0xFFFFFFFFu, 0xFFFFFFFFu}}) ==
               Bytes({4, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}));
-        Check("Input { sequence 0x01020304, actions 0b1001'0001 } is 05 01 02 03 04 91, six bytes",
+        Check("Input { tick 0x01020304, actions 0b1001'0001 } is 05 01 02 03 04 91, six bytes",
               NET::WriteNetMessage(NET::InputNetMessage{0x01020304, 0b1001'0001}) == Bytes({5, 1, 2, 3, 4, 0x91}));
     }
 
@@ -122,9 +124,9 @@ int main()
         const auto left = NET::ReadPlayerLeftNetMessage(NET::WriteNetMessage(NET::PlayerLeftNetMessage{{43, 2}}));
         Check("PlayerLeft", left && left->player.index == 43 && left->player.version == 2);
         const auto input = NET::ReadInputNetMessage(NET::WriteNetMessage(NET::InputNetMessage{0xFFFFFFFEu, 0xFF}));
-        Check("Input, with the largest sequence and every action bit", input && input->sequence == 0xFFFFFFFEu && input->heldActions == 0xFF);
+        Check("Input, with a tick near the wrap and every action bit", input && input->tick == 0xFFFFFFFEu && input->heldActions == 0xFF);
         const auto viaTemplate = NET::ReadNetMessage<NET::InputNetMessage>(NET::WriteNetMessage(NET::InputNetMessage{7, 0b0000'1001}));
-        Check("Input through ReadNetMessage<InputNetMessage>", viaTemplate && viaTemplate->sequence == 7 && viaTemplate->heldActions == 0b0000'1001);
+        Check("Input through ReadNetMessage<InputNetMessage>", viaTemplate && viaTemplate->tick == 7 && viaTemplate->heldActions == 0b0000'1001);
     }
 
     std::cout << "\nTEST CASE: a bad message reads as no value\n";
@@ -154,19 +156,110 @@ int main()
         Check("Input bytes read as a RequestConnection", !NET::ReadRequestConnectionNetMessage(input));
     }
 
-    std::cout << "\nTEST CASE: PeekMessageType knows types 1 to 5 and nothing else\n";
+    std::cout << "\nTEST CASE: WriteF32 and ReadF32 round-trip bit-exact, high byte first\n";
+    {
+        const std::array<float, 4> values = {0.0f, -0.0f, 1.5f, -1e30f};
+        NET::ByteWriter writer;
+        for (const float value : values) writer.WriteF32(value);
+        Check("four floats are 16 bytes", writer.GetBytes().size() == 16);
+        const std::vector<std::byte> written(writer.GetBytes().begin(), writer.GetBytes().end());
+        /* 1.5f is 0x3FC00000, so its first byte on the wire is 3F */
+        Check("1.5 is written 3F C0 00 00", std::vector<std::byte>(written.begin() + 8, written.begin() + 12) ==
+              Bytes({0x3F, 0xC0, 0x00, 0x00}));
+        NET::ByteReader reader(writer.GetBytes());
+        bool bitExact = true;
+        for (const float value : values)
+        {
+            /* Compared as bits, because 0.0f == -0.0f would hide a lost sign */
+            bitExact = bitExact && std::bit_cast<std::uint32_t>(reader.ReadF32()) == std::bit_cast<std::uint32_t>(value);
+        }
+        Check("0, -0, 1.5 and -1e30 read back with the same bits", bitExact && reader.IsValid() && reader.AtEnd());
+        NET::ByteReader shortReader(Bytes({0x3F, 0xC0, 0x00}));
+        Check("a float cut to 3 bytes reads as 0 and marks the reader invalid",
+              shortReader.ReadF32() == 0.0f && !shortReader.IsValid());
+    }
+
+    std::cout << "\nTEST CASE: a snapshot has the exact bytes the plan sets\n";
+    {
+        const NET::SnapshotNetMessage empty{.tick = 0x01020304, .entries = {}};
+        Check("a snapshot with 0 entries is 06, the tick, then a count of 0: 7 bytes",
+              NET::WriteNetMessage(empty) == Bytes({6, 1, 2, 3, 4, 0, 0}));
+
+        const NET::SnapshotNetMessage two{
+            .tick = 9,
+            .entries = {
+                {.serverEntity = {.index = 0x0A, .version = 0x0B}, .kind = 2,
+                 .position = {1.5f, 0.0f, -0.0f}, .orientation = {0.0f, 0.0f, 0.0f, 1.0f}},
+                {.serverEntity = {.index = 7, .version = 1}, .kind = 0,
+                 .position = {-3.0f, 1.0f, 5.0f}, .orientation = {0.5f, 0.5f, 0.5f, 0.5f}}
+            }
+        };
+        const std::vector<std::byte> bytes = NET::WriteNetMessage(two);
+        Check("a snapshot with 2 entries is 7 + 2 x 37 = 81 bytes", bytes.size() == 81);
+        const std::vector<std::byte> expectedStart = Bytes({
+            6, 0, 0, 0, 9, 0, 2,
+            0, 0, 0, 0x0B, 0, 0, 0, 0x0A,
+            2,
+            0x3F, 0xC0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x3F, 0x80, 0, 0
+        });
+        Check("the header, then the first entry: version, index, kind, position x y z, orientation x y z w",
+              bytes.size() >= expectedStart.size() &&
+              std::vector<std::byte>(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(expectedStart.size())) ==
+              expectedStart);
+
+        const auto read = NET::ReadSnapshotNetMessage(bytes);
+        bool same = read && read->tick == 9 && read->entries.size() == 2;
+        for (std::size_t i = 0; same && i < 2; ++i)
+        {
+            const NET::SnapshotEntry& a = read->entries[i];
+            const NET::SnapshotEntry& b = two.entries[i];
+            same = a.serverEntity.index == b.serverEntity.index && a.serverEntity.version == b.serverEntity.version &&
+                a.kind == b.kind && a.position == b.position && a.orientation == b.orientation;
+        }
+        Check("the 2-entry snapshot reads back equal", same);
+        const auto readEmpty = NET::ReadSnapshotNetMessage(NET::WriteNetMessage(empty));
+        Check("the 0-entry snapshot reads back with its tick and no entries",
+              readEmpty && readEmpty->tick == 0x01020304 && readEmpty->entries.empty());
+        const auto viaTemplate = NET::ReadNetMessage<NET::SnapshotNetMessage>(bytes);
+        Check("a snapshot reads through ReadNetMessage<SnapshotNetMessage>", viaTemplate && viaTemplate->entries.size() == 2);
+    }
+
+    std::cout << "\nTEST CASE: a bad snapshot reads as no value\n";
+    {
+        const NET::SnapshotNetMessage two{.tick = 1, .entries = {{}, {}}};
+        const std::vector<std::byte> bytes = NET::WriteNetMessage(two);
+        Check("a snapshot cut short by a byte", !NET::ReadSnapshotNetMessage(std::vector<std::byte>(bytes.begin(), bytes.end() - 1)));
+        std::vector<std::byte> extra = bytes;
+        extra.push_back(std::byte{0});
+        Check("a snapshot with one extra byte", !NET::ReadSnapshotNetMessage(extra));
+        std::vector<std::byte> countTooBig = bytes;
+        countTooBig[6] = std::byte{3};
+        Check("a count of 3 over 2 entries' bytes", !NET::ReadSnapshotNetMessage(countTooBig));
+        std::vector<std::byte> countTooSmall = bytes;
+        countTooSmall[6] = std::byte{1};
+        Check("a count of 1 over 2 entries' bytes", !NET::ReadSnapshotNetMessage(countTooSmall));
+        Check("a count of 65,535 in a 7-byte message", !NET::ReadSnapshotNetMessage(Bytes({6, 0, 0, 0, 1, 0xFF, 0xFF})));
+        Check("a snapshot cut inside its header", !NET::ReadSnapshotNetMessage(Bytes({6, 0, 0, 0, 1, 0})));
+        Check("snapshot bytes read as an Input", !NET::ReadInputNetMessage(bytes));
+        Check("Input bytes read as a snapshot", !NET::ReadSnapshotNetMessage(NET::WriteNetMessage(NET::InputNetMessage{1, 1})));
+    }
+
+    std::cout << "\nTEST CASE: PeekMessageType knows types 1 to 6 and nothing else\n";
     {
         Check("an empty message has no type", !NET::PeekMessageType({}));
         Check("type 0 is refused, so a zeroed message is never valid", !NET::PeekMessageType(Bytes({0})));
-        Check("type 6 is refused", !NET::PeekMessageType(Bytes({6})));
+        Check("type 7 is refused", !NET::PeekMessageType(Bytes({7})));
         Check("type 255 is refused", !NET::PeekMessageType(Bytes({255})));
         bool allKnown = true;
-        for (int type = 1; type <= 5; ++type)
+        for (int type = 1; type <= 6; ++type)
         {
             const auto peeked = NET::PeekMessageType(Bytes({type}));
             allKnown = allKnown && peeked && static_cast<int>(*peeked) == type;
         }
-        Check("types 1 to 5 are known", allKnown);
+        Check("types 1 to 6 are known", allKnown);
+        const auto peekedSnapshot = NET::PeekMessageType(NET::WriteNetMessage(NET::SnapshotNetMessage{.tick = 1, .entries = {}}));
+        Check("a written snapshot peeks as Snapshot", peekedSnapshot && *peekedSnapshot == NET::NetMessageType::Snapshot);
         const auto peeked = NET::PeekMessageType(NET::WriteNetMessage(NET::WelcomeNetMessage{{1, 2}}));
         Check("a written Welcome peeks as Welcome", peeked && *peeked == NET::NetMessageType::Welcome);
         const auto peekedInput = NET::PeekMessageType(NET::WriteNetMessage(NET::InputNetMessage{1, 0}));

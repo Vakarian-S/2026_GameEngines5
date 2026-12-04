@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,7 +26,7 @@ namespace NET
          * Clients dont read this field so it is always -1 */
         std::int64_t userData = -1;
     };
-    
+
     /** Types of Send mode for each Net Message */
     enum class NetSendMode : std::uint8_t
     {
@@ -34,7 +35,7 @@ namespace NET
         /** Unreliable messages might get dropped, reordered, or duplicated */
         Unreliable
     };
-    
+
     /** The first Byte of every Net Message. We use this to identify what kind of message we are receiving, as until
      * now we just know it is a bunch of bytes
      */
@@ -44,7 +45,8 @@ namespace NET
         Welcome = 2,
         PlayerJoined = 3,
         PlayerLeft = 4,
-        Input = 5
+        Input = 5,
+        Snapshot = 6
     };
 
     /** Protocol Version used to identify the layout of the messages, if the messages change their structure with any
@@ -103,10 +105,32 @@ namespace NET
      */
     struct InputNetMessage
     {
-        /** Number indicating the fixed step where this message was inputted */
-        std::uint32_t sequence = 0;
+        /** The client's FixedTickCount when it sent this input: the client's clock, not the server's */
+        std::uint32_t tick = 0;
         /** 8 Bit int where every bit maps to an action */
         std::uint8_t heldActions = 0;
+    };
+
+    /** An entry of a server snapshot, it represents one entity */
+    struct SnapshotEntry
+    {
+        /** Entity index data for the entity on the server */
+        ServerEntity serverEntity;
+        /** What kind of entity is this one */
+        std::uint8_t kind;
+        /** Vec 3 of the position */
+        std::array<float, 3> position;
+        /** Quaternion of the entity */
+        std::array<float, 4> orientation;
+    };
+
+    /** Server to Client \n Sends a snapshot of the current state of the game, one per each entity */
+    struct SnapshotNetMessage
+    {
+        /** The server's FixedTickCount when it built this snapshot: the server's clock, not the client's */
+        std::uint32_t tick;
+        /** The entries of this Snapshot, one per entity */
+        std::vector<SnapshotEntry> entries;
     };
 
     /**
@@ -121,31 +145,37 @@ namespace NET
      * @return the encoded message bytes
      */
     std::vector<std::byte> WriteNetMessage(const RequestConnectionNetMessage& message);
-    
+
     /** Serializes a WelcomeNetMessage into a vector of bytes
      * @param message the WelcomeNetMessage to serialize
      * @return the encoded message bytes
      */
     std::vector<std::byte> WriteNetMessage(const WelcomeNetMessage& message);
-    
+
     /** Serializes a PlayerJoinedNetMessage into a vector of bytes
      * @param message the PlayerJoinedNetMessage to serialize
      * @return the encoded message bytes
      */
     std::vector<std::byte> WriteNetMessage(const PlayerJoinedNetMessage& message);
-    
+
     /** Serializes a PlayerLeftNetMessage into a vector of bytes
      * @param message the PlayerLeftNetMessage to serialize
      * @return the encoded message bytes
      */
     std::vector<std::byte> WriteNetMessage(const PlayerLeftNetMessage& message);
-    
+
     /** Serializes a InputNetMessage into a vector of bytes
      * @param message the InputNetMessage to serialize
      * @return the encoded message bytes
      */
     std::vector<std::byte> WriteNetMessage(const InputNetMessage& message);
-    
+
+    /** Serializes a SnapshotNetMessage into a vector of bytes
+     * @param message the SnapshotNetMessage to serialize
+     * @return the encoded message bytes
+     */
+    std::vector<std::byte> WriteNetMessage(const SnapshotNetMessage& message);
+
     /**
      * Reads a Connection Request message from a byte sequence.
      * @param bytes the bytes to parse
@@ -176,6 +206,12 @@ namespace NET
      * @return the decoded InputNetMessage, or no value when the bytes do not contain a complete and valid InputNetMessage
      */
     std::optional<InputNetMessage> ReadInputNetMessage(std::span<const std::byte> bytes);
+    /**
+     * Reads a SnapshotNetMessage from its serialized byte representation.
+     * @param bytes the bytes to parse
+     * @return the decoded SnapshotNetMessage, or no value when the bytes do not contain a complete and valid SnapshotNetMessage
+     */
+    std::optional<SnapshotNetMessage> ReadSnapshotNetMessage(std::span<const std::byte> bytes);
 
     /**
      * Reads a Net Message and calls its corresponding Read Function
@@ -186,22 +222,32 @@ namespace NET
     template <typename NetMessageT>
     std::optional<NetMessageT> ReadNetMessage(const std::span<const std::byte> bytes)
     {
-        if constexpr (std::same_as<NetMessageT, RequestConnectionNetMessage>) {
+        if constexpr (std::same_as<NetMessageT, RequestConnectionNetMessage>)
+        {
             return ReadRequestConnectionNetMessage(bytes);
-        } 
-        else if constexpr (std::same_as<NetMessageT, WelcomeNetMessage>) {
+        }
+        else if constexpr (std::same_as<NetMessageT, WelcomeNetMessage>)
+        {
             return ReadWelcomeNetMessage(bytes);
-        } 
-        else if constexpr (std::same_as<NetMessageT, PlayerJoinedNetMessage>) {
+        }
+        else if constexpr (std::same_as<NetMessageT, PlayerJoinedNetMessage>)
+        {
             return ReadPlayerJoinedNetMessage(bytes);
-        } 
-        else if constexpr (std::same_as<NetMessageT, PlayerLeftNetMessage>) {
+        }
+        else if constexpr (std::same_as<NetMessageT, PlayerLeftNetMessage>)
+        {
             return ReadPlayerLeftNetMessage(bytes);
-        } 
-        else if constexpr (std::same_as<NetMessageT, InputNetMessage>) {
+        }
+        else if constexpr (std::same_as<NetMessageT, InputNetMessage>)
+        {
             return ReadInputNetMessage(bytes);
-        } 
-        else {
+        }
+        else if constexpr (std::same_as<NetMessageT, SnapshotNetMessage>)
+        {
+            return ReadSnapshotNetMessage(bytes);
+        }
+        else
+        {
             static_assert(false, "Unsupported NetMessageType passed to ReadNetMessage");
         }
         return std::nullopt;

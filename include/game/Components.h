@@ -106,9 +106,9 @@ struct OwningConnectionComponent
     Entity connectionEntity;
 };
 
-/** Server Only \n Component that stores the last sequence number applied for an input, 0 means no input applied yet */
-struct InputSequenceComponent
+/** Server only \n The client tick of the last input applied to this player. 0 means none yet, since client ticks start at 1 */
+struct InputTickComponent
 {
-    /** Last Fixed step where an input sequence was applied */
-    std::uint32_t lastApplied = 0;
+    /** The client's FixedTickCount on the last input applied. Compared only with IsNewerTick */
+    std::uint32_t lastAppliedTick = 0;
 };

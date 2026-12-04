@@ -9,6 +9,7 @@
 #include "game/PlayerCommand.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
+#include "net/Tick.h"
 
 namespace
 {
@@ -27,10 +28,10 @@ namespace
 
 PlayerCommandFromClientSystem::PlayerCommandFromClientSystem(World& world) :
     System("PlayerCommandFromClient",
-           COMPONENTS::MaskOf<OwningConnectionComponent, InputSequenceComponent>(),
-           COMPONENTS::MaskOf<PlayerCommandComponent, InputSequenceComponent>()),
+           COMPONENTS::MaskOf<OwningConnectionComponent, InputTickComponent>(),
+           COMPONENTS::MaskOf<PlayerCommandComponent, InputTickComponent>()),
     networkPlayers(
-        world, COMPONENTS::MaskOf<OwningConnectionComponent, PlayerCommandComponent, InputSequenceComponent>())
+        world, COMPONENTS::MaskOf<OwningConnectionComponent, PlayerCommandComponent, InputTickComponent>())
 {
 }
 
@@ -44,7 +45,7 @@ void PlayerCommandFromClientSystem::Run(const SystemContext& context)
         const Entity* players = chunk.Entities();
         const OwningConnectionComponent* owners = chunk.Column<OwningConnectionComponent>();
         PlayerCommandComponent* commands = chunk.Column<PlayerCommandComponent>();
-        InputSequenceComponent* sequences = chunk.Column<InputSequenceComponent>();
+        InputTickComponent* inputTicks = chunk.Column<InputTickComponent>();
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)
         {
@@ -53,12 +54,12 @@ void PlayerCommandFromClientSystem::Run(const SystemContext& context)
             for (const auto& entry : inboxEntries)
             {
                 if (!IsSameEntity(FromBits(entry.userData), owners[row].connectionEntity)) continue;
-                if (entry.message.sequence <= sequences[row].lastApplied) continue;
-                if (newest == nullptr || entry.message.sequence > newest->sequence) newest = &entry.message;
+                if (!NET::IsNewerTick(entry.message.tick, inputTicks[row].lastAppliedTick)) continue;
+                if (newest == nullptr || NET::IsNewerTick(entry.message.tick, newest->tick)) newest = &entry.message;
             }
             if (newest == nullptr) continue;
-            /* ========== Mark the sequence on the component and execute the command ========== */
-            sequences[row].lastApplied = newest->sequence;
+            /* ========== Mark the tick on the component and execute the command ========== */
+            inputTicks[row].lastAppliedTick = newest->tick;
             const PlayerCommandComponent command = CommandFromHeldActions(newest->heldActions);
             if (HasMoveChanged(commands[row].moveDirection, command.moveDirection))
             {

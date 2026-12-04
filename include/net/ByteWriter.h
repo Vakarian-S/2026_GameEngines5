@@ -27,6 +27,11 @@ namespace NET
          * @param value unsigned int bytes to write
          */
         void WriteU32(std::uint32_t value);
+        
+        /** Appends four bytes, high byte first
+         * @param value float bytes to write
+         */
+        void WriteF32(float value);
 
         /** @return The bytes written so far. Valid until the next write */
         [[nodiscard]] std::span<const std::byte> GetBytes() const { return bytes; }

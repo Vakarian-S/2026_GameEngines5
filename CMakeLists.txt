@@ -457,6 +457,24 @@ add_executable(MessageTests
 target_include_directories(MessageTests PRIVATE include)
 ge5_apply_common_settings(MessageTests)
 
+# ============================== ReplicationTests ==============================
+#
+# The client side of replication: ServerEntityMap and the snapshot apply, and later the tick
+# check. The ECS and the net messages with no GNS, so this builds for both platforms.
+
+add_executable(ReplicationTests
+        tests/ReplicationTests.cpp
+        src/game/ServerEntityMap.cpp
+        include/game/ServerEntityMap.h
+        src/game/systems/ApplySnapshotSystem.cpp
+        include/game/systems/ApplySnapshotSystem.h
+        ${ECS_SOURCES}
+        ${ECS_HEADERS}
+)
+target_include_directories(ReplicationTests PRIVATE include)
+target_link_libraries(ReplicationTests PRIVATE MathLibrary)
+ge5_apply_common_settings(ReplicationTests)
+
 # ============================== NetTests ==============================
 #
 # A server World and two client Worlds in one program, over loopback. x64 only, because GNS is
@@ -471,7 +489,11 @@ if (GE5_PLATFORM STREQUAL "x64")
             src/game/systems/AuthorizeAndCreatePlayerEntitiesSystem.cpp
             src/game/systems/ServerNetMessageReceiveSystem.cpp
             src/game/systems/GNSClientConnectionEventSystem.cpp
+            src/game/systems/ClientNetMessageReceiveSystem.cpp
             src/game/systems/PlayerCommandFromClientSystem.cpp
+            src/game/systems/SnapshotSendSystem.cpp
+            src/game/systems/ApplySnapshotSystem.cpp
+            src/game/ServerEntityMap.cpp
             src/game/PlayerCommand.cpp
             ${ECS_SOURCES}
             ${ECS_HEADERS}
@@ -527,6 +549,7 @@ add_test(NAME EcsTests COMMAND EcsTests)
 add_test(NAME ArenaTests COMMAND ArenaTests)
 add_test(NAME PhysicsTests COMMAND PhysicsTests)
 add_test(NAME MessageTests COMMAND MessageTests)
+add_test(NAME ReplicationTests COMMAND ReplicationTests)
 # NetTests exists only where GNS builds, which is x64
 if (TARGET NetTests)
     add_test(NAME NetTests COMMAND NetTests)

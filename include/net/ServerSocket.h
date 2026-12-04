@@ -70,7 +70,15 @@ namespace NET
          * @return The connection handle's user data. Returns -1 if no data is found or the handle is invalid
          */
         std::int64_t GetUserData(std::uint32_t gnsConnectionHandle);
-        
+
+        /**
+         * Asks GNS how many bytes of message data fit in one UDP packet on this connection. A bigger message is
+         * split across several packets, and an unreliable one is lost whole if any packet is lost.
+         * @param gnsConnectionHandle the connection to ask about
+         * @return the bytes that fit in one packet, or 0 when GNS cannot tell
+         */
+        std::int32_t GetMaxUnfragmentedBytes(std::uint32_t gnsConnectionHandle) const;
+
         /**
          * Takes the current Poll group of connection and retrieves all of its messages, storing it on our own vector of
          * ReceivedNetMessages and releasing the GNS message after the copy.

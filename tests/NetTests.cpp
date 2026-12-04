@@ -28,21 +28,29 @@
 
 #include "Vector.h"
 #include "core/Components.h"
+#include "core/time/FixedTickCount.h"
 #include "ecs/Phase.h"
 #include "ecs/Query.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
 #include "game/Components.h"
+#include "game/KindVisualTable.h"
+#include "game/ReplicationComponents.h"
+#include "game/ServerEntityMap.h"
+#include "game/systems/ApplySnapshotSystem.h"
 #include "game/systems/GNSServerConnectionEventSystem.h"
 #include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
+#include "game/systems/ClientNetMessageReceiveSystem.h"
 #include "game/systems/GNSClientConnectionEventSystem.h"
 #include "game/systems/PlayerCommandFromClientSystem.h"
 #include "game/systems/ServerNetMessageReceiveSystem.h"
+#include "game/systems/SnapshotSendSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/NetworkLibrary.h"
+#include "net/Tick.h"
 #include "net/ServerSocket.h"
 
 namespace
@@ -80,6 +88,8 @@ namespace
         std::ostringstream log;
         /** The phase this side's network systems run in: Fixed on the server, Update on a client */
         Phase phase;
+        /** Fixed steps this side has run, set before each Fixed run as the application sets it */
+        std::uint64_t fixedTicks = 0;
 
         explicit Side(const Phase phase_) : phase(phase_)
         {
@@ -89,6 +99,7 @@ namespace
         /** Runs this side's phase once, with std::cout sent to log */
         void Run()
         {
+            if (phase == Phase::Fixed) world.GetResources().Set<FixedTickCount>({.ticks = ++fixedTicks});
             std::streambuf* console = std::cout.rdbuf(log.rdbuf());
             try
             {
@@ -111,11 +122,11 @@ namespace
             return count;
         }
 
-        /** @return the word that follows the first prefix in this side's log, or empty when the prefix is missing */
-        [[nodiscard]] std::string WordAfter(const std::string& prefix) const
+        /** @return the word that follows the last prefix in this side's log, or empty when the prefix is missing */
+        [[nodiscard]] std::string LastWordAfter(const std::string& prefix) const
         {
             const std::string all = log.str();
-            const std::size_t at = all.find(prefix);
+            const std::size_t at = all.rfind(prefix);
             if (at == std::string::npos) return {};
             const std::size_t start = at + prefix.size();
             const std::size_t end = all.find_first_of(" \n", start);
@@ -134,6 +145,8 @@ namespace
         server->systems.Add(Phase::Fixed, std::make_unique<ServerNetMessageReceiveSystem>());
         server->systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(server->world, kPlayerSpawn));
         server->systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(server->world));
+        /* Last, as BossFightScene adds it */
+        server->systems.Add(Phase::Fixed, std::make_unique<SnapshotSendSystem>(server->world));
         return server;
     }
 
@@ -167,7 +180,16 @@ namespace
     {
         auto client = std::make_unique<Side>(Phase::Update);
         client->world.GetResources().Insert<NET::ClientConnection>("127.0.0.1:" + std::to_string(kPort));
+        client->world.GetResources().Insert<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
+        client->world.GetResources().Insert<ServerEntityMap>();
+        client->world.GetResources().Insert<NET::LastSnapshotTick>();
+        /* No meshes in a test, so every kind draws nothing, with the scene's scales */
+        client->world.GetResources().Insert<KindVisualTable>(KindVisualTable{.visuals = {{
+            {.renderable = {}, .scale = 1.0f}, {.renderable = {}, .scale = 3.0f}, {.renderable = {}, .scale = 0.3f}
+        }}});
         client->systems.Add(Phase::Update, std::make_unique<GNSClientConnectionEventSystem>(client->world));
+        client->systems.Add(Phase::Update, std::make_unique<ClientNetMessageReceiveSystem>());
+        client->systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(client->world));
         return client;
     }
 
@@ -176,12 +198,12 @@ namespace
 
     /**
      * Polls GNS, hands every event to every side, and runs each side, once per frame
-     * @return true once done() returns true, false after kMaxFrames frames
+     * @return true once done() returns true, false after maxFrames frames
      */
     template <typename Done>
-    bool Pump(NET::NetworkLibrary& library, const std::vector<Side*>& sides, Done done)
+    bool Pump(NET::NetworkLibrary& library, const std::vector<Side*>& sides, Done done, const int maxFrames = kMaxFrames)
     {
-        for (int frame = 0; frame < kMaxFrames; ++frame)
+        for (int frame = 0; frame < maxFrames; ++frame)
         {
             const std::span<const NET::ConnectionEvent> events = library.PollConnectionEvents();
             seenEvents.insert(seenEvents.end(), events.begin(), events.end());
@@ -252,36 +274,102 @@ int main()
 
         std::cout << "TEST CASE: client A joins\n";
         std::unique_ptr<Side> clientA = MakeClient();
-        const bool aWelcomed = Pump(library, {server.get(), clientA.get()}, [&]
+        /* Clients log nothing on a Welcome, so each player's name comes from the server's join line */
+        const bool aJoined = Pump(library, {server.get(), clientA.get()}, [&]
         {
-            return clientA->Count("[Client] welcome") == 1;
+            return server->Count("joined as player") == 1;
         });
-        const std::string nameA = clientA->WordAfter("[Client] welcome: player ");
-        Check("client A gets a Welcome", aWelcomed);
-        Check("the Welcome names the player the server spawned",
-              !nameA.empty() && server->Count("joined as player " + nameA + "\n") == 1);
+        const std::string nameA = server->LastWordAfter("joined as player ");
+        Check("the server spawns A's player", aJoined);
+        Check("the join line names A's player by its live entity", serverWorld.DoesEntityExist(EntityFromName(nameA)));
         Check("the server holds one connection and one player",
               CountConnections(serverWorld) == 1 && CountPlayers(serverWorld) == 1);
         const TransformComponent* spawnA = serverWorld.GetComponent<TransformComponent>(EntityFromName(nameA));
         Check("A's player spawns at the spawn point the scene passes, (0, 1, 5)",
               spawnA && spawnA->position.x == kPlayerSpawn.x && spawnA->position.y == kPlayerSpawn.y &&
               spawnA->position.z == kPlayerSpawn.z);
+        const ReplicatedComponent* replicatedA = serverWorld.GetComponent<ReplicatedComponent>(EntityFromName(nameA));
+        Check("A's player is replicated as a Player", replicatedA && replicatedA->kind == ReplicatedKind::Player);
 
-        std::cout << "\nTEST CASE: client B joins, and A hears about it\n";
+        std::cout << "\nTEST CASE: client B joins\n";
         std::unique_ptr<Side> clientB = MakeClient();
-        const bool bWelcomed = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+        const bool bJoined = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
         {
-            return clientB->Count("[Client] welcome") == 1 && clientA->Count(" joined") == 1;
+            return server->Count("joined as player") == 2;
         });
-        const std::string nameB = clientB->WordAfter("[Client] welcome: player ");
-        Check("client B gets a Welcome", bWelcomed);
+        const std::string nameB = server->LastWordAfter("joined as player ");
+        Check("the server spawns B's player", bJoined);
         Check("B's player has its own name", !nameB.empty() && nameB != nameA);
-        Check("client A hears that B's player joined", clientA->Count("[Client] player " + nameB + " joined") == 1);
-        Check("client B hears nothing about itself", clientB->Count(" joined") == 0);
+        /* Run a few more frames, so the Welcome and PlayerJoined messages reach the clients */
+        Pump(library, {server.get(), clientA.get(), clientB.get()}, [] { return false; }, 10);
+        Check("neither client drops the Welcome or the PlayerJoined",
+              clientA->Count("dropped a message") == 0 && clientB->Count("dropped a message") == 0);
         Check("the server holds two connections and two players",
               CountConnections(serverWorld) == 2 && CountPlayers(serverWorld) == 2);
         Check("each client sent one Hello, though every World saw every event",
               clientA->Count("sending Hello") == 1 && clientB->Count("sending Hello") == 1);
+
+        std::cout << "\nTEST CASE: the server sends each client a snapshot of every player\n";
+        {
+            /* The sorter clears the inbox each frame, so the check reads it right after the frame that filled it */
+            const auto& [inboxA] = clientA->world.GetResources().Get<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
+            const auto& [inboxB] = clientB->world.GetResources().Get<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
+            bool bGotOne = false;
+            const bool aGotOne = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                bGotOne = bGotOne || !inboxB.empty();
+                return !inboxA.empty() && inboxA.back().message.entries.size() == 2 && bGotOne;
+            });
+            Check("both clients receive a snapshot listing two entities", aGotOne);
+            if (aGotOne)
+            {
+                const NET::SnapshotNetMessage& snapshot = inboxA.back().message;
+                const auto entryOf = [&snapshot](const Entity player) -> const NET::SnapshotEntry*
+                {
+                    for (const NET::SnapshotEntry& entry : snapshot.entries)
+                    {
+                        if (entry.serverEntity.index == player.index && entry.serverEntity.version == player.version) return &entry;
+                    }
+                    return nullptr;
+                };
+                const NET::SnapshotEntry* entryA = entryOf(EntityFromName(nameA));
+                const NET::SnapshotEntry* entryB = entryOf(EntityFromName(nameB));
+                Check("the snapshot lists A's and B's players by their server entities", entryA && entryB);
+                Check("each player entry has kind Player",
+                      entryA && entryB && entryA->kind == static_cast<std::uint8_t>(ReplicatedKind::Player) &&
+                      entryB->kind == static_cast<std::uint8_t>(ReplicatedKind::Player));
+                Check("A's entry sits at the spawn point, (0, 1, 5)",
+                      entryA && entryA->position[0] == kPlayerSpawn.x && entryA->position[1] == kPlayerSpawn.y &&
+                      entryA->position[2] == kPlayerSpawn.z);
+                /* A default quaternion is the identity, w = 1 last on the wire */
+                Check("A's entry carries the identity orientation, x y z w = 0 0 0 1",
+                      entryA && entryA->orientation[0] == 0.0f && entryA->orientation[1] == 0.0f &&
+                      entryA->orientation[2] == 0.0f && entryA->orientation[3] == 1.0f);
+                Check("the snapshot's tick is a server tick, not 0",
+                      snapshot.tick > 0 && snapshot.tick <= server->fixedTicks);
+            }
+            Check("neither client drops a snapshot",
+                  clientA->Count("dropped a message") == 0 && clientB->Count("dropped a message") == 0);
+            Check("two players fit in one packet, so the server prints no split warning",
+                  server->Count("spans several packets") == 0);
+
+            /* Copies are created through the command buffer, so they exist from the frame after the snapshot */
+            Pump(library, {server.get(), clientA.get(), clientB.get()}, [] { return false; }, 5);
+            for (Side* client : {clientA.get(), clientB.get()})
+            {
+                const char* who = client == clientA.get() ? "A" : "B";
+                const std::uint32_t copies = CountMatching(client->world, COMPONENTS::MaskOf<ServerEntityComponent>());
+                const auto& map = client->world.GetResources().Get<ServerEntityMap>();
+                const Entity playerA = EntityFromName(nameA);
+                const std::optional<Entity> copyOfA = map.Find(client->world, {.index = playerA.index, .version = playerA.version});
+                const TransformComponent* transform = copyOfA ? client->world.GetComponent<TransformComponent>(*copyOfA) : nullptr;
+                std::cout << "  client " << who << ":\n";
+                Check("    holds one copy per server player, 2", copies == 2);
+                Check("    its copy of A's player sits at the spawn point, scale 1",
+                      transform && transform->position.x == kPlayerSpawn.x && transform->position.z == kPlayerSpawn.z &&
+                      transform->scale.x == 1.0f);
+            }
+        }
 
         std::cout << "\nTEST CASE: A's input moves only A's player\n";
         {
@@ -298,20 +386,48 @@ int main()
             Check("A's player's command points along +x", MoveXOf(serverWorld, nameA) == 1.0f);
             Check("B's player's command stays zero", MoveXOf(serverWorld, nameB) == 0.0f);
             Check("B's player logs no move", server->Count("player " + nameB + " moves") == 0);
-            const InputSequenceComponent* sequenceA = serverWorld.GetComponent<InputSequenceComponent>(EntityFromName(nameA));
-            Check("A's player records sequence 1 as applied", sequenceA && sequenceA->lastApplied == 1);
+            const InputTickComponent* inputTickA = serverWorld.GetComponent<InputTickComponent>(EntityFromName(nameA));
+            Check("A's player records input tick 1 as applied", inputTickA && inputTickA->lastAppliedTick == 1);
             Check("the server sorted the input, so it dropped nothing", server->Count("dropped a message") == 0);
+        }
+
+        std::cout << "\nTEST CASE: a client drops a message meant for the server\n";
+        {
+            const OwningConnectionComponent* ownerA = serverWorld.GetComponent<OwningConnectionComponent>(EntityFromName(nameA));
+            const ConnectionComponent* connectionA =
+                ownerA ? serverWorld.GetComponent<ConnectionComponent>(ownerA->connectionEntity) : nullptr;
+            Check("A's player points at A's connection entity", connectionA != nullptr);
+            if (connectionA)
+            {
+                const std::size_t dropsBeforeA = clientA->Count("dropped a message");
+                const std::size_t dropsBeforeB = clientB->Count("dropped a message");
+                auto& socket = serverWorld.GetResources().Get<NET::ServerSocket>();
+                Check("the server sends an Input to A, which only a server reads",
+                      socket.Send(connectionA->gnsConnectionHandle,
+                                  NET::WriteNetMessage(NET::InputNetMessage{1, NET::kInputMoveRight}),
+                                  NET::NetSendMode::Reliable));
+                const bool dropped = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+                {
+                    return clientA->Count("dropped a message") == dropsBeforeA + 1;
+                });
+                Check("client A logs that it dropped the Input", dropped);
+                Check("client B drops nothing", clientB->Count("dropped a message") == dropsBeforeB);
+            }
         }
 
         std::cout << "\nTEST CASE: client A leaves\n";
         clientA.reset();
         const bool aGone = Pump(library, {server.get(), clientB.get()}, [&]
         {
-            return clientB->Count("[Client] player " + nameA + " left") == 1;
+            return CountConnections(serverWorld) == 1;
         });
-        Check("client B hears that A's player left", aGone);
-        Check("the server drops to one connection and one player",
-              CountConnections(serverWorld) == 1 && CountPlayers(serverWorld) == 1);
+        Check("the server drops to one connection and one player", aGone && CountPlayers(serverWorld) == 1);
+        Check("A's player is gone from the server", !serverWorld.DoesEntityExist(EntityFromName(nameA)));
+        const bool copyGone = Pump(library, {server.get(), clientB.get()}, [&]
+        {
+            return CountMatching(clientB->world, COMPONENTS::MaskOf<ServerEntityComponent>()) == 1;
+        });
+        Check("client B's copy of A's player is destroyed, leaving one copy", copyGone);
         Check("the server logged one leave", server->Count(" left (") == 1);
 
         std::cout << "\nTEST CASE: client B leaves\n";
@@ -359,6 +475,7 @@ int main()
 
         std::cout << "\nTEST CASE: a third client is turned away while 2 are in\n";
         {
+            const std::size_t joinsBefore = server->Count("joined as player");
             std::vector<std::unique_ptr<Side>> full;
             std::vector<Side*> sides{server.get()};
             for (std::uint32_t i = 0; i < kMaxPlayers; ++i)
@@ -368,13 +485,9 @@ int main()
             }
             const bool allIn = Pump(library, sides, [&]
             {
-                for (const auto& client : full)
-                {
-                    if (client->Count("[Client] welcome") != 1) return false;
-                }
-                return true;
+                return server->Count("joined as player") == joinsBefore + kMaxPlayers;
             });
-            Check("2 clients are welcomed", allIn);
+            Check("the server spawns a player for each of the 2 clients", allIn);
             Check("the server holds 2 players", CountPlayers(serverWorld) == 2);
 
             NET::ClientConnection third("127.0.0.1:" + std::to_string(kPort));
@@ -402,7 +515,7 @@ int main()
             const Entity stranger = world.CreateEntity(ConnectionComponent{.gnsConnectionHandle = 2});
             const Entity player = world.CreateEntity(PlayerCommandComponent{},
                                                      OwningConnectionComponent{.connectionEntity = connection},
-                                                     InputSequenceComponent{});
+                                                     InputTickComponent{});
             const auto tick = [&](const std::initializer_list<NET::InputNetMessage> messages, const Entity from)
             {
                 entries.clear();
@@ -411,10 +524,10 @@ int main()
             };
             const auto moveX = [&] { return world.GetComponent<PlayerCommandComponent>(player)->moveDirection.x; };
             const auto moveZ = [&] { return world.GetComponent<PlayerCommandComponent>(player)->moveDirection.z; };
-            const auto lastApplied = [&] { return world.GetComponent<InputSequenceComponent>(player)->lastApplied; };
+            const auto lastApplied = [&] { return world.GetComponent<InputTickComponent>(player)->lastAppliedTick; };
 
             tick({{5, NET::kInputMoveRight}}, connection);
-            Check("sequence 5 applies: the command points along +x", moveX() == 1.0f && lastApplied() == 5);
+            Check("tick 5 applies: the command points along +x", moveX() == 1.0f && lastApplied() == 5);
 
             tick({{3, NET::kInputMoveLeft}}, connection);
             Check("3 after 5 is dropped: the command stays +x", moveX() == 1.0f && lastApplied() == 5);
@@ -441,6 +554,14 @@ int main()
             tick({{9, NET::kInputMoveLeft}}, connection);
             Check("a newer input with the same direction applies, and logs no move",
                   lastApplied() == 9 && side.Count(" moves (") == movesBeforeSame);
+
+            /* The client's tick wraps from 0xFFFFFFFF to 0 after about 2.3 years at 60 Hz */
+            world.GetComponent<InputTickComponent>(player)->lastAppliedTick = 0xFFFFFFFEu;
+            tick({{0xFFFFFFFFu, NET::kInputMoveRight}}, connection);
+            Check("tick 0xFFFFFFFF after 0xFFFFFFFE applies", moveX() == 1.0f && lastApplied() == 0xFFFFFFFFu);
+            tick({{1, NET::kInputMoveLeft}, {0xFFFFFFFEu, NET::kInputMoveUp}}, connection);
+            Check("tick 1 after 0xFFFFFFFF applies across the wrap, and the old 0xFFFFFFFE in the same tick loses",
+                  moveX() == -1.0f && moveZ() == 0.0f && lastApplied() == 1);
         }
     }
     catch (const std::exception& error)

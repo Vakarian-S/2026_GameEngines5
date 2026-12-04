@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <steam/isteamnetworkingutils.h>
 
 #include <steam/steamnetworkingsockets.h>
 
@@ -43,7 +44,9 @@ bool NET::ServerSocket::Send(const std::uint32_t gnsConnectionHandle, const std:
         gnsConnectionHandle,
         bytes.data(),
         static_cast<std::uint32_t>(bytes.size()),
-        netSendMode == NetSendMode::Reliable ? k_nSteamNetworkingSend_Reliable : k_nSteamNetworkingSend_UnreliableNoNagle,
+        netSendMode == NetSendMode::Reliable
+            ? k_nSteamNetworkingSend_Reliable
+            : k_nSteamNetworkingSend_UnreliableNoNagle,
         nullptr);
     return result == k_EResultOK;
 }
@@ -62,6 +65,19 @@ bool NET::ServerSocket::SetUserData(const std::uint32_t gnsConnectionHandle, con
 std::int64_t NET::ServerSocket::GetUserData(const std::uint32_t gnsConnectionHandle)
 {
     return SteamNetworkingSockets()->GetConnectionUserData(gnsConnectionHandle);
+}
+
+std::int32_t NET::ServerSocket::GetMaxUnfragmentedBytes(const std::uint32_t gnsConnectionHandle) const
+{
+    std::int32_t value = 0;
+    ESteamNetworkingConfigDataType type{};
+    /* In: the buffer's size. Out: the bytes GNS wrote */
+    std::size_t size = sizeof(value);
+    const ESteamNetworkingGetConfigValueResult result = SteamNetworkingUtils()->GetConfigValue(
+        k_ESteamNetworkingConfig_MTU_DataSize, k_ESteamNetworkingConfig_Connection,
+        static_cast<intptr_t>(gnsConnectionHandle), &type, &value, &size);
+    /* OK is 1 and OKInherited is 2. Every failure is negative */
+    return result > 0 ? value : 0;
 }
 
 std::size_t NET::ServerSocket::Receive(std::vector<ReceivedNetMessage>& out) const

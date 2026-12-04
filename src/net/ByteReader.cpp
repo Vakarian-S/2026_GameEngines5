@@ -1,5 +1,7 @@
 ﻿#include "net/ByteReader.h"
 
+#include <bit>
+
 std::uint8_t NET::ByteReader::ReadU8()
 {
     if (!HasRoom(1)) return 0;
@@ -21,6 +23,11 @@ std::uint32_t NET::ByteReader::ReadU32()
     const std::uint32_t high = ReadU16();
     const std::uint32_t low = ReadU16();
     return (high << 16) | low;
+}
+    
+float NET::ByteReader::ReadF32()
+{
+    return std::bit_cast<float>(ReadU32());
 }
 
 bool NET::ByteReader::HasRoom(const std::size_t count)

@@ -6,10 +6,11 @@ real clients.
 .DESCRIPTION
 Starts the server, idle client B at 2 s, client A at 6 s, then focuses A's window and holds D for
 1.5 s. It closes A, then B, and lets the server stop on its own after -Ticks. It passes when:
-  - A and B are welcomed as different players, each named by its server entity, index:version
+  - A and B join as different players, each named by its server entity, index:version, read from
+    the server's "joined as player" lines in start order. B starts 4 s before A, so B's join comes first
   - the server logs A's player moving right, "moves (1, 0)", then stopping, "moves (0, 0)"
   - the server logs no move for B's player
-  - the server drops no message, so every input reached its inbox
+  - the server drops no message, so every input reached its inbox, and no client drops a message
   - every process exits 0, shows 0 leaked blocks, and prints no [WARNING]
 It sends keys only while A's window has focus. If another window holds focus, it sends nothing,
 and the move checks fail. Build first. The script runs whatever exe is there. It opens two game
@@ -85,11 +86,11 @@ function Test-Check([string]$What, [bool]$Held)
     if (-not $Held) { $failures.Add($What) }
 }
 
-function Get-PlayerName($Log)
+function Get-JoinedPlayer($ServerLog, [int]$Nth)
 {
-    # The index:version from this client's Welcome, or empty when it has none
-    $line = $Log | Select-String "welcome: player (\d+:\d+)" | Select-Object -First 1
-    if ($line) { return $line.Matches[0].Groups[1].Value }
+    # The index:version of the server's Nth join, counting from 0, or empty when it has fewer joins
+    $lines = @($ServerLog | Select-String "joined as player (\d+:\d+)")
+    if ($lines.Count -gt $Nth) { return $lines[$Nth].Matches[0].Groups[1].Value }
     return ""
 }
 
@@ -125,15 +126,17 @@ if (-not $server.WaitForExit(($Ticks / 60 + 30) * 1000)) { $server.Kill(); $fail
 
 Write-Host "`nChecks"
 $serverLog = Read-Log "server"
-$nameA = Get-PlayerName (Read-Log "clientA")
-$nameB = Get-PlayerName (Read-Log "clientB")
-Test-Check "A and B are welcomed as different players (got '$nameA' and '$nameB')" ($nameA -and $nameB -and $nameA -ne $nameB)
+$nameB = Get-JoinedPlayer $serverLog 0
+$nameA = Get-JoinedPlayer $serverLog 1
+Test-Check "A and B join as different players (got '$nameA' and '$nameB')" ($nameA -and $nameB -and $nameA -ne $nameB)
 Test-Check "the keys went to client A's window" $keysSent
 Test-Check "the server logs A's player moving right" ([bool]$nameA -and [bool]($serverLog -match "player $nameA moves \(1, 0\)"))
 Test-Check "the server logs A's player stopping after D is released" ([bool]$nameA -and [bool]($serverLog -match "player $nameA moves \(0, 0\)"))
 Test-Check "the server logs no move for B's player" ([bool]$nameB -and -not ($serverLog -match "player $nameB moves"))
 $drops = @($serverLog | Select-String "dropped a message").Count
 Test-Check "the server drops no message (got $drops)" ($drops -eq 0)
+$clientDrops = @("clientA", "clientB" | ForEach-Object { Read-Log $_ } | Select-String "dropped a message").Count
+Test-Check "no client drops a message (got $clientDrops)" ($clientDrops -eq 0)
 Test-Check "the server, A and B exit 0" ($server.ExitCode -eq 0 -and $a.ExitCode -eq 0 -and $b.ExitCode -eq 0)
 foreach ($name in "server", "clientA", "clientB")
 {
