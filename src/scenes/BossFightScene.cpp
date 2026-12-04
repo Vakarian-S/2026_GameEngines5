@@ -145,7 +145,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     std::cout << "BossFightScene::OnCreate" << std::endl;
 
     /* ======== Sky ======== */
-    sky = assetLoader.CreateCubemap("assets/skyboxes/night");
+    sky = assetLoader.CreateCubemap("assets/skyboxes/day_clouds_below/");
 
     /* ======== Floor and walls ======== */
     const TextureHandle floorTexture = assetLoader.CreateTexture("assets/textures/floor_grey.png");
