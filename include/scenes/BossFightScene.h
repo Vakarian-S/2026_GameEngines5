@@ -26,7 +26,7 @@ public:
     /** @return the camera the boss fight scene is seen through */
     const Camera& GetCamera() const override { return camera; }
 
-    /** @return the boss fight scene's moonlight ambient, the moon and the two torches */
+    /** @return the boss fight scene's blue-purple ambient, the sky light and the two torches */
     SceneLighting GetLighting() const override
     {
         return {.ambient = kAmbient, .lights = std::span<const Light>(kLights.data(), kLights.size())};
@@ -41,14 +41,14 @@ public:
     SystemRegistry& GetSystems() override { return systems; }
 
 private:
-    /** Light that reaches every surface in the boss fight scene. */
-    static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.01f, 0.015f, 0.04f);
-    /** The boss fight scene's lights: a blue moon far off to the right, and a warm light just in front of each torch on the back wall */
+    /** Light that reaches every surface in the boss fight scene. A blue-purple close to the sky's flat upper colour (0.15, 0.16, 0.25 linear) */
+    static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.12f, 0.12f, 0.2f);
+    /** The boss fight scene's lights: a lavender sky light far off to the right, and a warm light just in front of each torch on the back wall */
     static constexpr std::array<Light, 3> kLights{
         {
-            {.position = MATH::Vec3(22.0f, 8.0f, -8.0f), .color = MATH::Vec3(0.15f, 0.3f, 1.0f)},
-            {.position = MATH::Vec3(-6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.5f, 0.25f, 0.06f)},
-            {.position = MATH::Vec3(6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.5f, 0.25f, 0.06f)},
+            {.position = MATH::Vec3(22.0f, 8.0f, -8.0f), .color = MATH::Vec3(0.6f, 0.55f, 1.0f)},
+            {.position = MATH::Vec3(-6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f)},
+            {.position = MATH::Vec3(6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f)},
         }
     };
 
