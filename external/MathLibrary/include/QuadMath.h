@@ -34,7 +34,7 @@ namespace MATHEX {
 			Plane plane = getPlane(quad);
 			MATH::Vec3 normal = Vec3(plane.x, plane.y, plane.z);
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 	
-			if (VMath::mag(normal) < VERY_SMALL) {
+			if (VMath::mag(normal) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -44,7 +44,7 @@ namespace MATHEX {
 
 		static bool isPointOnPlane(const MATH::Vec3& point, const Quad& quad) {
 			float distFromPlane = PMath::orientedDist(point, getPlane(quad));
-			if (fabs(distFromPlane) > VERY_SMALL) return false;
+			if (fabs(distFromPlane) > MATH::kVerySmall) return false;
 			return true;
 		}
 
@@ -60,7 +60,7 @@ namespace MATHEX {
 
 			// Is the point on the left side of all edges? Or the right side of all the edges?
 			// Leave a bit of wiggle room for numerical error
-			const float epsilon = VERY_SMALL * 10.0f;
+			const float epsilon = MATH::kVerySmall * 10.0f;
 			if (orientedDist0 >= -epsilon && orientedDist1 >= -epsilon && orientedDist2 >= -epsilon && orientedDist3 >= -epsilon) {
 				return true;
 			}
@@ -131,8 +131,8 @@ namespace MATHEX {
 				float orientedDist0_0 = DQMath::orientedDist(pointOnPlane, lineVoronoi0_0);
 				float orientedDist0_1 = DQMath::orientedDist(pointOnPlane, lineVoronoi0_1);
 				// In this case, the oriented distances will both be negative for the right side. 
-				if (orientedDist0_0 < VERY_SMALL &&
-					orientedDist0_1 < VERY_SMALL) {
+				if (orientedDist0_0 < MATH::kVerySmall &&
+					orientedDist0_1 < MATH::kVerySmall) {
 					return quad.getV0();
 				}
 
@@ -160,8 +160,8 @@ namespace MATHEX {
 				// is on the right of both lines
 				float orientedDist1_0 = DQMath::orientedDist(pointOnPlane, lineVoronoi1_0);
 				float orientedDist1_1 = DQMath::orientedDist(pointOnPlane, lineVoronoi1_1);
-				if (orientedDist1_0 < VERY_SMALL &&
-					orientedDist1_1 < VERY_SMALL) {
+				if (orientedDist1_0 < MATH::kVerySmall &&
+					orientedDist1_1 < MATH::kVerySmall) {
 					return quad.getV1();
 				}
 
@@ -187,8 +187,8 @@ namespace MATHEX {
 
 				float orientedDist2_0 = DQMath::orientedDist(pointOnPlane, lineVoronoi2_0);
 				float orientedDist2_1 = DQMath::orientedDist(pointOnPlane, lineVoronoi2_1);
-				if (orientedDist2_0 < VERY_SMALL &&
-					orientedDist2_1 < VERY_SMALL) {
+				if (orientedDist2_0 < MATH::kVerySmall &&
+					orientedDist2_1 < MATH::kVerySmall) {
 					return quad.getV2();
 				}
 
@@ -215,8 +215,8 @@ namespace MATHEX {
 
 				float orientedDist3_0 = DQMath::orientedDist(pointOnPlane, lineVoronoi3_0);
 				float orientedDist3_1 = DQMath::orientedDist(pointOnPlane, lineVoronoi3_1);
-				if (orientedDist3_0 < VERY_SMALL &&
-					orientedDist3_1 < VERY_SMALL) {
+				if (orientedDist3_0 < MATH::kVerySmall &&
+					orientedDist3_1 < MATH::kVerySmall) {
 					return quad.getV3();
 				}
 

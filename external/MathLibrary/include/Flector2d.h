@@ -63,7 +63,7 @@ namespace MATHEX {
 		// Divide a line by a scalar
 		inline const Flector2d operator / (const float scalar) const {
 #ifdef _DEBUG 
-			if (std::fabs(scalar) < VERY_SMALL) {
+			if (std::fabs(scalar) < MATH::kVerySmall) {
 				std::string errorMsg = std::string(__FILE__) + ":" + std::to_string(__LINE__);
 				throw errorMsg.append(": Divide by nearly zero! ");
 			}
@@ -75,7 +75,7 @@ namespace MATHEX {
 		// Divide itself by a scalar
 		inline Flector2d& operator /= (const float scalar) {
 #ifdef _DEBUG 
-			if (std::fabs(scalar) < VERY_SMALL) {
+			if (std::fabs(scalar) < MATH::kVerySmall) {
 				std::string errorMsg = std::string(__FILE__) + ":" + std::to_string(__LINE__);
 				throw errorMsg.append(": Divide by nearly zero! ");
 			}

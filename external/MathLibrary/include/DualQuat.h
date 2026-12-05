@@ -137,7 +137,7 @@ namespace MATHEX {
 
 		DualQuat operator / (float c) const {
 #ifdef DEBUG 
-			if (std::fabs(c) < VERY_SMALL) {
+			if (std::fabs(c) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 #endif

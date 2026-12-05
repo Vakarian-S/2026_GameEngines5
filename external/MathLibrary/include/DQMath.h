@@ -179,7 +179,7 @@ namespace MATHEX {
 			MATH::Quaternion rotation = getRotation(endOverStart);
 			float angle = acos(rotation.w) * 2.0f;
 			MATH::Vec3 rotAxis(0, 1, 0); // pick a random rotn axis just in case angle is zero
-			if (fabs(angle) > VERY_SMALL) {
+			if (fabs(angle) > MATH::kVerySmall) {
 				rotAxis = MATH::VMath::normalize(Vec3(rotation.i, rotation.j, rotation.k));
 			}
 			// Now multiply the angle and translation by t
@@ -236,7 +236,7 @@ namespace MATHEX {
 		static float mag(const DualQuat& dq) {
 			// Figure out whether this is a pure rotation or not
 			float quatMag = MATH::QMath::magnitude(getRotation(dq));
-			if (quatMag < VERY_SMALL) {
+			if (quatMag < MATH::kVerySmall) {
 				// return infinite mag instead here
 				float infiniteMag = sqrt(dq.e01 * dq.e01 + dq.e02 * dq.e02 + dq.e03 * dq.e03 +
 					dq.e0123 * dq.e0123);
@@ -264,10 +264,10 @@ namespace MATHEX {
 			// TODO (UN): This would be nice to have in PMath. 
 			float dist = sqrt(plane.e1 * plane.e1 + plane.e2 * plane.e2 + plane.e3 * plane.e3);
 			// This is oriented distance, so choose the sign on e1, e2 or e3
-			if(fabs(plane.e1) > VERY_SMALL) {
+			if(fabs(plane.e1) > MATH::kVerySmall) {
 				return plane.e1 > 0.0f ? dist : -dist;
 			}
-			else if(fabs(plane.e2) > VERY_SMALL) {
+			else if(fabs(plane.e2) > MATH::kVerySmall) {
 				return plane.e2 > 0.0f ? dist : -dist;
 			}
 			else {
@@ -383,14 +383,14 @@ namespace MATHEX {
 			Vec4 result3 = normalizedLine ^ A;
 			Vec4 result4 = normalizedLine ^ B;
 
-			if (fabs(result3.w) < VERY_SMALL || fabs(result4.w) < VERY_SMALL) {
+			if (fabs(result3.w) < MATH::kVerySmall || fabs(result4.w) < MATH::kVerySmall) {
 				// Line is parallel to the endcap planes, will never hit them
 				intersection1 = VMath::perspectiveDivide(result1);
 				intersection2 = VMath::perspectiveDivide(result2);
 				return true;
 			}
 
-			if (fabs(result1.w) < VERY_SMALL || fabs(result2.w) < VERY_SMALL) {
+			if (fabs(result1.w) < MATH::kVerySmall || fabs(result2.w) < MATH::kVerySmall) {
 				// Line is parallel to the cylinder axis, will never hit curved edge
 				intersection1 = VMath::perspectiveDivide(result3);
 				intersection2 = VMath::perspectiveDivide(result4);

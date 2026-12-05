@@ -25,7 +25,7 @@ namespace MATHEX {
 			Plane plane = getPlane(t);
 			MATH::Vec3 normal = Vec3(plane.x, plane.y, plane.z);
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 	
-			if (VMath::mag(normal) < VERY_SMALL) {
+			if (VMath::mag(normal) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -36,7 +36,7 @@ namespace MATHEX {
 		// UN - Tested 2025-02-24 for Sphere-Triangle collision assignment
 		static bool isPointOnPlane(const MATH::Vec3& v, const Triangle& t) {
 			float distFromPlane = PMath::orientedDist(v, getPlane(t));
-			if (fabs(distFromPlane) > VERY_SMALL) return false;
+			if (fabs(distFromPlane) > MATH::kVerySmall) return false;
 			return true;
 		}
 
@@ -51,7 +51,7 @@ namespace MATHEX {
 
 			// Is the point on the left side of all edges? Or the right side of all the edges?
 			// Leave a bit of wiggle room for numerical error
-			const float epsilon = VERY_SMALL * 10.0f;
+			const float epsilon = MATH::kVerySmall * 10.0f;
 			if (orientedDist0 >= -epsilon && orientedDist1 >= -epsilon && orientedDist2 >= -epsilon) {
 				return true;
 			}

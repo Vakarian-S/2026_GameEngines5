@@ -12,7 +12,7 @@
  */
 inline MATH::Vec3 SafeNormalize(const MATH::Vec3& vector, const MATH::Vec3& fallback = MATH::Vec3())
 {
-    if (MATH::VMath::mag(vector) < VERY_SMALL) return fallback;
+    if (MATH::VMath::mag(vector) < MATH::kVerySmall) return fallback;
     return MATH::VMath::normalize(vector);
 }
 

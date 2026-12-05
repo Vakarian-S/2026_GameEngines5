@@ -104,7 +104,7 @@ union Vec4;
 		/// Divide by a scalar - Watch for divide by zero issues
 		Vec3 operator / (const float s) const {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero 
-			if (fabs(s) < VERY_SMALL) {
+			if (fabs(s) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -116,7 +116,7 @@ union Vec4;
 
 		Vec3& operator /= (const float s) {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero. 
-			if (std::fabs(s) < VERY_SMALL) {
+			if (std::fabs(s) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 
@@ -224,7 +224,7 @@ union Vec4;
 
 		Vec4 operator / (const float s) const {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 
-			if (std::fabs(s) < VERY_SMALL) {
+			if (std::fabs(s) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -235,7 +235,7 @@ union Vec4;
 
 		Vec4& operator /= (const float s) {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 
-			if (std::fabs(s) < VERY_SMALL) {
+			if (std::fabs(s) < MATH::kVerySmall) {
 				
 			}
 #endif 
@@ -350,7 +350,7 @@ union Vec4;
 		/// Divide by a scalar - Watch for divide by zero issues
 		Vec2 operator / (const float s) const {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero 
-			if (fabs(s) < VERY_SMALL) {
+			if (fabs(s) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -362,7 +362,7 @@ union Vec4;
 
 		Vec2& operator /= (const float s) {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 
-			if (std::fabs(s) < VERY_SMALL) {
+			if (std::fabs(s) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}

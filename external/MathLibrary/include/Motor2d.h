@@ -2,7 +2,7 @@
 #define MOTOR2D_H
 #include <cmath>    // Used for fabs
 #include <string>   // Used for stringing exception messages together
-#include "ConstantsConversions.h" // Used for VERY_SMALL
+#include "ConstantsConversions.h"
 
 // UN 2026-07-03
 // We can rotate and translate points and lines
@@ -75,7 +75,7 @@ namespace MATHEX {
 		// Divide a motor by a scalar
 		inline const Motor2d operator / (const float c) const {
 #ifdef _DEBUG 
-			if (std::fabs(c) < VERY_SMALL) {
+			if (std::fabs(c) < MATH::kVerySmall) {
 				std::string errorMsg = std::string(__FILE__) + ":" + std::to_string(__LINE__);
 				throw errorMsg.append(": Divide by nearly zero! ");
 			}
@@ -87,7 +87,7 @@ namespace MATHEX {
 		// Divide itself by a scalar
 		inline Motor2d& operator /= (const float c) {
 #ifdef _DEBUG 
-			if (std::fabs(c) < VERY_SMALL) {
+			if (std::fabs(c) < MATH::kVerySmall) {
 				std::string errorMsg = std::string(__FILE__) + ":" + std::to_string(__LINE__);
 				throw errorMsg.append(": Divide by nearly zero! ");
 			}

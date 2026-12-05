@@ -63,7 +63,7 @@ namespace MATH {
 		static Vec3 normalize(const Vec3& a) {
 			float magnitude = sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 	
-			if (magnitude < VERY_SMALL) {
+			if (magnitude < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -75,7 +75,7 @@ namespace MATH {
 		static Vec2 normalize(const Vec2& a) {
 			float magnitude = sqrt(a.x * a.x + a.y * a.y);
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 	
-			if (magnitude < VERY_SMALL) {
+			if (magnitude < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -95,14 +95,6 @@ namespace MATH {
 			return(mag(r));
 		}
 
-		/// This is a basic Linear Interpolation function.  It takes v1 and moves it 
-		/// to v2 in a linear fashion based on the value of t which goes from 
-		/// 0.0 - 1.0.  This is a simple example of a parametric equation. The parameter
-		/// the variable t can mean time but does not need be
-		static Vec3 lerp(const Vec3& v1, const Vec3& v2, float t) {
-			return (v1 + t * (v2 - v1));
-
-		}
 #pragma message("This questionable: Vec4 inverse(const Vec4& v)")
 		static Vec4 inverse(const Vec4& v) {
 			// Flip all the signs, except for w
@@ -112,7 +104,7 @@ namespace MATH {
 		/// Return a Vec4 with the w component divided out
 		static Vec4 perspectiveDivide(const Vec4& v) {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 	
-			if (fabs(v.w) < VERY_SMALL) {
+			if (fabs(v.w) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}

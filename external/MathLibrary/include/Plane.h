@@ -28,7 +28,7 @@ namespace  MATHEX {
 
 #ifdef _DEBUG  /// If in debug mode let's worry the normal being normalized
 			float mag = MATH::VMath::mag(n);
-			if (std::fabs(mag) - 1.0f > VERY_SMALL) {
+			if (std::fabs(mag) - 1.0f > MATH::kVerySmall) {
 				std::string errorMsg = ": The normal in the Plane constructor was not normalized";
 				throw errorMsg;
 			}
