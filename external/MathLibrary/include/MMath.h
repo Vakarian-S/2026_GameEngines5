@@ -289,7 +289,7 @@ namespace  MATH {
 			adjointM[8] = transposeM[0] * transposeM[4] - transposeM[3] * transposeM[1];
 
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 
-			if (fabs(determinate) < VERY_SMALL) {
+			if (fabs(determinate) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -328,7 +328,7 @@ namespace  MATH {
 			determinate = m[0] * adjointM[0] + m[1] * adjointM[4] + m[2] * adjointM[8] + m[3] * adjointM[12];
 
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 
-			if (fabs(determinate) < VERY_SMALL) {
+			if (fabs(determinate) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}

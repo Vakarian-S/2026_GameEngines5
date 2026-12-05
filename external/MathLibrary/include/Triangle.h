@@ -17,7 +17,7 @@ namespace  MATHEX {
 			MATH::Vec3 edge1 = v1 - v0;
 			MATH::Vec3 edge2 = v2 - v0;
 			MATH::Vec3 crossP = MATH::VMath::cross(edge1, edge2);
-			if(MATH::VMath::mag(crossP) < VERY_SMALL) {
+			if(MATH::VMath::mag(crossP) < MATH::kVerySmall) {
 				return false;
 			}
 			return true;

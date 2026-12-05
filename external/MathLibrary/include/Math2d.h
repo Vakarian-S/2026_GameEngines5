@@ -289,7 +289,7 @@ namespace MATHEX {
 		/// Return a Point2d with the w component divided out
 		static const Point2d perspectiveDivide(const Point2d& v) {
 #ifdef _DEBUG  /// If in debug mode let's worry about divide by zero or nearly zero!!! 	
-			if (fabs(v.w) < VERY_SMALL) {
+			if (fabs(v.w) < MATH::kVerySmall) {
 				std::string errorMsg = std::string(__FILE__) + ":" + std::to_string(__LINE__);
 				throw errorMsg.append(": Divide by nearly zero! ");
 			}
@@ -316,7 +316,6 @@ namespace MATHEX {
 		// That gives you a transform halfway from start to end
 		// I named it squareRoot to avoid any clashes with std::sqrt in user code
 		static const Motor2d squareRoot(const Motor2d& m) {
-			// Do a similar shortest-path trick as QMath::slerp
 			// It also solves the problem of everything blowing up if m = -1
 			float cosThetaOverTwo = m.real;
 			if (cosThetaOverTwo < 0.0f) {		// if cosTheta is negative, the angle is oblique. The shortest path 

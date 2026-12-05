@@ -70,17 +70,17 @@ namespace MATHEX {
 			float cosTheta = dot(p1_normalized, p2_normalized);
 			// We want theta to be 0 or 180 degrees
 			// That means cosTheta should be 1 or -1. Return false for anything else
-			if (cosTheta < VERY_CLOSE_TO_ONE && cosTheta > -VERY_CLOSE_TO_ONE) {
+			if (cosTheta < MATH::kVeryCloseToOne && cosTheta > -MATH::kVeryCloseToOne) {
 				return false;
 			}
 			// Is the origin on the same side of both planes?
 			Vec3 origin = Vec3(0.0f, 0.0f, 0.0f);
 			float orientedDist1 = orientedDist(origin, p1);
 			float orientedDist2 = orientedDist(origin, p2);
-			if (orientedDist1 < -VERY_SMALL && orientedDist2 > VERY_SMALL) {
+			if (orientedDist1 < -MATH::kVerySmall && orientedDist2 > MATH::kVerySmall) {
 				return false;
 			}
-			if (orientedDist1 > VERY_SMALL && orientedDist2 < -VERY_SMALL) {
+			if (orientedDist1 > MATH::kVerySmall && orientedDist2 < -MATH::kVerySmall) {
 				return false;
 			}
 

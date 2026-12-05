@@ -27,7 +27,7 @@ namespace MATH{
 
 		static Quaternion pow(const Quaternion& q, float exponent) {
 			/// Watch out, if q.w is +/- 1, acos(q.w) will be 0 and cause divide by zero exception
-			if (fabs(q.w) > VERY_CLOSE_TO_ONE) return q;
+			if (fabs(q.w) > kVeryCloseToOne) return q;
 
 			float alpha = acos(q.w);
 			float newAlpha = alpha * exponent;
@@ -122,43 +122,6 @@ namespace MATH{
 			Vec3 uuv = VMath::cross(q.v, uv);
 			return v + ((uv * q.w) + uuv) * 2.0f;***/
 		}
-
-		
-		/// Not needed after C17 it is now std::clamp <algorithm>
-		/***static float clamp(float x, float minVal, float maxVal) { 
-				return std::min(std::max(x, minVal), maxVal); 
-		}***/
-
-		static Quaternion slerp(const Quaternion& qa, const Quaternion& qb, float t) {	
-			Quaternion q1 = qa;
-			Quaternion q2 = qb;
-			float cosTheta = dot(q1, q2); /// if cosTheta is nearly 1.0 will cause divide by zero error
-
-			if (cosTheta < 0.0f) {		/// if cosTheta is negative, the angle is oblique. The shortest path 
-				q2 = -q2;				/// would be the other representation of the same angle -q2 
-				cosTheta = -cosTheta;
-			}
-			float c1, c2;
-			///If cosTheta is very close to 1.0 just lerp it to prevent divide by zero
-			if (cosTheta > VERY_CLOSE_TO_ONE) {
-				c1 = 1.0f - t;
-				c2 = t;
-			} else {
-				float theta = acos(cosTheta);
-				float sinTheta = sin(theta); 
-				////or float sinTheta = sqrt(1.0f - (cosTheta * cosTheta));
-				///float theta = atan2(sinTheta, cosTheta);
-
-				c1 = sin((1.0f - t) * theta) / sinTheta;
-				c2 = sin(t * theta) / sinTheta;
-			}
-			Vec3 ijk(c1 * q1.i + c2 * q2.i,
-					c1 * q1.j + c2 * q2.j,
-					c1 * q1.k + c2 * q2.k);
-			return Quaternion(c1 * q1.w + c2 * q2.w, ijk);
-		
-		}
-
 	};
 }
 #endif

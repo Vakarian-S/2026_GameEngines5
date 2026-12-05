@@ -2,7 +2,7 @@
 #define POINT2D_H
 #include <cmath>    // Used for fabs
 #include <string>   // Used for stringing exception messages together
-#include "ConstantsConversions.h" // Used for VERY_SMALL
+#include "ConstantsConversions.h"
 
 // Flatlanders live in a 2D plane have no idea what life is like in 3D
 // They guess this imagined third dimension is perpendicular to their familiar x and y directions
@@ -77,7 +77,7 @@ namespace MATHEX {
 		// Divide a point by a scalar
 		inline const Point2d operator / (const float c) const {
 #ifdef _DEBUG 
-			if (std::fabs(c) < VERY_SMALL) {
+			if (std::fabs(c) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -89,7 +89,7 @@ namespace MATHEX {
 		// Divide itself by a scalar
 		inline Point2d& operator /= (const float c) {
 #ifdef _DEBUG 
-			if (std::fabs(c) < VERY_SMALL) {
+			if (std::fabs(c) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}

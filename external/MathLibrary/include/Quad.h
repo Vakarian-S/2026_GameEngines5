@@ -25,7 +25,7 @@ namespace  MATHEX {
 			DualQuat sum = line01 + line12 + line23 + line30;
 			// Now take the magnitude of the infinite line part of the sum
 			float doubleArea = DQMath::magGrade2Infinity(sum);
-			if (doubleArea < VERY_SMALL) {
+			if (doubleArea < MATH::kVerySmall) {
 				return false;
 			}
 			// Now check all vertices are on the same plane

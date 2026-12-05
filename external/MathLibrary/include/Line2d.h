@@ -2,7 +2,7 @@
 #define LINE2D_H
 #include <cmath>    // Used for fabs
 #include <string>   // Used for stringing exception messages together
-#include "ConstantsConversions.h" // Used for VERY_SMALL
+#include "ConstantsConversions.h"
 
 // Remember y = mx + b from high school (secondary school for me)
 // m is the slope and b is the y-intercept
@@ -92,7 +92,7 @@ namespace MATHEX {
 		// Divide a line by a scalar
 		inline const Line2d operator / (const float scalar) const {
 #ifdef _DEBUG 
-			if (std::fabs(scalar) < VERY_SMALL) {
+			if (std::fabs(scalar) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
@@ -104,7 +104,7 @@ namespace MATHEX {
 		// Divide itself by a scalar
 		inline Line2d& operator /= (const float scalar) {
 #ifdef _DEBUG 
-			if (std::fabs(scalar) < VERY_SMALL) {
+			if (std::fabs(scalar) < MATH::kVerySmall) {
 				std::string errorMsg = "Divide by nearly zero ";
 				throw errorMsg;
 			}
