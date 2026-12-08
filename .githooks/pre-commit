@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs before each commit. Turned on once per clone with: git config core.hooksPath .githooks
+# The include check blocks the commit when an include breaks a rule.
+# The doc-tag check only prints warnings and never blocks the commit.
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-includes.ps1
+includes=$?
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-doc-tags.ps1
+
+if [ $includes -ne 0 ]; then
+    echo "pre-commit: commit blocked, an include breaks a rule (see above)"
+    exit 1
+fi
+exit 0

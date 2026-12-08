@@ -18,16 +18,18 @@ $root = if ($Root) { (Resolve-Path $Root).Path.TrimEnd('\') } else { Split-Path 
 # A module missing from this table may include no other module.
 $allowedModules = @{
     "main"    = @("app", "utils")
-    "app"     = @("core", "ecs", "game", "net", "physics", "scenes", "utils", "vulkan", "assets")
-    "scenes"  = @("core", "ecs", "game", "net", "physics", "utils", "assets")
-    "game"    = @("core", "ecs", "net", "physics", "utils")
-    "physics" = @("core", "ecs", "utils")
+    "app"     = @("core", "ecs", "game", "math", "net", "physics", "scenes", "utils", "vulkan", "assets")
+    "scenes"  = @("core", "ecs", "game", "math", "net", "physics", "utils", "assets")
+    "game"    = @("core", "ecs", "math", "net", "physics", "utils")
+    "physics" = @("core", "ecs", "math", "utils")
     "vulkan"  = @("core", "utils", "assets")
-    "core"    = @("ecs", "utils")
+    "core"    = @("ecs", "math", "utils")
     "ecs"     = @("utils")
     # Profiler reads the World's frame counters, so utils and ecs include each other today.
     "utils"   = @("ecs")
     "net"     = @()
+    # math holds the engine's own math on MathLibrary's types, and includes only MathLibrary's headers.
+    "math"    = @()
     "assets"  = @()
 }
 
