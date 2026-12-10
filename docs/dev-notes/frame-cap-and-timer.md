@@ -3,7 +3,7 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed 2026-11-05 and built 2026-11-06 to 2026-11-11, as steps 1 and 5 of the frame pacing plan,
-which ended on 2026-11-11 (step 1 in commit `64964fc`, step 5 in `392c61f`). It came from ROADMAP.md,
+which ended on 2026-11-11 (step 1 in commit `f804789`, step 5 in `bfbecc3`). It came from ROADMAP.md,
 Rendering, "Frame pacing and the present mode", and from the pacing prototype
 (`findings/2026-11-pacing-prototype.md`). "Step N" below
 means a step of that plan; README.md maps each one to its note. Each section below is the step's
@@ -184,7 +184,7 @@ The wait, compared at cap 60 in FIFO. `FrameCap.cpp` was changed for each run an
   at the start. The 240 Hz runs below found the cause: the NVIDIA driver's power saving.
 - A present-mode switch in Release took one frame of about 100 ms (101.42 and 103.05 ms).
 - Debug, caps 30 and 60 and a Ctrl+P: no `[WARNING]`, no `[ERROR]`, no asserts, 0 leaked blocks. Run
-  again after the `vkQueueSubmit2` change (0890c7e): the same.
+  again after the `vkQueueSubmit2` change (8812bbc): the same.
 - `scripts\run-tests.bat`: all four configurations pass.
 - The 240 Hz monitor, 2026-11-11, one Release run with step 6's line, leaving out the second each
   cap lands in:

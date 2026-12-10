@@ -2,7 +2,7 @@
 
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
-Designed 2026-11-04 (commit `c643e0d`) and built 2026-11-05 (commit `e72e731`), as step 3 of the
+Designed 2026-11-04 (commit `4647a22`) and built 2026-11-05 (commit `2292f82`), as step 3 of the
 plan that ended on 2026-11-05, which hardened the ECS storage. It came from ROADMAP.md, ECS,
 Hardening, row 4. "Step N" below means a step of that plan; README.md maps each one to its note.
 
@@ -90,7 +90,7 @@ void World::Clear()
 - **Scene1's slab went from 16 KB to 64 KB.** The game run below found Scene1 stopping on the arena
   assert at startup. Since step 1 an archetype with rows holds at least one 16 KB chunk, and Scene1
   has two, so 16 KB could not even hold the slots and one chunk. Step 1 checked `PhysicsScene`, not
-  Scene1, so it went unseen from `5de98168` on.
+  Scene1, so it went unseen from `411d094a` on.
 
 ## What the build checked
 

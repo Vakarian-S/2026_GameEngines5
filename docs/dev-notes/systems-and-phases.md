@@ -246,7 +246,7 @@ zero` and exited with code 1. With a 16 KB arena, the warning printed once: "Hig
 blocks, no `[WARNING]` or `[ERROR]`, 0 frame requests fell to the heap, and peak live bytes
 1,581,480. That is 917,504 more than build 5, exactly the arena's growth from 128 KB to 1 MB.
 
-**Build 7, 2026-10-26.** Release, Scene0, 12 s runs, alternating a build of `28bfe3c` (before step 3)
+**Build 7, 2026-10-26.** Release, Scene0, 12 s runs, alternating a build of `13aaf6b` (before step 3)
 with the step 3 build, 5 runs each, run 0 of each dropped as cold. Means of runs 1 to 4, in ms per
 frame:
 
@@ -266,8 +266,8 @@ frame:
   (create with components) would move ahead of physics. It went down, so hardening stayed after
   physics.
 
-**The `Scene::Update` rise, split.** Two scratch worktrees, `-before` at `28bfe3c` and `-after` at
-`eb21b14`, with the profiler printing microseconds and temporary scopes around the camera, the fixed
+**The `Scene::Update` rise, split.** Two scratch worktrees, `-before` at `13aaf6b` and `-after` at
+`b8c2f52`, with the profiler printing microseconds and temporary scopes around the camera, the fixed
 loop and the Update phase. Three sets of 4 counted runs each, in microseconds per frame:
 
 | part | before | after |

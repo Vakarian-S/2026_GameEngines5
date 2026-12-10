@@ -2,7 +2,7 @@
 
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
-Designed 2026-11-04 (commit `c643e0d`) and built 2026-11-05 (commit `66e17cf`), as step 2 of the
+Designed 2026-11-04 (commit `4647a22`) and built 2026-11-05 (commit `b41a01e`), as step 2 of the
 plan that ended on 2026-11-05, which hardened the ECS storage. It came from ROADMAP.md, ECS,
 Hardening, row 2. "Step N" below means a step of that plan; README.md maps each one to its note.
 
@@ -131,7 +131,7 @@ case CommandKind::CreateEntityWith:
 
 ## What the build measured
 
-`bin\x64\Release\EcsBench.exe`, against the same bench built from `5de98168`. Each is the mean of 3
+`bin\x64\Release\EcsBench.exe`, against the same bench built from `411d094a`. Each is the mean of 3
 warm runs, with the cold run dropped. 100,000 entities, arena mode, 16 KB chunks:
 
 | | step 1 | step 2 |

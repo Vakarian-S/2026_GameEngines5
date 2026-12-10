@@ -3,7 +3,7 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed 2026-11-05 and built 2026-11-06, as steps 2, 3 and 4 of the frame pacing plan, which ended
-on 2026-11-11 (commit `64964fc`). It came from ROADMAP.md, Rendering, "Frame pacing and the present
+on 2026-11-11 (commit `f804789`). It came from ROADMAP.md, Rendering, "Frame pacing and the present
 mode", and from the pacing prototype (`findings/2026-11-pacing-prototype.md`). "Step N" below means a step of that plan; README.md maps each one to its note.
 Each section below is the step's whole plan section.
 
@@ -214,5 +214,5 @@ Debug, Scene0, the 4060. `run-game.ps1 -Config Debug -Steps "wait 1500","hold Al
 
 - The display is 1920×1080, not the 1920×1200 the check above guessed.
 - No `[WARNING]`, no `[ERROR]`, no asserts, 0 leaked blocks, no compiler warnings.
-- Keypad Enter was added before the commit (`64964fc`), with the `fullscreen: on` and `off` print and a
+- Keypad Enter was added before the commit (`f804789`), with the `fullscreen: on` and `off` print and a
   `[WARNING]` when `SDL_SetWindowFullscreen` fails. The Windows "ding" was not checked.

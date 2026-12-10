@@ -2,7 +2,7 @@
 
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
-Designed 2026-11-04 (commit `c643e0d`) and built 2026-11-05 (commit `8ba89f3`), as step 4 of the
+Designed 2026-11-04 (commit `4647a22`) and built 2026-11-05 (commit `bf7e656`), as step 4 of the
 plan that ended on 2026-11-05, which hardened the ECS storage. It came from ROADMAP.md, ECS,
 Hardening, row 12. "Step N" below means a step of that plan; README.md maps each one to its note.
 
@@ -27,7 +27,7 @@ code that reads `row` without checking `archetype` first would read a free index
 
 The gain is small, one vector less. It is in this plan because it touches the same code as step 3.
 EnTT uses the same trick (skypjack, ECS back and forth, part 3). The row is not from the findings;
-git first shows it in commit `9f4bc97`.
+git first shows it in commit `9dd89fc`.
 
 ## Decisions
 

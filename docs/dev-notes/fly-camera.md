@@ -90,7 +90,7 @@ start check. 12 of 13 passed:
   position unchanged. The camera turned by exactly what it was told, so the check was wrong, not the
   camera.
 
-Built 2026-10-22 in commit `2216b4f`.
+Built 2026-10-22 in commit `7a074a7`.
 
 ## Where dual quaternions fit instead
 

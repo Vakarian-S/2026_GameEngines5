@@ -3,8 +3,8 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed 2026-11-11 and built 2026-11-12 to 2026-11-14, as steps 2 to 7 of the ray query shadows plan
-(step 2 in commit `cf3496c`, step 3 in `044e195`, step 4 in `a0e4677`, step 5 in `feab448`, step 6
-in `6e3ac33`, step 7 in `bd86c2f`). No ROADMAP.md block covered it; it came from the course
+(step 2 in commit `2833d11`, step 3 in `9bac8ef`, step 4 in `8304c55`, step 5 in `bb49cdb`, step 6
+in `0ad17be`, step 7 in `b503c2a`). No ROADMAP.md block covered it; it came from the course
 assignment, which asks for shadows, and the design talk of 2026-11-11. "Step N" below means a step of the ray query shadows plan, which ended on 2026-11-14; README.md maps each one
 to its note. Each section below is the step's whole plan section.
 
@@ -333,7 +333,7 @@ each frame, and NVIDIA leaves the per-frame side out.
 - **PhysicsScene, Debug, M pressed** (`run-game.ps1 -Scene 2`): every mesh hidden, so the `DrawList`
   is empty and each frame builds a TLAS with 0 instances. Clean, which confirms decision e.
 - **Release, IMMEDIATE, three warm runs per case**, step 4's commit against this one
-  (`scratchpad\fps-compare.ps1`, a worktree at a0e4677f):
+  (`scratchpad\fps-compare.ps1`, a worktree at 8304c558):
 
   | scene | before | after | TLAS build |
   |---|---|---|---|

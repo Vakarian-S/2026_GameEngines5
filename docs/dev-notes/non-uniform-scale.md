@@ -3,7 +3,7 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed and built 2026-11-14, as the bonus at the end of step 7 of the ray query shadows plan, which
-ended on 2026-11-14 (commit `bd86c2f`, together with step 7's shadow work). It was there so step 7's
+ended on 2026-11-14 (commit `b503c2a`, together with step 7's shadow work). It was there so step 7's
 floor could become a flat box. Claude built it at Vakarian's request, and he reviewed the diff. "Step
 N" below means a step of that plan; README.md maps each one to its note. The plan section below is
 the bonus part of step 7's section; the shadow part is in ray-query-shadows.md.

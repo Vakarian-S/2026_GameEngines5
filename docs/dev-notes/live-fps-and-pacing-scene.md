@@ -3,8 +3,8 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed 2026-11-05 and built 2026-11-11, as steps 6 and 7 of the frame pacing plan, which ended on
-2026-11-11 (step 6 in commit `392c61f`, step 7 in `1eb05c6`). The `FrameStats` → `WorldFrameStats`
-rename that step 6 needed is commit `04cd0e8`. It came from ROADMAP.md, Rendering, "Frame pacing and
+2026-11-11 (step 6 in commit `bfbecc3`, step 7 in `2db2d64`). The `FrameStats` → `WorldFrameStats`
+rename that step 6 needed is commit `ff2de7b`. It came from ROADMAP.md, Rendering, "Frame pacing and
 the present mode", and from the pacing prototype (`findings/2026-11-pacing-prototype.md`). "Step N" below means a step of that plan; README.md maps each one
 to its note. Each section below is the step's whole plan section.
 
@@ -66,7 +66,7 @@ console prints the same line once a second.
 
 - The class is `FrameTimeStats` and the struct `FrameTimeReport`. The plan's `FrameStats` already
   existed in the ECS as a struct in the global namespace, so the ECS one became `WorldFrameStats`
-  (04cd0e8) and this one got a name that says it holds frame times.
+  (ff2de7b) and this one got a name that says it holds frame times.
 - `Timer` gained `GetDeltaNanoseconds()`, so `AddFrame` gets the exact integer, not a `float`.
 - A first build appended the `double` fields to a `std::string` with `+=`, which takes one `char`
   (C4244). The title never changed. An `std::ostringstream` builds the line now.

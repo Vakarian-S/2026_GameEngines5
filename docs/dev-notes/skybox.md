@@ -3,7 +3,7 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed by 2026-11-16 and built 2026-11-16 to 2026-11-17, as all seven steps of the skybox plan, in
-one commit (`7f3b591`). It came from the ROADMAP.md block "Skybox", which came from the skybox and
+one commit (`d17c083`). It came from the ROADMAP.md block "Skybox", which came from the skybox and
 ImGui prototype of 2026-11-14 (branch `prototype/ui`). The ROADMAP.md block had 8 rows; the plan
 merged row 4, the descriptor set, into step 4, because the design moved the cube map into set 0.
 "Step N" below means a step of the skybox plan, which ended on 2026-11-17; README.md maps each one to

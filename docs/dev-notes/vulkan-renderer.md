@@ -456,7 +456,7 @@ each, then three 20-second runs each, interleaved. About 1,184 frames per run.
 
 | build | run 1 | run 2 | run 3 | median | min |
 |---|---|---|---|---|---|
-| milestone 7, two textures (`c323c56`) | 0.140 | 0.140 | 0.143 | **0.140** | 0.066 |
+| milestone 7, two textures (`7e2cb85`) | 0.140 | 0.140 | 0.143 | **0.140** | 0.066 |
 | milestone 8, two materials | 0.131 | 0.143 | 0.118 | **0.131** | 0.061 |
 
 `MakeDrawList` stayed at 0.013 to 0.017 ms in all six runs.

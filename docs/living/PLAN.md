@@ -1,6 +1,6 @@
 # Plan
 
-**Last updated:** 2026-12-04.
+**Last updated:** 2026-12-09.
 
 This initiative builds the Boss Fight Scene: a headless server runs a small boss fight, and clients
 connect to it through Valve's GameNetworkingSockets (GNS). Joins and leaves go as reliable messages,
@@ -17,12 +17,12 @@ Networking, in the same edit.
 
 | # | epic | done when | stage |
 |---|---|---|---|
-| E1 | A headless mode: the engine starts with a server flag, opens no window, and the Fixed phase still ticks | A server run prints its tick count, opens no window, and closes clean | done (d58e448) |
-| E2 | The Boss Fight Scene offline: a boss on a pattern, a player that moves and shoots, in one process | The scene plays in one window, with no network | done (cacd49e, 1d06049) |
-| E3 | Join and leave over GNS: the server hands the client an ID, and spawns or despawns its player | Two clients join and leave, and the server's player count follows | done (b8b2036, 51c2ac0) |
-| E4 | Input as unreliable messages: WASD on a client moves its player on the server | The server logs each player moving from its own client's keys | done (7c2b275) |
-| E5 | Snapshots as unreliable messages, mirrored on the client through a `ServerEntity` lookup and drawn raw | Both clients show the boss and both players, with visible jitter | done (89c1f7f) |
-| E6 | Interpolation from a `ServerTransformHistoryComponent` on each replica, drawn about 83 ms in the past, and local entities drawn between fixed steps | The jitter from E5 is gone: on loopback, `check-interpolation.ps1` counts 0 held frames and 0 resets with the blend on, and frozen or skipped frames with it off | designed |
+| E1 | A headless mode: the engine starts with a server flag, opens no window, and the Fixed phase still ticks | A server run prints its tick count, opens no window, and closes clean | done (9569371) |
+| E2 | The Boss Fight Scene offline: a boss on a pattern, a player that moves and shoots, in one process | The scene plays in one window, with no network | done (613bcec, 8c5b138) |
+| E3 | Join and leave over GNS: the server hands the client an ID, and spawns or despawns its player | Two clients join and leave, and the server's player count follows | done (445d385, 5efefb7) |
+| E4 | Input as unreliable messages: WASD on a client moves its player on the server | The server logs each player moving from its own client's keys | done (d83a51f) |
+| E5 | Snapshots as unreliable messages, mirrored on the client through a `ServerEntity` lookup and drawn raw | Both clients show the boss and both players, with visible jitter | done (ca7f211) |
+| E6 | Interpolation from a `ServerTransformHistoryComponent` on each replica, drawn about 83 ms in the past, and local entities drawn between fixed steps | The jitter from E5 is gone: on loopback, `check-interpolation.ps1` counts 0 held frames and 0 resets with snapshot interpolation on, and frozen or skipped frames with it off | done (2942b10) |
 | E7 | Shooting: fire goes up as input, and the projectile comes back in a snapshot | A client fires, and both clients see the projectile | outline |
 | E8 | A lag test: a stats line (ping, loss, snapshot age, KB/s in and out), a switch that sends snapshots as reliable messages, and GNS's fake loss at 5% | Under 5% loss, unreliable snapshots skip a frame and reliable ones freeze then jump | outline |
 
@@ -1372,7 +1372,7 @@ Whole apply, µs per snapshot:
   of seen entities built per snapshot, because it allocates.
 - A missing copy is created through the command buffer, with `TransformComponent` (position and
   orientation from the entry, scale from the kind), the kind's `RenderableComponent` and
-  `ServerEntityComponent`. Its reserved handle goes into the map at once (6c9cef3).
+  `ServerEntityComponent`. Its reserved handle goes into the map at once (213e457).
 - `Remove` clears a slot only when the versions match (E5.8's trap).
 - `KindVisualTable`, a client resource filled by the scene: one `{ RenderableComponent, scale }` per
   `ReplicatedKind`, from `playerRenderable`, `bossRenderable` and `projectileRenderable`, with scales

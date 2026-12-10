@@ -2,9 +2,9 @@
 
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
-Designed 2026-11-11 and built 2026-11-12, as step 1 of the ray query shadows plan (commit `1a9c9fa`).
+Designed 2026-11-11 and built 2026-11-12, as step 1 of the ray query shadows plan (commit `526d16c`).
 Step 2, decision e made timestamps optional and hid the GPU times on a GPU without them (commit
-`cf3496c`), and step 5 added the `TlasBuild` zone (commit `feab448`). "Step N" below means a step of the ray query shadows plan, which ended on 2026-11-14; README.md maps each one
+`2833d11`), and step 5 added the `TlasBuild` zone (commit `bb49cdb`). "Step N" below means a step of the ray query shadows plan, which ended on 2026-11-14; README.md maps each one
 to its note. Each section below is the step's whole plan section.
 
 The plan's goal: hard shadows from ray queries, measured with these timers. ray-query-shadows.md holds

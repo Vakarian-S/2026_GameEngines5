@@ -3,7 +3,7 @@
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
 Designed 2026-11-18 and built 2026-11-18 to 2026-11-19, as the three steps of the resources plan, in
-two commits: step 1 in `2cafe20`, steps 2 and 3 together in `cc3b981`. It came from ROADMAP.md, ECS,
+two commits: step 1 in `b546ffa`, steps 2 and 3 together in `4297423`. It came from ROADMAP.md, ECS,
 Hardening row 5. "Step N" below means a step of the resources plan, which ended on 2026-11-19;
 README.md maps each one to its note. Each section below is the step's whole plan section.
 
@@ -179,7 +179,7 @@ its `Time` resource when `FixedUpdate` runs, and Unity keeps a time value per Wo
   fell to the heap and 0 leaked blocks. In `PhysicsScene` the dragged cube turned, so picking works
   through the input and camera resources. The screenshots of the other scenes look as before.
 - **Speed,** in Release x64, through `scripts\run-game.ps1 -Config Release -Scene 0` with F3 and F4
-  after 6 s and 11 s, 16 s a run. The old code (`2cafe20`) and the new code alternated: one cold run
+  after 6 s and 11 s, 16 s a run. The old code (`b546ffa`) and the new code alternated: one cold run
   each, dropped, then three runs each. The numbers are the profiler's average per span, in ms,
   mean of 3:
 

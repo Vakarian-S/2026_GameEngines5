@@ -2,7 +2,7 @@
 
 > **Legacy doc.** Written when this feature was finished, and never updated since. The code may have changed, so parts of it may no longer be accurate.
 
-Designed 2026-11-04 (commit `c643e0d`) and built 2026-11-05 (commit `5de98168`), as step 1 of the
+Designed 2026-11-04 (commit `4647a22`) and built 2026-11-05 (commit `411d094a`), as step 1 of the
 plan that ended on 2026-11-05, which hardened the ECS storage. It came from ROADMAP.md, ECS,
 Hardening, row 1. "Step N" below means a step of that plan; README.md maps each one to its note.
 
@@ -152,7 +152,7 @@ layout to find the column inside the chunk, and `Archetype()` gives the archetyp
 
 ## What the build measured
 
-`bin\x64\Release\EcsBench.exe`, against the same bench built from `7d265d5`. Each is the mean of 3
+`bin\x64\Release\EcsBench.exe`, against the same bench built from `a9c4b72`. Each is the mean of 3
 warm runs, with the cold run dropped. 100,000 entities, arena mode:
 
 | | before | 4 KB | 16 KB | 64 KB |
