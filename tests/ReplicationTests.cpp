@@ -13,8 +13,14 @@
 #include <iostream>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
+#include "app/NetworkArguments.h"
 #include "core/Components.h"
+#include "core/time/SnapshotInterpolationEnabled.h"
 #include "ecs/CommandBuffer.h"
 #include "ecs/Entity.h"
 #include "ecs/Phase.h"
@@ -22,12 +28,19 @@
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
 #include "game/KindVisualTable.h"
+#include "game/ClientReplicationStats.h"
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
+#include "game/ServerTransformHistory.h"
+#include "game/systems/AdvanceInterpolationTickSystem.h"
 #include "game/systems/ApplySnapshotSystem.h"
+#include "game/systems/DestroyGoneReplicasSystem.h"
+#include "game/systems/InterpolateReplicasSystem.h"
+#include "game/systems/ShowSpawnedReplicasSystem.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerEntity.h"
+#include "net/SnapshotInterpolationClock.h"
 #include "net/Tick.h"
 
 namespace
@@ -76,17 +89,47 @@ namespace
         /** What the client's systems printed */
         std::ostringstream log;
 
-        Client()
+        /**
+         * @param withClock also adds the clock, interpolate, show and destroy systems after the apply, in
+         * BossFightScene's order. Off, the apply runs alone, so its cases see the replicas as it left them
+         */
+        explicit Client(const bool withClock = false)
         {
             world.GetResources().Insert<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
             world.GetResources().Insert<ServerEntityMap>();
-            world.GetResources().Insert<NET::LastSnapshotTick>();
+            world.GetResources().Insert<NET::MaxSnapshotTick>();
             world.GetResources().Insert<KindVisualTable>(KindVisualTable{.visuals = {{
                 {.renderable = {}, .scale = 1.0f},
                 {.renderable = {}, .scale = 3.0f},
                 {.renderable = {}, .scale = kTestProjectileScale},
             }}});
             systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(world));
+            if (!withClock) return;
+            world.GetResources().Insert<NET::SnapshotInterpolationClock>();
+            world.GetResources().Insert<ClientReplicationStats>();
+            world.GetResources().Insert<SnapshotInterpolationEnabled>();
+            systems.Add(Phase::Update, std::make_unique<AdvanceInterpolationTickSystem>());
+            systems.Add(Phase::Update, std::make_unique<InterpolateReplicasSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<ShowSpawnedReplicasSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<DestroyGoneReplicasSystem>(world));
+        }
+
+        /** @return the client's interpolation clock. Only a client built withClock has one */
+        const NET::SnapshotInterpolationClock& Clock()
+        {
+            return world.GetResources().Get<NET::SnapshotInterpolationClock>();
+        }
+
+        /** Switches snapshot interpolation, as Application does from Ctrl+I. Only a client built withClock has it */
+        void SetSnapshotInterpolation(const bool on)
+        {
+            world.GetResources().Set<SnapshotInterpolationEnabled>({.on = on});
+        }
+
+        /** @return this second's stats so far. Only a client built withClock has them */
+        const ClientReplicationStats& Stats()
+        {
+            return world.GetResources().Get<ClientReplicationStats>();
         }
 
         /** Puts the snapshots in the inbox, as the sorter would in one frame, and runs Update with its playback */
@@ -120,10 +163,51 @@ namespace
             return copy ? world.GetComponent<TransformComponent>(*copy) : nullptr;
         }
 
-        /** @return the client's record of the last applied snapshot and the skipped ones */
-        const NET::LastSnapshotTick& LastSnapshot()
+        /** @return the client's record of the highest server tick received and the dropped snapshots */
+        const NET::MaxSnapshotTick& MaxTick()
         {
-            return world.GetResources().Get<NET::LastSnapshotTick>();
+            return world.GetResources().Get<NET::MaxSnapshotTick>();
+        }
+
+        /** @return how many replicas are not marked gone */
+        std::uint32_t LiveCount()
+        {
+            std::uint32_t live = 0;
+            Query query(world, COMPONENTS::MaskOf<ServerEntityComponent>());
+            query.ForEachChunk([&live](ChunkView chunk)
+            {
+                const ServerEntityComponent* ids = chunk.Column<ServerEntityComponent>();
+                for (std::uint32_t row = 0; row < chunk.Count(); ++row)
+                {
+                    if (ids[row].goneTick == 0) ++live;
+                }
+            });
+            return live;
+        }
+
+        /** @return the replica's ServerEntityComponent, or null when the client has no replica in the map */
+        const ServerEntityComponent* IdOf(const NET::ServerEntity serverEntity)
+        {
+            const std::optional<Entity> copy = CopyOf(serverEntity);
+            return copy ? world.GetComponent<ServerEntityComponent>(*copy) : nullptr;
+        }
+
+        /** @return the replica's sample for a server tick, or null when its history does not hold that tick */
+        const ServerTransformSample* SampleOf(const NET::ServerEntity serverEntity, const std::uint32_t serverTick)
+        {
+            const std::optional<Entity> copy = CopyOf(serverEntity);
+            const ServerTransformHistoryComponent* history =
+                copy ? world.GetComponent<ServerTransformHistoryComponent>(*copy) : nullptr;
+            if (!history) return nullptr;
+            const ServerTransformSample& sample = history->samples[ServerTransformHistorySlot(serverTick)];
+            return sample.serverTick == serverTick ? &sample : nullptr;
+        }
+
+        /** @return the replica's PendingSpawnComponent, or null when it has none */
+        const PendingSpawnComponent* PendingOf(const NET::ServerEntity serverEntity)
+        {
+            const std::optional<Entity> copy = CopyOf(serverEntity);
+            return copy ? world.GetComponent<PendingSpawnComponent>(*copy) : nullptr;
         }
 
         /** @return how many times text appears in this client's log */
@@ -142,6 +226,144 @@ namespace
     {
         return {.serverEntity = serverEntity, .kind = static_cast<std::uint8_t>(kind), .position = {x, y, z},
                 .orientation = {0.0f, 0.0f, 0.0f, 1.0f}};
+    }
+
+    /** What ReadNetworkSettings gave for a command line: the settings, or the text of the error it threw */
+    struct ParsedArguments
+    {
+        std::optional<NetworkSettings> settings;
+        std::string error;
+    };
+
+    /** Runs ReadNetworkSettings on words, as main gets them after the program's name */
+    ParsedArguments ParseArguments(const std::initializer_list<const char*> words)
+    {
+        std::vector<std::string> storage{"GameEngines5"};
+        for (const char* word : words) storage.emplace_back(word);
+        std::vector<char*> argv;
+        for (std::string& word : storage) argv.push_back(word.data());
+        try
+        {
+            return {.settings = ReadNetworkSettings(static_cast<int>(argv.size()), argv.data())};
+        }
+        catch (const std::invalid_argument& error)
+        {
+            return {.error = error.what()};
+        }
+    }
+
+    /** @return true when ReadNetworkSettings throws on words */
+    bool Rejects(const std::initializer_list<const char*> words)
+    {
+        const ParsedArguments parsed = ParseArguments(words);
+        return !parsed.settings && !parsed.error.empty();
+    }
+
+    /** @return a number in [0, 1) that depends only on n, so a schedule built from it repeats on every run */
+    float Noise(std::uint32_t n)
+    {
+        n *= 2654435761u;
+        n ^= n >> 16;
+        n *= 2246822519u;
+        n ^= n >> 13;
+        return static_cast<float>(n & 0xFFFFFFu) / 16777216.0f;
+    }
+
+    /**
+     * Runs the interpolation clock the way AdvanceInterpolationTickSystem does, against a server that sends one
+     * snapshot per tick. Server tick base + n leaves at n / 60 s and arrives latency(n) seconds later, or never
+     * when lost(n). Each frame raises the max to the newest arrived tick, then advances the clock
+     */
+    struct ClockRun
+    {
+        NET::SnapshotInterpolationClock clock{};
+        NET::MaxSnapshotTick max{};
+        std::uint32_t base = 0;
+        float frameSeconds = 1.0f / 60.0f;
+        float (*latency)(std::uint32_t) = [](std::uint32_t) { return 0.0f; };
+        bool (*lost)(std::uint32_t) = [](std::uint32_t) { return false; };
+
+        std::uint32_t frame = 0;
+        float rateMin = 10.0f;
+        float rateMax = 0.0f;
+        std::uint32_t resets = 0;
+        bool wentBackward = false;
+        /** Frames where the drawing caught up with the newest tick, so no sample lay ahead to blend toward */
+        std::uint32_t starved = 0;
+
+        /** @return the clock's delay behind the newest tick, in server ticks */
+        [[nodiscard]] float Delay() const
+        {
+            return static_cast<float>(static_cast<std::int32_t>(max.maxServerTick - clock.interpolatedTick)) -
+                clock.fraction;
+        }
+
+        /** Runs one frame. @return the error the clock measured, when a newer tick arrived this frame */
+        std::optional<float> Step()
+        {
+            ++frame;
+            const float now = static_cast<float>(frame) * frameSeconds;
+            /* Server ticks sent by now, newest first: the first one that arrived and beats the max wins */
+            for (auto n = static_cast<std::uint32_t>(now * 60.0f); n >= 1; --n)
+            {
+                if (!NET::IsNewerTick(base + n, max.maxServerTick)) break;
+                if (lost(n) || static_cast<float>(n) / 60.0f + latency(n) > now) continue;
+                max.maxServerTick = base + n;
+                break;
+            }
+
+            std::optional<float> measured;
+            if (clock.started && max.maxServerTick != clock.lastCheckedServerTick)
+            {
+                measured = Delay() - static_cast<float>(NET::kInterpolationDelayTicks);
+            }
+            const std::uint32_t tickBefore = clock.interpolatedTick;
+            const float fractionBefore = clock.fraction;
+            const bool wasStarted = clock.started;
+
+            const NET::InterpolationClockStep step =
+                NET::AdvanceInterpolationTick(clock, max, frameSeconds * 60.0f);
+            rateMin = std::fmin(rateMin, step.rate);
+            rateMax = std::fmax(rateMax, step.rate);
+            if (step.reset) ++resets;
+            if (wasStarted && !step.reset)
+            {
+                const float moved = static_cast<float>(static_cast<std::int32_t>(clock.interpolatedTick - tickBefore)) +
+                    clock.fraction - fractionBefore;
+                if (moved < -1e-4f) wentBackward = true;
+            }
+            if (clock.started && Delay() <= 0.0f) ++starved;
+            return measured;
+        }
+
+        /** Runs the frames that fit in the given seconds */
+        void Run(const float seconds)
+        {
+            const auto frames = static_cast<std::uint32_t>(seconds / frameSeconds);
+            for (std::uint32_t i = 0; i < frames; ++i) Step();
+        }
+
+        /** Forgets the rates seen so far, so a check can look at a later stretch alone */
+        void ForgetRates()
+        {
+            rateMin = 10.0f;
+            rateMax = 0.0f;
+        }
+    };
+
+    /** The orientation that turns nothing */
+    const MATH::Quaternion kIdentity(1.0f, MATH::Vec3(0.0f, 0.0f, 0.0f));
+
+    /** @return a history with one sample per server tick, each at its x on the x axis, facing the identity */
+    ServerTransformHistoryComponent HistoryAlongX(
+        const std::initializer_list<std::pair<std::uint32_t, float>> ticksAndX)
+    {
+        ServerTransformHistoryComponent history{};
+        for (const auto& [serverTick, x] : ticksAndX)
+        {
+            WriteServerTransformHistorySample(history, serverTick, MATH::Vec3(x, 0.0f, 0.0f), kIdentity);
+        }
+        return history;
     }
 }
 
@@ -223,7 +445,7 @@ int main()
     constexpr NET::ServerEntity kPlayer{.index = 1, .version = 1};
     constexpr NET::ServerEntity kBoss{.index = 2, .version = 1};
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem creates a copy per entry, with its kind's scale\n";
+    std::cout << "\nTEST CASE: ApplySnapshotSystem creates a hidden replica per entry, with its kind's scale\n";
     {
         Client client;
         Check("a frame with an empty inbox creates nothing", (client.Frame({}), client.CopyCount() == 0));
@@ -232,51 +454,86 @@ int main()
         /* A quarter turn about y: x y z w = 0, sin 45, 0, cos 45 */
         boss.orientation = {0.0f, 0.70710678f, 0.0f, 0.70710678f};
         client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 1.0f, 2.0f, 3.0f), boss}}});
-        Check("the first snapshot creates two copies", client.CopyCount() == 2);
+        Check("the first snapshot creates two replicas", client.CopyCount() == 2);
 
         const TransformComponent* player = client.TransformOf(kPlayer);
-        Check("the player copy sits at the entry's position, (1, 2, 3)",
+        Check("the player replica starts at the entry's position, (1, 2, 3)",
               player && player->position.x == 1.0f && player->position.y == 2.0f && player->position.z == 3.0f);
-        Check("the player copy has the Player scale, 1", player && player->scale.x == 1.0f && player->scale.z == 1.0f);
+        Check("the player replica has the Player scale, 1", player && player->scale.x == 1.0f && player->scale.z == 1.0f);
         const TransformComponent* bossCopy = client.TransformOf(kBoss);
-        Check("the boss copy has the Boss scale on all three axes, 3",
+        Check("the boss replica has the Boss scale on all three axes, 3",
               bossCopy && bossCopy->scale.x == 3.0f && bossCopy->scale.y == 3.0f && bossCopy->scale.z == 3.0f);
-        Check("the boss copy's orientation lands x y z w as i j k w",
+        Check("the boss replica's orientation lands x y z w as i j k w",
               bossCopy && Near(bossCopy->orientation.i, 0.0f) && Near(bossCopy->orientation.j, 0.70710678f) &&
               Near(bossCopy->orientation.k, 0.0f) && Near(bossCopy->orientation.w, 0.70710678f));
-        const std::optional<Entity> playerCopy = client.CopyOf(kPlayer);
-        const ServerEntityComponent* id = playerCopy ? client.world.GetComponent<ServerEntityComponent>(*playerCopy) : nullptr;
-        Check("the copy records its server entity and the snapshot's tick",
-              id && id->serverEntity.index == 1 && id->serverEntity.version == 1 && id->lastSeenTick == 1);
+
+        const ServerEntityComponent* id = client.IdOf(kPlayer);
+        Check("the replica records its server entity, lastSeenTick 1 and goneTick 0",
+              id && id->serverEntity.index == 1 && id->serverEntity.version == 1 && id->lastSeenTick == 1 &&
+              id->goneTick == 0);
+        const ServerTransformSample* sample = client.SampleOf(kPlayer, 1);
+        Check("its history holds tick 1's sample at (1, 2, 3)",
+              sample && sample->position.x == 1.0f && sample->position.y == 2.0f && sample->position.z == 3.0f);
+
+        const PendingSpawnComponent* pending = client.PendingOf(kBoss);
+        Check("the replica waits hidden: PendingSpawnComponent with firstServerTick 1 and the Boss kind",
+              pending && pending->firstServerTick == 1 && pending->kind == ReplicatedKind::Boss);
+        const std::optional<Entity> bossEntity = client.CopyOf(kBoss);
+        Check("it has no RenderableComponent until it is shown",
+              bossEntity && !client.world.GetComponent<RenderableComponent>(*bossEntity));
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem moves existing copies, and destroys the unlisted ones\n";
+    std::cout << "\nTEST CASE: ApplySnapshotSystem writes later snapshots into the history, not the transform\n";
     {
         Client client;
-        client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 1.0f, 2.0f, 3.0f),
-                                              EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}}});
+        client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 1.0f, 2.0f, 3.0f)}}});
         const std::optional<Entity> before = client.CopyOf(kPlayer);
 
-        client.Frame({{.tick = 2, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 4.0f, 5.0f, 6.0f),
-                                              EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}}});
+        client.Frame({{.tick = 2, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 4.0f, 5.0f, 6.0f)}}});
+        const ServerTransformSample* second = client.SampleOf(kPlayer, 2);
+        Check("tick 2's sample sits at (4, 5, 6)",
+              second && second->position.x == 4.0f && second->position.y == 5.0f && second->position.z == 6.0f);
+        Check("tick 1's sample stays in its own slot", client.SampleOf(kPlayer, 1) != nullptr);
         const TransformComponent* player = client.TransformOf(kPlayer);
-        Check("the next snapshot moves the copy to (4, 5, 6)",
-              player && player->position.x == 4.0f && player->position.y == 5.0f && player->position.z == 6.0f);
-        Check("it moves the same local entity, and creates no new copy",
-              before && Is(client.CopyOf(kPlayer), *before) && client.CopyCount() == 2);
-
-        client.Frame({{.tick = 3, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 4.0f, 5.0f, 6.0f)}}});
-        Check("a snapshot without the boss destroys its copy", client.CopyCount() == 1 && !client.CopyOf(kBoss));
-        Check("the player copy stays", client.CopyOf(kPlayer).has_value());
-
-        client.Frame({});
-        Check("a frame with no snapshot keeps every copy", client.CopyCount() == 1);
-
-        client.Frame({{.tick = 4, .entries = {}}});
-        Check("an empty snapshot destroys every copy", client.CopyCount() == 0);
+        Check("the transform stays at the first sample: only snapshot interpolation moves a replica",
+              player && player->position.x == 1.0f);
+        Check("the same local entity, and no new replica",
+              before && Is(client.CopyOf(kPlayer), *before) && client.CopyCount() == 1);
+        Check("lastSeenTick rises to 2", client.IdOf(kPlayer) && client.IdOf(kPlayer)->lastSeenTick == 2);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem keeps one copy when a server index is reused in one snapshot\n";
+    std::cout << "\nTEST CASE: ApplySnapshotSystem marks unlisted replicas gone instead of destroying them\n";
+    {
+        Client client;
+        client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f),
+                                              EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}}});
+        const std::optional<Entity> bossEntity = client.CopyOf(kBoss);
+        const std::optional<Entity> playerEntity = client.CopyOf(kPlayer);
+
+        client.Frame({{.tick = 3, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f)}}});
+        const ServerEntityComponent* bossId =
+            bossEntity ? client.world.GetComponent<ServerEntityComponent>(*bossEntity) : nullptr;
+        Check("a snapshot without the boss keeps its entity alive", bossEntity && client.world.DoesEntityExist(*bossEntity));
+        Check("the boss is marked with goneTick 3, the snapshot that dropped it", bossId && bossId->goneTick == 3);
+        Check("the boss leaves the map", !client.CopyOf(kBoss));
+        Check("the player stays alive, in the map, with goneTick 0",
+              client.IdOf(kPlayer) && client.IdOf(kPlayer)->goneTick == 0 && client.LiveCount() == 1);
+
+        client.Frame({});
+        Check("a frame with no snapshot marks nothing", client.LiveCount() == 1 && client.CopyCount() == 2);
+
+        client.Frame({{.tick = 4, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f)}}});
+        Check("a later snapshot leaves the boss's goneTick at 3", bossId && bossId->goneTick == 3);
+
+        client.Frame({{.tick = 5, .entries = {}}});
+        const ServerEntityComponent* playerId =
+            playerEntity ? client.world.GetComponent<ServerEntityComponent>(*playerEntity) : nullptr;
+        Check("an empty snapshot marks every live replica gone", client.LiveCount() == 0 && playerId &&
+              playerId->goneTick == 5);
+        Check("both entities still exist, for DestroyGoneReplicasSystem", client.CopyCount() == 2);
+    }
+
+    std::cout << "\nTEST CASE: ApplySnapshotSystem gives a reused server index its own replica\n";
     {
         Client client;
         client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f)}}});
@@ -285,18 +542,21 @@ int main()
         /* The server freed index 1 and gave it to a projectile, version 2, between two snapshots */
         constexpr NET::ServerEntity reused{.index = 1, .version = 2};
         client.Frame({{.tick = 2, .entries = {EntryAt(reused, ReplicatedKind::Projectile, 7.0f, 0.0f, 0.0f)}}});
-        Check("the old copy is destroyed and the new one created: exactly one copy", client.CopyCount() == 1);
-        Check("the old copy is gone", oldCopy && !client.world.DoesEntityExist(*oldCopy));
+        const ServerEntityComponent* oldId = oldCopy ? client.world.GetComponent<ServerEntityComponent>(*oldCopy) : nullptr;
+        Check("the old replica is marked gone at tick 2, and still exists",
+              oldId && oldId->goneTick == 2 && client.world.DoesEntityExist(*oldCopy));
         const TransformComponent* projectile = client.TransformOf(reused);
-        Check("the new copy is found by version 2, with the Projectile scale",
+        Check("the new replica is found by version 2, with the Projectile scale",
               projectile && projectile->scale.x == kTestProjectileScale && projectile->position.x == 7.0f);
+        Check("one live replica of two", client.LiveCount() == 1 && client.CopyCount() == 2);
 
         client.Frame({{.tick = 3, .entries = {EntryAt(reused, ReplicatedKind::Projectile, 8.0f, 0.0f, 0.0f)}}});
-        Check("the next snapshot moves it and makes no duplicate",
-              client.CopyCount() == 1 && client.TransformOf(reused) && client.TransformOf(reused)->position.x == 8.0f);
+        const ServerTransformSample* sample = client.SampleOf(reused, 3);
+        Check("the next snapshot writes the new replica's history and makes no duplicate",
+              sample && sample->position.x == 8.0f && client.CopyCount() == 2);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem applies only the newest snapshot of a frame, and drops unknown kinds\n";
+    std::cout << "\nTEST CASE: ApplySnapshotSystem writes every snapshot of a frame, and drops unknown kinds\n";
     {
         Client client;
         client.Frame({
@@ -304,43 +564,70 @@ int main()
                                     EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}},
             {.tick = 2, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 2.0f, 0.0f, 0.0f)}}
         });
-        Check("two snapshots in one frame: only the last applies, so only the player has a copy",
-              client.CopyCount() == 1 && !client.CopyOf(kBoss));
-        Check("the player copy sits where the last snapshot put it",
-              client.TransformOf(kPlayer) && client.TransformOf(kPlayer)->position.x == 2.0f);
+        Check("a new player listed in both snapshots gets one replica, not two", client.CopyCount() == 1);
+        const ServerTransformSample* first = client.SampleOf(kPlayer, 1);
+        const ServerTransformSample* second = client.SampleOf(kPlayer, 2);
+        Check("its history holds both ticks, at x = 1 and x = 2",
+              first && first->position.x == 1.0f && second && second->position.x == 2.0f);
+        Check("firstServerTick is the oldest snapshot, 1, and lastSeenTick the newest, 2",
+              client.PendingOf(kPlayer) && client.PendingOf(kPlayer)->firstServerTick == 1 &&
+              client.IdOf(kPlayer) && client.IdOf(kPlayer)->lastSeenTick == 2);
+        Check("its transform starts at the oldest sample, x = 1",
+              client.TransformOf(kPlayer) && client.TransformOf(kPlayer)->position.x == 1.0f);
+        Check("the boss, listed only in the older snapshot, died within the frame: no replica", !client.CopyOf(kBoss));
 
         NET::SnapshotEntry unknown = EntryAt({.index = 9, .version = 1}, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f);
         unknown.kind = static_cast<std::uint8_t>(ReplicatedKind::Count);
         client.Frame({{.tick = 3, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 2.0f, 0.0f, 0.0f), unknown}}});
-        Check("an entry of unknown kind gets no copy", client.CopyCount() == 1 && !client.CopyOf({.index = 9, .version = 1}));
+        Check("an entry of unknown kind gets no replica", client.CopyCount() == 1 && !client.CopyOf({.index = 9, .version = 1}));
         client.Frame({{.tick = 4, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 2.0f, 0.0f, 0.0f), unknown}}});
         Check("the unknown kind is logged once, not once per snapshot", client.Count("unknown kind 3") == 1);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem drops a snapshot that is not newer, and counts it\n";
+    std::cout << "\nTEST CASE: ApplySnapshotSystem lets a late snapshot fill its hole\n";
     {
         Client client;
         client.Frame({{.tick = 10, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 10.0f, 0.0f, 0.0f)}}});
-        Check("tick 10 applies, and becomes the last applied tick",
-              client.LastSnapshot().lastAppliedTick == 10 && client.LastSnapshot().droppedOld == 0);
+        client.Frame({{.tick = 12, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 12.0f, 0.0f, 0.0f)}}});
+        Check("tick 11 is missing so far", client.SampleOf(kPlayer, 11) == nullptr);
 
-        /* An older snapshot that arrived late lists the boss, so applying it would create a copy */
-        client.Frame({{.tick = 9, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 9.0f, 0.0f, 0.0f),
-                                              EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}}});
-        Check("tick 9 after 10 is dropped: no boss copy, and the player stays at x = 10",
-              !client.CopyOf(kBoss) && client.TransformOf(kPlayer) && client.TransformOf(kPlayer)->position.x == 10.0f);
-        Check("the drop is counted, and the last applied tick stays 10",
-              client.LastSnapshot().droppedOld == 1 && client.LastSnapshot().lastAppliedTick == 10);
-
-        client.Frame({{.tick = 10, .entries = {}}});
-        Check("tick 10 again is a repeat: dropped, so the player copy survives an empty snapshot",
-              client.CopyCount() == 1 && client.LastSnapshot().droppedOld == 2);
-
-        client.Frame({});
-        Check("a frame with no snapshot counts no drop", client.LastSnapshot().droppedOld == 2);
+        /* Tick 11 arrives late, and lists a boss that the newer tick 12 no longer lists */
+        client.Frame({{.tick = 11, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 11.0f, 0.0f, 0.0f),
+                                               EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}}});
+        const ServerTransformSample* late = client.SampleOf(kPlayer, 11);
+        Check("the late tick 11 fills its slot at x = 11", late && late->position.x == 11.0f);
+        Check("lastSeenTick stays 12: a late snapshot never lowers it",
+              client.IdOf(kPlayer) && client.IdOf(kPlayer)->lastSeenTick == 12);
+        Check("the max stays 12, and nothing counts as dropped",
+              client.MaxTick().maxServerTick == 12 && client.MaxTick().droppedOld == 0);
+        Check("the boss gets no replica: the newest snapshot does not list it", !client.CopyOf(kBoss));
+        Check("the late snapshot marks nothing gone", client.LiveCount() == 1);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem picks the newest tick in a frame, not the last to arrive\n";
+    std::cout << "\nTEST CASE: ApplySnapshotSystem drops a snapshot older than the history holds, and counts it\n";
+    {
+        Client client;
+        client.Frame({{.tick = 20, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 20.0f, 0.0f, 0.0f)}}});
+        Check("tick 20 raises the max to 20", client.MaxTick().maxServerTick == 20 && client.MaxTick().droppedOld == 0);
+
+        client.Frame({{.tick = 12, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 12.0f, 0.0f, 0.0f)}}});
+        Check("tick 12 is 8 ticks old, as far back as 8 slots reach: dropped and counted",
+              client.MaxTick().droppedOld == 1 && client.SampleOf(kPlayer, 12) == nullptr);
+        Check("the dropped tick leaves tick 20's sample in the shared slot", client.SampleOf(kPlayer, 20) != nullptr);
+
+        client.Frame({{.tick = 13, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 13.0f, 0.0f, 0.0f)}}});
+        Check("tick 13, 7 ticks old, still fits and is written",
+              client.SampleOf(kPlayer, 13) != nullptr && client.MaxTick().droppedOld == 1);
+
+        client.Frame({{.tick = 20, .entries = {}}});
+        Check("a repeat of tick 20 is not counted, and marks nothing gone: the max did not rise",
+              client.MaxTick().droppedOld == 1 && client.LiveCount() == 1);
+
+        client.Frame({});
+        Check("a frame with no snapshot counts no drop", client.MaxTick().droppedOld == 1);
+    }
+
+    std::cout << "\nTEST CASE: ApplySnapshotSystem orders a frame's snapshots by tick, not by arrival\n";
     {
         Client client;
         /* Unreliable messages can arrive out of order: the newer one first */
@@ -349,25 +636,414 @@ int main()
             {.tick = 4, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 4.0f, 0.0f, 0.0f),
                                     EntryAt(kBoss, ReplicatedKind::Boss, 0.0f, 0.0f, 0.0f)}}
         });
-        Check("tick 5 applies though tick 4 came after it: the player sits at x = 5, with no boss",
-              client.TransformOf(kPlayer) && client.TransformOf(kPlayer)->position.x == 5.0f && !client.CopyOf(kBoss));
-        Check("the older snapshot in the same frame is not counted as a drop",
-              client.LastSnapshot().lastAppliedTick == 5 && client.LastSnapshot().droppedOld == 0);
+        Check("the max is 5 though tick 4 came after it, with no drop",
+              client.MaxTick().maxServerTick == 5 && client.MaxTick().droppedOld == 0);
+        Check("both samples are written", client.SampleOf(kPlayer, 4) && client.SampleOf(kPlayer, 5));
+        Check("firstServerTick is 4 and the transform starts at x = 4",
+              client.PendingOf(kPlayer) && client.PendingOf(kPlayer)->firstServerTick == 4 &&
+              client.TransformOf(kPlayer) && client.TransformOf(kPlayer)->position.x == 4.0f);
+        Check("the boss, missing from tick 5, gets no replica", !client.CopyOf(kBoss));
     }
 
     std::cout << "\nTEST CASE: ApplySnapshotSystem keeps applying across the server tick's wrap\n";
     {
         Client client;
         /* Seeded close to the wrap: from 0, a first tick of 2^31 or more would read as old (see PLAN.md, E5.9) */
-        client.world.GetResources().Get<NET::LastSnapshotTick>().lastAppliedTick = 0xFFFFFFF0u;
+        client.world.GetResources().Get<NET::MaxSnapshotTick>().maxServerTick = 0xFFFFFFF0u;
         client.Frame({{.tick = 0xFFFFFFFFu, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 1.0f, 0.0f, 0.0f)}}});
-        client.Frame({{.tick = 0, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 2.0f, 0.0f, 0.0f)}}});
-        Check("tick 0 after 0xFFFFFFFF applies, and moves the copy",
-              client.LastSnapshot().lastAppliedTick == 0 && client.TransformOf(kPlayer) &&
-              client.TransformOf(kPlayer)->position.x == 2.0f && client.LastSnapshot().droppedOld == 0);
+        /* Tick 0 is skipped as if lost: a sample of tick 0 reads as an empty slot (E6.3) */
         client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 3.0f, 0.0f, 0.0f)}}});
-        Check("tick 1 then applies too, with the same single copy",
-              client.CopyCount() == 1 && client.TransformOf(kPlayer) && client.TransformOf(kPlayer)->position.x == 3.0f);
+        Check("tick 1 after 0xFFFFFFFF raises the max, with no drop",
+              client.MaxTick().maxServerTick == 1 && client.MaxTick().droppedOld == 0);
+        const ServerTransformSample* sample = client.SampleOf(kPlayer, 1);
+        Check("tick 1's sample is written, with 0xFFFFFFFF's still held",
+              sample && sample->position.x == 3.0f && client.SampleOf(kPlayer, 0xFFFFFFFFu));
+        Check("the same single replica, still live", client.CopyCount() == 1 && client.LiveCount() == 1);
+    }
+
+    std::cout << "\nTEST CASE: ServerTransformHistorySample blends between the samples around now\n";
+    {
+        /* One unit a tick along x, so a sample of tick N sits at x = N */
+        const ServerTransformHistoryComponent history = HistoryAlongX({{8, 8.0f}, {9, 9.0f}, {10, 10.0f}, {11, 11.0f}});
+        TransformComponent out{};
+        Check("tick 10 plus 0.5 blends to x = 10.5",
+              ServerTransformHistorySample(history, 10, 0.5f, false, out) == ServerTransformSampleResult::Blended &&
+              Near(out.position.x, 10.5f));
+        Check("tick 10 plus 0 lands exactly on tick 10's sample",
+              ServerTransformHistorySample(history, 10, 0.0f, false, out) == ServerTransformSampleResult::Blended &&
+              out.position.x == 10.0f);
+        Check("tick 8 plus 0.25, the oldest pair, blends to x = 8.25",
+              ServerTransformHistorySample(history, 8, 0.25f, false, out) == ServerTransformSampleResult::Blended &&
+              Near(out.position.x, 8.25f));
+    }
+
+    std::cout << "\nTEST CASE: ServerTransformHistorySample blends across a lost snapshot\n";
+    {
+        /* Tick 11 never arrived, so 10 and 12 are the samples around tick 11 */
+        const ServerTransformHistoryComponent history = HistoryAlongX({{9, 9.0f}, {10, 10.0f}, {12, 12.0f}});
+        TransformComponent out{};
+        Check("tick 11 blends halfway from 10 to 12, x = 11",
+              ServerTransformHistorySample(history, 11, 0.0f, false, out) == ServerTransformSampleResult::Blended &&
+              Near(out.position.x, 11.0f));
+        Check("tick 11 plus 0.5 gives x = 11.5",
+              ServerTransformHistorySample(history, 11, 0.5f, false, out) == ServerTransformSampleResult::Blended &&
+              Near(out.position.x, 11.5f));
+    }
+
+    std::cout << "\nTEST CASE: ServerTransformHistorySample guesses past the newest sample, up to the cap\n";
+    {
+        const ServerTransformHistoryComponent history = HistoryAlongX({{9, 9.0f}, {10, 10.0f}});
+        TransformComponent out{};
+        Check("2 ticks past the newest keeps the same speed: x = 12, Guessed",
+              ServerTransformHistorySample(history, 12, 0.0f, false, out) == ServerTransformSampleResult::Guessed &&
+              Near(out.position.x, 12.0f));
+        Check("6 ticks past, the cap itself, is still Guessed: x = 16",
+              ServerTransformHistorySample(history, 16, 0.0f, false, out) == ServerTransformSampleResult::Guessed &&
+              Near(out.position.x, 16.0f));
+        Check("10 ticks past stops at the cap: x = 16, Held",
+              ServerTransformHistorySample(history, 20, 0.0f, false, out) == ServerTransformSampleResult::Held &&
+              Near(out.position.x, 16.0f));
+        /* The edge case: now lands exactly on the newest sample, so the guess runs with t = 1 */
+        Check("exactly on the newest sample draws it exactly",
+              (ServerTransformHistorySample(history, 10, 0.0f, false, out), out.position.x == 10.0f));
+    }
+
+    std::cout << "\nTEST CASE: ServerTransformHistorySample holds when it cannot guess\n";
+    {
+        TransformComponent out{};
+        const ServerTransformHistoryComponent history = HistoryAlongX({{9, 9.0f}, {10, 10.0f}});
+        Check("a gone replica holds at its last sample, x = 10, and never guesses",
+              ServerTransformHistorySample(history, 12, 0.0f, true, out) == ServerTransformSampleResult::Held &&
+              out.position.x == 10.0f);
+        Check("a gone replica still blends toward its last sample, x = 9.5",
+              ServerTransformHistorySample(history, 9, 0.5f, true, out) == ServerTransformSampleResult::Blended &&
+              Near(out.position.x, 9.5f));
+
+        const ServerTransformHistoryComponent single = HistoryAlongX({{10, 10.0f}});
+        Check("one sample gives no speed to guess from: holds at x = 10",
+              ServerTransformHistorySample(single, 12, 0.0f, false, out) == ServerTransformSampleResult::Held &&
+              out.position.x == 10.0f);
+
+        const ServerTransformHistoryComponent fresh = HistoryAlongX({{10, 10.0f}, {11, 11.0f}});
+        Check("before the oldest sample, a new replica holds at the oldest, x = 10",
+              ServerTransformHistorySample(fresh, 5, 0.0f, false, out) == ServerTransformSampleResult::Held &&
+              out.position.x == 10.0f);
+
+        TransformComponent untouched{.position = MATH::Vec3(7.0f, 7.0f, 7.0f)};
+        Check("an empty history holds and leaves the transform alone",
+              ServerTransformHistorySample(ServerTransformHistoryComponent{}, 10, 0.0f, false, untouched) ==
+              ServerTransformSampleResult::Held && untouched.position.x == 7.0f);
+    }
+
+    std::cout << "\nTEST CASE: ServerTransformHistorySample turns the orientation and keeps the scale\n";
+    {
+        ServerTransformHistoryComponent history{};
+        WriteServerTransformHistorySample(history, 10, MATH::Vec3(0.0f, 0.0f, 0.0f), kIdentity);
+        /* A quarter turn about y: w = cos 45, j = sin 45 */
+        WriteServerTransformHistorySample(history, 11, MATH::Vec3(0.0f, 0.0f, 0.0f),
+                                          MATH::Quaternion(0.70710678f, MATH::Vec3(0.0f, 0.70710678f, 0.0f)));
+        TransformComponent out{.scale = MATH::Vec3(3.0f, 3.0f, 3.0f)};
+        ServerTransformHistorySample(history, 10, 0.5f, false, out);
+        /* Halfway is an eighth turn: w = cos 22.5, j = sin 22.5 */
+        Check("halfway through a quarter turn is an eighth turn about y",
+              Near(out.orientation.w, 0.92387953f) && Near(out.orientation.j, 0.38268343f) &&
+              Near(out.orientation.i, 0.0f) && Near(out.orientation.k, 0.0f));
+        Check("the scale stays 3: a sample holds no scale", out.scale.x == 3.0f && out.scale.y == 3.0f);
+    }
+
+    std::cout << "\nTEST CASE: ServerTransformHistorySample works across the server tick's wrap\n";
+    {
+        /* Tick 0 is left out, as if lost: a sample of tick 0 reads as an empty slot */
+        const ServerTransformHistoryComponent history =
+            HistoryAlongX({{0xFFFFFFFEu, 0.0f}, {0xFFFFFFFFu, 1.0f}, {1, 3.0f}});
+        TransformComponent out{};
+        Check("0xFFFFFFFE plus 0.5 blends to x = 0.5",
+              ServerTransformHistorySample(history, 0xFFFFFFFEu, 0.5f, false, out) ==
+              ServerTransformSampleResult::Blended && Near(out.position.x, 0.5f));
+        Check("0xFFFFFFFF plus 0.5 blends across the wrap toward tick 1: x = 1.5",
+              ServerTransformHistorySample(history, 0xFFFFFFFFu, 0.5f, false, out) ==
+              ServerTransformSampleResult::Blended && Near(out.position.x, 1.5f));
+        Check("tick 3, past the wrap, guesses forward from 0xFFFFFFFF and 1: x = 5",
+              ServerTransformHistorySample(history, 3, 0.0f, false, out) == ServerTransformSampleResult::Guessed &&
+              Near(out.position.x, 5.0f));
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick waits for the first snapshot, then places the clock\n";
+    {
+        NET::SnapshotInterpolationClock clock{};
+        NET::MaxSnapshotTick max{};
+        const NET::InterpolationClockStep waiting = NET::AdvanceInterpolationTick(clock, max, 1.0f);
+        Check("with no snapshot yet it does not start, and runs at rate 1",
+              !clock.started && waiting.rate == 1.0f && !waiting.reset);
+
+        max.maxServerTick = 100;
+        const NET::InterpolationClockStep first = NET::AdvanceInterpolationTick(clock, max, 0.0f);
+        Check("the first snapshot places it kInterpolationDelayTicks behind, at tick 95 plus 0",
+              clock.started && clock.interpolatedTick == 95 && clock.fraction == 0.0f);
+        Check("the first placing is not a reset", !first.reset);
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick runs at exactly 1 when snapshots arrive on time\n";
+    {
+        /* One frame per server tick, and each tick arrives the frame it is sent */
+        ClockRun run;
+        run.Run(10.0f);
+        Check("the rate stays exactly 1 for 10 s", run.rateMin == 1.0f && run.rateMax == 1.0f);
+        Check("no resets, and no starved frames", run.resets == 0 && run.starved == 0);
+        Check("the clock ends exactly 5 ticks behind the newest, less this frame's step of 1",
+              Near(run.Delay(), static_cast<float>(NET::kInterpolationDelayTicks) - 1.0f));
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick under jitter, at 144 fps\n";
+    {
+        ClockRun run;
+        run.frameSeconds = 1.0f / 144.0f;
+        /* 30 ms plus up to 2 ticks of jitter */
+        run.latency = [](const std::uint32_t n) { return 0.030f + Noise(n) * 2.0f / 60.0f; };
+        run.Run(2.0f);
+        run.ForgetRates();
+        run.Run(10.0f);
+        Check("the rate stays within the clamp, 0.85 to 1.1", run.rateMin >= 0.85f && run.rateMax <= 1.1f);
+        Check("after settling it stays within 0.95 to 1.05", run.rateMin >= 0.95f && run.rateMax <= 1.05f);
+        Check("time never moves backward", !run.wentBackward);
+        Check("no resets, and no starved frames", run.resets == 0 && run.starved == 0);
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick settles after a 50 ms slowdown, without overshoot\n";
+    {
+        ClockRun run;
+        run.frameSeconds = 1.0f / 144.0f;
+        /* Ticks sent after 5 s take 50 ms longer to arrive */
+        run.latency = [](const std::uint32_t n) { return n >= 300 ? 0.080f : 0.030f; };
+        run.Run(5.0f);
+        float lowestAfterStep = 0.0f;
+        float worstAfterStep = 0.0f;
+        float worstAfterSettle = 0.0f;
+        const std::uint32_t settleFrame = run.frame + 144;
+        for (std::uint32_t i = 0; i < 144 * 5; ++i)
+        {
+            run.Step();
+            lowestAfterStep = std::fmin(lowestAfterStep, run.clock.averageError);
+            worstAfterStep = std::fmax(worstAfterStep, run.clock.averageError);
+            if (run.frame >= settleFrame)
+            {
+                worstAfterSettle = std::fmax(worstAfterSettle, std::fabs(run.clock.averageError));
+            }
+        }
+        std::cout << "        averageError after the slowdown: lowest " << lowestAfterStep << ", highest "
+            << worstAfterStep << ", largest from 1 s after it " << worstAfterSettle << "\n";
+        Check("the slowdown pushes averageError below -0.5, so the clock had to slow down", lowestAfterStep < -0.5f);
+        Check("averageError never overshoots past +0.5 ticks", worstAfterStep <= 0.5f);
+        Check("from 1 s after the slowdown, averageError stays within 0.5 ticks", worstAfterSettle <= 0.5f);
+        Check("time never moves backward, no resets, and no starved frames",
+              !run.wentBackward && run.resets == 0 && run.starved == 0);
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick starves no frame at 5% loss\n";
+    {
+        ClockRun run;
+        run.frameSeconds = 1.0f / 144.0f;
+        run.latency = [](const std::uint32_t n) { return 0.030f + Noise(n) / 60.0f; };
+        run.lost = [](const std::uint32_t n) { return Noise(n + 7777u) < 0.05f; };
+        run.Run(10.0f);
+        Check("no starved frames over 10 s", run.starved == 0);
+        Check("no resets, and time never moves backward", run.resets == 0 && !run.wentBackward);
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick resets past 30 ticks of error, and steers below it\n";
+    {
+        ClockRun run;
+        run.Run(1.0f);
+        run.max.maxServerTick += 20;
+        const NET::InterpolationClockStep steer = NET::AdvanceInterpolationTick(run.clock, run.max, 0.0f);
+        Check("a jump of 20 ticks steers: no reset, and the clock speeds up", !steer.reset && run.clock.averageError > 0.0f);
+
+        run.max.maxServerTick += 100;
+        const NET::InterpolationClockStep jump = NET::AdvanceInterpolationTick(run.clock, run.max, 0.0f);
+        Check("a jump of 100 ticks resets the clock", jump.reset);
+        Check("the reset places it 5 behind the newest, with no error left",
+              run.clock.interpolatedTick == run.max.maxServerTick - NET::kInterpolationDelayTicks &&
+              run.clock.fraction == 0.0f && run.clock.averageError == 0.0f);
+    }
+
+    std::cout << "\nTEST CASE: AdvanceInterpolationTick survives the server tick's wrap\n";
+    {
+        ClockRun run;
+        /* 600 frames on time from 256 ticks before the wrap. The max is seeded as if tick base had arrived */
+        run.base = 0xFFFFFF00u;
+        run.max.maxServerTick = run.base;
+        run.Run(10.0f);
+        Check("the clock crossed the wrap", run.clock.interpolatedTick < 0x1000u);
+        Check("the rate stayed exactly 1 across it", run.rateMin == 1.0f && run.rateMax == 1.0f);
+        Check("no resets, and time never moved backward", run.resets == 0 && !run.wentBackward);
+    }
+
+    std::cout << "\nTEST CASE: ShowSpawnedReplicasSystem shows a replica when the clock reaches its first tick\n";
+    {
+        Client client(true);
+        bool shownEarly = false;
+        bool shownLate = false;
+        std::uint32_t shownAt = 0;
+        for (std::uint32_t k = 0; k <= 10; ++k)
+        {
+            const std::uint32_t tick = 100 + k;
+            client.Frame({{.tick = tick, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, static_cast<float>(tick),
+                                                             0.0f, 0.0f)}}});
+            const bool hidden = client.PendingOf(kPlayer) != nullptr;
+            const bool reached = !NET::IsNewerTick(100, client.Clock().interpolatedTick);
+            if (!hidden && !reached) shownEarly = true;
+            if (hidden && reached) shownLate = true;
+            if (!hidden && shownAt == 0) shownAt = tick;
+        }
+        Check("it stays hidden while the clock is behind tick 100", !shownEarly);
+        Check("it is shown on the frame the clock reaches tick 100", !shownLate && shownAt != 0);
+        const std::optional<Entity> player = client.CopyOf(kPlayer);
+        Check("the shown replica has a RenderableComponent",
+              player && client.world.GetComponent<RenderableComponent>(*player) != nullptr);
+        const TransformComponent* transform = client.TransformOf(kPlayer);
+        Check("snapshot interpolation then draws it at the clock's tick: x equals interpolatedTick",
+              transform && Near(transform->position.x, static_cast<float>(client.Clock().interpolatedTick)));
+    }
+
+    std::cout << "\nTEST CASE: DestroyGoneReplicasSystem destroys a replica when the clock reaches its goneTick\n";
+    {
+        Client client(true);
+        std::uint32_t tick = 100;
+        for (; tick <= 110; ++tick)
+        {
+            client.Frame({{.tick = tick, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, static_cast<float>(tick),
+                                                             0.0f, 0.0f)}}});
+        }
+        const std::optional<Entity> player = client.CopyOf(kPlayer);
+
+        /* Tick 111 no longer lists the player, so its goneTick is 111 */
+        bool destroyedEarly = false;
+        bool destroyedLate = false;
+        bool heldCounted = false;
+        for (; tick <= 125; ++tick)
+        {
+            client.Frame({{.tick = tick, .entries = {}}});
+            const bool alive = player && client.world.DoesEntityExist(*player);
+            const bool reached = !NET::IsNewerTick(111, client.Clock().interpolatedTick);
+            if (!alive && !reached) destroyedEarly = true;
+            if (alive && reached) destroyedLate = true;
+            if (client.world.GetResources().Get<ClientReplicationStats>().held != 0) heldCounted = true;
+        }
+        Check("it lives on while the clock is behind its goneTick", player && !destroyedEarly);
+        Check("it is destroyed on the frame the clock reaches its goneTick", !destroyedLate &&
+              !client.world.DoesEntityExist(*player));
+        Check("its holds while it waits are not counted as held", !heldCounted);
+    }
+
+    std::cout << "\nTEST CASE: with snapshot interpolation off, InterpolateReplicasSystem draws each replica's newest sample\n";
+    {
+        Client client(true);
+        for (std::uint32_t tick = 100; tick <= 110; ++tick)
+        {
+            client.Frame({{.tick = tick, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, static_cast<float>(tick),
+                                                             0.0f, 0.0f)}}});
+        }
+        const ClientReplicationStats onStats = client.Stats();
+        Check("with snapshot interpolation on, the shown replica blends", onStats.isSnapshotInterpolationEnabled && onStats.blended > 0);
+
+        client.SetSnapshotInterpolation(false);
+        client.Frame({{.tick = 111, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 111.0f, 0.0f, 0.0f)}}});
+        const TransformComponent* raw = client.TransformOf(kPlayer);
+        Check("the replica jumps to the newest sample, x = 111, not the clock's tick",
+              raw && Near(raw->position.x, 111.0f));
+        Check("a raw frame counts no blended, guessed or held frame",
+              client.Stats().blended == onStats.blended && client.Stats().guessed == onStats.guessed &&
+              client.Stats().held == onStats.held);
+        Check("the stats record snapshot interpolation as off", !client.Stats().isSnapshotInterpolationEnabled);
+
+        client.Frame({});
+        const TransformComponent* frozen = client.TransformOf(kPlayer);
+        Check("a frame with no new snapshot keeps the newest sample, x = 111",
+              frozen && Near(frozen->position.x, 111.0f));
+
+        client.SetSnapshotInterpolation(true);
+        client.Frame({{.tick = 112, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 112.0f, 0.0f, 0.0f)}}});
+        const TransformComponent* blended = client.TransformOf(kPlayer);
+        Check("switching back interpolates again: x is at the clock's tick, behind the newest sample",
+              blended && Near(blended->position.x, static_cast<float>(client.Clock().interpolatedTick) +
+                              client.Clock().fraction) && blended->position.x < 111.0f);
+    }
+
+    std::cout << "\nTEST CASE: InterpolateReplicasSystem counts the frames raw drawing would freeze or skip\n";
+    {
+        Client client(true);
+        const auto Counts = [&client](const std::uint32_t frozen, const std::uint32_t skipped)
+        {
+            return client.Stats().rawFrozen == frozen && client.Stats().rawSkipped == skipped;
+        };
+        client.Frame({{.tick = 100, .entries = {}}});
+        Check("the clock starts on the first snapshot", client.Clock().started);
+        Check("the first frame counts nothing: it has no earlier tick to compare with", Counts(0, 0));
+        client.Frame({{.tick = 101, .entries = {}}});
+        Check("one new snapshot is neither frozen nor skipped", Counts(0, 0));
+        client.Frame({});
+        Check("a frame with no new snapshot counts as frozen", Counts(1, 0));
+        client.Frame({{.tick = 102, .entries = {}}, {.tick = 103, .entries = {}}});
+        Check("a frame with two new snapshots counts as skipped", Counts(1, 1));
+        client.Frame({{.tick = 103, .entries = {}}});
+        Check("a repeat of the newest tick counts as frozen", Counts(2, 1));
+        client.Frame({{.tick = 101, .entries = {}}});
+        Check("a late snapshot below the max counts as frozen", Counts(3, 1));
+        client.Frame({{.tick = 107, .entries = {}}});
+        Check("a jump of four ticks counts as one skipped frame", Counts(3, 2));
+        client.SetSnapshotInterpolation(false);
+        client.Frame({});
+        Check("the counts run with snapshot interpolation off too", Counts(4, 2));
+    }
+
+    std::cout << "\nTEST CASE: the [Replicas] line names the switch and ends with the raw counts\n";
+    {
+        Client client(true);
+        client.SetSnapshotInterpolation(false);
+        for (std::uint32_t tick = 100; tick < 170; ++tick) client.Frame({{.tick = tick, .entries = {}}});
+        Check("a second of frames prints one line that says 'Snapshot Interpolation: off'",
+              client.Count("[Replicas] Snapshot Interpolation: off |") == 1);
+        Check("one snapshot a frame shows no frozen or skipped frame", client.Count("| raw frozen 0 skipped 0\n") == 1);
+    }
+
+    std::cout << "\nTEST CASE: ReadNetworkSettings reads --fake-network for a client only\n";
+    {
+        const ParsedArguments plain = ParseArguments({"--connect", "127.0.0.1"});
+        Check("a client with no flag has no fake network", plain.settings && !plain.settings->fakeNetwork);
+
+        const ParsedArguments home = ParseArguments({"--connect", "127.0.0.1", "--fake-network", "30,5,30,0"});
+        const std::optional<FakeNetworkSettings> homeNetwork = home.settings ? home.settings->fakeNetwork : std::nullopt;
+        Check("30,5,30,0 reads lag 30 ms, jitter 5 ms average and 30 ms max, loss 0%",
+              homeNetwork && homeNetwork->lagMs == 30 && Near(homeNetwork->jitterAverageMs, 5.0f) &&
+              Near(homeNetwork->jitterMaxMs, 30.0f) && Near(homeNetwork->lossPercent, 0.0f));
+        Check("the client's own settings stay as --connect gave them",
+              home.settings && home.settings->role == NetworkRole::Client && home.settings->host == "127.0.0.1");
+
+        const ParsedArguments wifi = ParseArguments({"--fake-network", "60,15.5,80,2.5", "--connect", "127.0.0.1:27021"});
+        const std::optional<FakeNetworkSettings> wifiNetwork = wifi.settings ? wifi.settings->fakeNetwork : std::nullopt;
+        Check("the flag may come before --connect, and takes decimals: 15.5 ms and 2.5%",
+              wifiNetwork && wifiNetwork->lagMs == 60 && Near(wifiNetwork->jitterAverageMs, 15.5f) &&
+              Near(wifiNetwork->jitterMaxMs, 80.0f) && Near(wifiNetwork->lossPercent, 2.5f) &&
+              wifi.settings->port == 27021);
+
+        const ParsedArguments full = ParseArguments({"--connect", "127.0.0.1", "--fake-network", "0,0,0,100"});
+        Check("all zeros and a loss of exactly 100 are allowed", full.settings && full.settings->fakeNetwork);
+
+        Check("the flag on a server is rejected", Rejects({"--server", "--fake-network", "30,5,30,0"}));
+        Check("the flag with no role is rejected", Rejects({"--fake-network", "30,5,30,0"}));
+        Check("the flag with no value is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network"}));
+        Check("two numbers are rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,5"}));
+        Check("five numbers are rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,5,30,0,1"}));
+        Check("an empty number is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,,30,0"}));
+        Check("a trailing comma is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,5,30,"}));
+        Check("a unit after a number is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,5ms,30,0"}));
+        Check("a decimal lag is rejected: GNS takes whole ms",
+              Rejects({"--connect", "127.0.0.1", "--fake-network", "30.5,5,30,0"}));
+        Check("a negative lag is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "-1,5,30,0"}));
+        Check("a negative jitter is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,-5,30,0"}));
+        Check("jitterMax below jitterAverage is rejected",
+              Rejects({"--connect", "127.0.0.1", "--fake-network", "30,40,30,0"}));
+        Check("a loss over 100 is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,5,30,101"}));
     }
 
     std::cout << "\n" << (failures == 0 ? Pass : Fail) << checks - failures << " of " << checks

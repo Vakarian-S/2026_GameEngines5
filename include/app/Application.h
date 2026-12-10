@@ -66,6 +66,8 @@ private:
     bool frameArenaWarned = false;
     /** Whether grid and axes are drawn on the current scene */
     bool showWorldReference = false;
+    /** Whether to use Snapshot Interpolation for Clients when rendering. */
+    bool isSnapshotInterpolationEnabled = true;
     /** How many line vertices the last frame held. The next frame reserves that many. Starts at 512, so the first frame reserves too */
     std::size_t lastDebugLineCount = 512;
     /** Hands frameArena to the draw list as a std::pmr memory resource */
@@ -85,10 +87,11 @@ private:
      * @return The next available present mode, or the same mode provided if no other candidates are available
      */
     PresentMode NextPresentMode(PresentMode current) const;
-    
+
     /* ================== Frame Cap ============== */
     /** The frame cap steps Ctrl+L cycles through. Two of them depend on the screen's refresh rate */
     enum class FrameCapStep { Off, Fps30, Fps60, Fps100, HalfRefresh, RefreshMinus3, Count };
+
     /** The frame cap step in use */
     FrameCapStep frameCapStep = FrameCapStep::Off;
     /** Moves to the next frame cap step, sets the frame cap, and prints it */

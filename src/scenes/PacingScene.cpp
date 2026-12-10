@@ -6,6 +6,7 @@
 #include "core/Components.h"
 #include "core/AssetLoader.h"
 #include "core/systems/DrawRenderablesSystem.h"
+#include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
 #include "game/systems/LoadSystem.h"
 #include "game/systems/SlideRightSystem.h"
@@ -36,10 +37,12 @@ bool PacingScene::OnCreate(AssetLoader& assetLoader)
         const float x = kPathLeft + kPathWidth * static_cast<float>(i) / kMariosPerRow;
         world.CreateEntity(TransformComponent{.position = MATH::Vec3(x, kRowHeight, 0.0f)},
                            RenderableComponent{marioMesh, marioMaterial}, velocity, FrameStepRowTag{});
-        world.CreateEntity(TransformComponent{.position = MATH::Vec3(x, -kRowHeight, 0.0f)},
+        const TransformComponent fixedRowTransform{.position = MATH::Vec3(x, -kRowHeight, 0.0f)};
+        world.CreateEntity(fixedRowTransform, PreviousStepTransformComponent{.transform = fixedRowTransform},
                            RenderableComponent{marioMesh, marioMaterial}, velocity, FixedStepRowTag{});
     }
 
+    systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<SlideRightSystem>(
                     world, "SlideFixedStepRow", COMPONENTS::MaskOf<FixedStepRowTag>(), kPathLeft, kPathWidth));
     systems.Add(Phase::Update, std::make_unique<SlideRightSystem>(

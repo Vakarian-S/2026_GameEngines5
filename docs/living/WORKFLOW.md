@@ -1,6 +1,6 @@
 # Workflow
 
-**Last updated:** 2026-11-26.
+**Last updated:** 2026-12-08.
 
 How work on this engine runs: the stages a feature goes through, the plan file, and the rules for
 code, design and checks.
@@ -134,6 +134,41 @@ E3.3.
     breakpoint check it won back a 45% slowdown; on `Archetype::AddRow`'s new-chunk branch it gained
     nothing beyond noise.
 
+**Doc sections**
+
+Rider's hover shows some Doxygen tags as their own sections and prints others as raw text. These
+rules use only the ones it shows, as tested on 2026-12-05.
+
+12. `@par` holds a usage rule that causes a bug when someone ignores it, such as `@par Client Only`.
+    Rider puts it at the top of the hover in large text. Grouping words never go in `@par`.
+13. `@remarks` holds tags: words that group things, such as
+    `@remarks @c DOCS::SnapshotInterpolation @c DOCS::Netcode`. A tag ends at the next `@c`.
+    Ignoring a tag breaks nothing.
+    - **The tag dictionary** is `include/core/IDEDocs.h`. Each tag is an empty struct in namespace
+      `DOCS`, with an `@par` title and a one-paragraph description. Rider colours `@c DOCS::Name`
+      only when the struct exists, so a typo shows at once, and the hover links to the description.
+      No file includes the header, and it compiles to nothing.
+    - **A tag names a feature that spans modules,** such as snapshot interpolation, which lives in
+      `net`, `game` and `core/time`. Where a folder or namespace already says it, add no tag.
+    - **The list stays short:** about 10 tags. When choosing a tag for new code is hard, the
+      borders are fuzzy, and the list should shrink.
+14. The other sections:
+    - extra context goes in a plain paragraph, after an empty `*` line;
+    - something the reader must not miss goes in `@attention`;
+    - a trap that causes a bug goes in `@warning`;
+    - a code name inside a sentence goes in `@c`.
+15. Never use `@brief`: with it, Rider drops every plain line of the comment. Never use `@note`:
+    Rider merges it into the Remarks row with the tags.
+
+```cpp
+/**
+ * @par Client Only
+ * Tracks the highest server tick the client has received in a snapshot.
+ * @warning Reset this max on server change
+ * @remarks @c DOCS::Resource @c DOCS::Netcode
+ */
+```
+
 ## Design judgement
 
 1. **Engine value.** Judge a feature by what it buys in a shipped game, what it costs, and whether this
@@ -151,8 +186,15 @@ E3.3.
   `[WARNING]`, no `[ERROR]`, and 0 leaked blocks. `scripts\run-tests.bat` passes in all four
   configurations.
 - **The include rules are checked** with `scripts\check-includes.ps1`, which exits 0 when every
-  `#include` follows STATE.md rule 2. tools/build-and-test.md, "Checking the include rules", has
-  the details.
+  `#include` follows STATE.md rule 2. The git hook `.githooks/pre-commit` runs it on every commit
+  and blocks the commit when an include breaks a rule. tools/build-and-test.md, "Checking the
+  include rules", has the details.
+- **The doc tags are checked** with `scripts\check-doc-tags.ps1`. The git hook
+  `.githooks/pre-commit` runs it on every commit, after the include check. Turn the hook on once
+  per clone with `git config core.hooksPath .githooks`. The script warns about an `@remarks` tag that is not in
+  the tag dictionary, with the entries it looks like, about a dictionary entry no comment uses,
+  and about an `@par` title used only once. It prints the dictionary with each tag's count and
+  description. It never blocks a commit, so read its warnings in the commit log.
 - **The game is checked by running it** with `scripts\run-game.ps1`, which starts it, presses keys,
   clicks, takes screenshots, closes it and prints those checks. tools/build-and-test.md, "Running
   the game from a script", has the steps.

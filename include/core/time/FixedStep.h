@@ -23,10 +23,15 @@ public:
      */
     bool TakeStep();
 
+    /** @return How far along we are between one fixed step and another one in a range of [0,1) */
+    float Alpha() const;
+
     /**
      * Resets the current accumulator
      */
     void Reset();
+    
+    
 
 private:
     /** Limit the max amount of time accumulated between frames, so a big hitch doesn't queue up a bunch of frames */

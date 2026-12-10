@@ -22,6 +22,8 @@ void SlideRightSystem::Run(const SystemContext& context)
     movers.ForEachChunk([&](ChunkView chunk)
     {
         TransformComponent* transforms = chunk.Column<TransformComponent>();
+        /* nullptr for the frame-step row, which shares this system and has no previous step */
+        PreviousStepTransformComponent* previous = chunk.Column<PreviousStepTransformComponent>();
         const PHYSICS::VelocityComponent* velocities = chunk.Column<PHYSICS::VelocityComponent>();
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)
@@ -29,7 +31,11 @@ void SlideRightSystem::Run(const SystemContext& context)
             float& x = transforms[row].position.x;
             x += velocities[row].metresPerSecond.x * deltaTime;
             /* Subtracting the width keeps the distance past the edge, so the spacing never drifts */
-            if (x > rightEdge) x -= pathWidth;
+            if (x > rightEdge)
+            {
+                x -= pathWidth;
+                if (previous != nullptr) previous[row].transform = transforms[row];
+            }
         }
     });
 }

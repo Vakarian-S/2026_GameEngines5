@@ -1,5 +1,6 @@
 ﻿/*
  * Tests for the physics math: the ray, the quadratic solver and, later, the ray-shape tests.
+ * Also the engine's own Lerp, Slerp and BlendTransforms, until a MathTests target exists.
  *
  * Nothing here touches SDL, Vulkan or the ECS, so this target builds on Win32 as well as x64.
  *
@@ -16,9 +17,11 @@
 #include "VMath.h"
 #include "core/Camera.h"
 #include "core/Components.h"
+#include "core/TransformBlend.h"
 #include "core/VectorMath.h"
 #include "game/FigureEightPath.h"
 #include "game/PlayerCommand.h"
+#include "math/Interpolation.h"
 #include "net/NetMessages.h"
 #include "physics/Collision3D.h"
 #include "physics/Components.h"
@@ -57,6 +60,18 @@ namespace
     bool Near(const MATH::Vec3& a, const MATH::Vec3& b)
     {
         return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z);
+    }
+
+    /** @return true if two quaternions differ by less than kTolerance in every component */
+    bool Near(const MATH::Quaternion& a, const MATH::Quaternion& b)
+    {
+        return Near(a.w, b.w) && Near(a.i, b.i) && Near(a.j, b.j) && Near(a.k, b.k);
+    }
+
+    /** @return true if two quaternions are the same rotation: q and -q both count */
+    bool SameRotation(const MATH::Quaternion& a, const MATH::Quaternion& b)
+    {
+        return Near(a, b) || Near(a, -b);
     }
 }
 
@@ -1316,6 +1331,80 @@ int main()
         Check("MoveLeft with MoveRight cancels to zero", Near(move(NET::kInputMoveLeft | NET::kInputMoveRight), zero));
         const PlayerCommandComponent all = CommandFromHeldActions(0xFF);
         Check("all eight bits cancel both directions to zero", Near(all.moveDirection, zero) && Near(all.aimDirection, zero));
+    }
+
+    std::cout << "\nTEST CASE: Lerp moves in a straight line, and keeps going past t = 1\n";
+    {
+        const MATH::Vec3 a(0.1f, -0.2f, 0.3f);
+        const MATH::Vec3 b(1000.7f, 3.3f, -7.9f);
+        const MATH::Vec3 lerpedAtZero = MATH::Lerp(a, b, 0.0f);
+
+        Check("t = 0 returns a exactly", lerpedAtZero.x == a.x && lerpedAtZero.y == a.y && lerpedAtZero.z == a.z);
+        Check("t = 1 lands on b within the tolerance",
+              Near(MATH::Lerp(MATH::Vec3(0.1f, -0.2f, 0.3f), MATH::Vec3(1.7f, 3.3f, -7.9f), 1.0f),
+                   MATH::Vec3(1.7f, 3.3f, -7.9f)));
+        Check("t = 0.5 is the midpoint",
+              Near(MATH::Lerp(MATH::Vec3(0.0f, 2.0f, -4.0f), MATH::Vec3(2.0f, 6.0f, 4.0f), 0.5f),
+                   MATH::Vec3(1.0f, 4.0f, 0.0f)));
+        Check("t = 2 keeps going: (0, 0, 0) to (1, 2, 3) reaches (2, 4, 6)",
+              Near(MATH::Lerp(MATH::Vec3(0.0f, 0.0f, 0.0f), MATH::Vec3(1.0f, 2.0f, 3.0f), 2.0f),
+                   MATH::Vec3(2.0f, 4.0f, 6.0f)));
+        const MATH::Vec3 same(5.0f, 5.0f, 5.0f);
+        const MATH::Vec3 lerpedSame = MATH::Lerp(same, same, 0.37f);
+        Check("a equal to b returns a exactly at any t", lerpedSame.x == 5.0f && lerpedSame.y == 5.0f && lerpedSame.z == 5.0f);
+    }
+
+    std::cout << "\nTEST CASE: Slerp turns at a steady rate along the shorter way\n";
+    {
+        const MATH::Vec3 up(0.0f, 1.0f, 0.0f);
+        const MATH::Quaternion identity;
+        const MATH::Quaternion turned40 = MATH::QMath::angleAxisRotation(40.0f, up);
+
+        const MATH::Quaternion atZero = MATH::Slerp(identity, turned40, 0.0f);
+        Check("t = 0 returns a", Near(atZero, identity));
+        Check("t = 1 lands on b within the tolerance", SameRotation(MATH::Slerp(identity, turned40, 1.0f), turned40));
+        Check("t = 0.5 between 0 and 40 degrees is 20 degrees",
+              SameRotation(MATH::Slerp(identity, turned40, 0.5f), MATH::QMath::angleAxisRotation(20.0f, up)));
+        Check("t = 0.25 between 0 and 40 degrees is 10 degrees: the rate is steady",
+              SameRotation(MATH::Slerp(identity, turned40, 0.25f), MATH::QMath::angleAxisRotation(10.0f, up)));
+        Check("t = 2 keeps turning at the same rate: 80 degrees",
+              SameRotation(MATH::Slerp(identity, turned40, 2.0f), MATH::QMath::angleAxisRotation(80.0f, up)));
+
+        /* -b is the same rotation as b; the blend must still take the 20-degree way, not the 160-degree one */
+        Check("b given as -b still turns the shorter way: 20 degrees at t = 0.5",
+              SameRotation(MATH::Slerp(identity, -turned40, 0.5f), MATH::QMath::angleAxisRotation(20.0f, up)));
+        Check("b = -a does not spin: t = 0.5 stays on a", SameRotation(MATH::Slerp(turned40, -turned40, 0.5f), turned40));
+
+        Check("the sine branch (40 degrees apart) returns length 1",
+              Near(MATH::QMath::magnitude(MATH::Slerp(identity, turned40, 0.3f)), 1.0f));
+
+        /* 1 degree apart puts the dot product at cos(0.5 degrees), about 0.99996, above kSlerpLerpThreshold */
+        const MATH::Quaternion turned1 = MATH::QMath::angleAxisRotation(1.0f, up);
+        Check("1 degree apart takes the lerp branch", MATH::QMath::dot(identity, turned1) > MATH::kSlerpLerpThreshold);
+        Check("the lerp branch returns length 1",
+              Near(MATH::QMath::magnitude(MATH::Slerp(identity, turned1, 0.5f)), 1.0f));
+        Check("the lerp branch at t = 0.5 is 0.5 degrees",
+              SameRotation(MATH::Slerp(identity, turned1, 0.5f), MATH::QMath::angleAxisRotation(0.5f, up)));
+    }
+
+    std::cout << "\nTEST CASE: BlendTransforms lerps position and scale, and slerps orientation\n";
+    {
+        const MATH::Vec3 up(0.0f, 1.0f, 0.0f);
+        const TransformComponent from{};
+        const TransformComponent to{.position = MATH::Vec3(2.0f, 4.0f, 6.0f),
+                                    .scale = MATH::Vec3(3.0f, 3.0f, 3.0f),
+                                    .orientation = MATH::QMath::angleAxisRotation(90.0f, up)};
+
+        const TransformComponent half = BlendTransforms(from, to, 0.5f);
+        Check("t = 0.5 puts the position halfway, (1, 2, 3)", Near(half.position, MATH::Vec3(1.0f, 2.0f, 3.0f)));
+        Check("t = 0.5 puts the scale halfway, 2 on every axis", Near(half.scale, MATH::Vec3(2.0f, 2.0f, 2.0f)));
+        Check("t = 0.5 turns 45 of the 90 degrees",
+              SameRotation(half.orientation, MATH::QMath::angleAxisRotation(45.0f, up)));
+
+        const TransformComponent past = BlendTransforms(from, to, 1.5f);
+        Check("t = 1.5 is not clamped: the position reaches (3, 6, 9)", Near(past.position, MATH::Vec3(3.0f, 6.0f, 9.0f)));
+        Check("t = 1.5 is not clamped: the orientation reaches 135 degrees",
+              SameRotation(past.orientation, MATH::QMath::angleAxisRotation(135.0f, up)));
     }
 
     std::cout << "\n" << (failures ? Fail : Pass)

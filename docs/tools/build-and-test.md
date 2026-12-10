@@ -19,7 +19,7 @@ Eleven programs and one library.
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, and the per-axis scale math. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
-| `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap` and `ApplySnapshotSystem` on a client World with snapshots put in its inbox by hand |
+| `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the four client systems and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
@@ -183,20 +183,31 @@ configuration (2026-12-04):
   count too big or too small for its bytes, a count of 65,535 in 7 bytes, and a cut header
 - `PeekMessageType` knowing types 1 to 6
 
-`ReplicationTests` compiles the ECS, `ServerEntityMap` and `ApplySnapshotSystem`, and links
-`MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client` helper builds a client World the
-way `BossFightScene` does: the snapshot inbox, `ServerEntityMap`, `LastSnapshotTick`, a
-`KindVisualTable` with empty renderables, and `ApplySnapshotSystem` in Update. Each `Frame` puts
-snapshots in the inbox by hand and runs Update with its playback. It runs 52 checks in every
-configuration (2026-12-04):
+`ReplicationTests` compiles the ECS, `ServerEntityMap`, `ApplySnapshotSystem`,
+`ServerTransformHistory`, `SnapshotInterpolationClock`, the four client systems and
+`NetworkArguments.cpp`, and links `MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client`
+helper builds a client World the way `BossFightScene` does: the snapshot inbox, `ServerEntityMap`,
+`MaxSnapshotTick`, a `KindVisualTable` with empty renderables, and `ApplySnapshotSystem` in Update.
+`Client(true)` also inserts the clock, `ClientReplicationStats` and `SnapshotInterpolationEnabled`, and
+adds `AdvanceInterpolationTickSystem`, `InterpolateReplicasSystem`, `ShowSpawnedReplicasSystem` and
+`DestroyGoneReplicasSystem` in the scene's order. Each `Frame` puts snapshots in the inbox by hand and
+runs Update with its playback at 1/60 s. A `ClockRun` runs the clock alone, frame by frame, against a
+fixed-seed schedule of latency and loss. It runs 158 checks in every configuration (2026-12-09):
 - `IsNewerTick`, both ways across the `u32` wrap
 - `ServerEntityMap`: find, a wrong version, an index past the end, growth to index 200, `Remove` with
   an old version keeping the new copy's slot, a destroyed copy not found, and a reserved copy found
   only after playback
-- `ApplySnapshotSystem`: copies created with each kind's scale, a quarter turn landing as `i j k w`,
-  the next snapshot moving the same copy, an unlisted copy destroyed, a reused server index leaving
-  one copy, an unknown kind dropped and logged once, an old or repeated tick dropped and counted, the
-  newest tick of a frame applied even when it arrived first, and ticks across the wrap
+- the apply: replicas created hidden with each kind's scale and their first sample, two snapshots in
+  one frame making one replica, a late tick filling its slot, a tick 8 or more behind the max dropped
+  and counted, an unlisted replica marked with `goneTick`, a reused index, an unknown kind logged
+  once, and ticks across the wrap
+- the sampling: blends, a blend across a lost tick, a guess up to 6 ticks then a hold, holds for a gone
+  replica, one sample, before the oldest and an empty history, and the wrap
+- the clock: the start, the rate staying at 1 on time and within limits under jitter, a 50 ms slowdown
+  settling with no overshoot, 5% loss starving nothing, the reset past 30 ticks, and the wrap
+- show and destroy on the frame the clock reaches the replica's first tick or `goneTick`
+- snapshot interpolation off: the newest sample drawn raw, and the frozen and skipped counts
+- `ReadNetworkSettings` and `--fake-network`: the values, and each rejected form
 
 `NetTests` runs a server World and two client Worlds in one program, over loopback on port 27098,
 each built the way `BossFightScene` builds it, minus the fight systems:
@@ -205,7 +216,8 @@ each built the way `BossFightScene` builds it, minus the fight systems:
   `SnapshotSendSystem`. The test sets `FixedTickCount` before each server tick, as the application
   does.
 - each client runs `GNSClientConnectionEventSystem`, `ClientNetMessageReceiveSystem` and
-  `ApplySnapshotSystem`, with the resources the scene inserts.
+  `ApplySnapshotSystem`, with the resources the scene inserts. No interpolation clock runs, so its
+  replicas stay hidden, and the checks count replicas instead of drawn entities.
 
 Every World gets every connection event, as the applications hand them over, and each World's prints
 go to its own log, so the checks read what each side said. The server's player cap is 2. Clients log
@@ -418,6 +430,48 @@ Mario stands to the right, and `clientB-after` shows it in the same place. The f
 all three shots passed 12 of 12 checks (2026-12-03). A run now and then skips a shot when A loses
 focus; run it again.
 
+## Checking interpolation
+
+`scripts/check-interpolation.ps1` runs a real server and one real client in three passes, and reads
+the client's `[Replicas]` line. Build x64 first; it runs whatever exe is there.
+
+```powershell
+.\scripts\check-interpolation.ps1
+.\scripts\check-interpolation.ps1 -Passes clean -Seconds 5
+```
+
+Each pass waits `-WarmSeconds` (4) for the clock to settle, reads `-Seconds` (10) with snapshot
+interpolation on, presses Ctrl+I in the client, and reads `-Seconds` more with it off. It skips the
+first line after the switch, which mixes both modes. The passes:
+
+| pass | network | pass rule |
+|---|---|---|
+| clean | loopback | 0 held and 0 resets with interpolation on; raw shows frozen or skipped frames |
+| home | `--fake-network 30,5,30,0` | held at most `-HomeHeldPercent` (1%), 0 resets |
+| badwifi | `--fake-network 60,15,80,2` | no rule: it prints the numbers |
+
+Every pass also needs the client to print "Snapshot Interpolation: Off", both processes to exit 0
+with 0 leaked blocks, and no `[WARNING]`. The raw count proves the check can see jitter. GNS draws
+its fake network's random numbers on real time, so the home and bad wifi numbers change from run to
+run. Leave the PC alone for about 2 minutes: Ctrl+I goes to the client only while its window has
+focus. The logs land in `-OutDir`, `%TEMP%\ge5-check-interpolation` by default. On 2026-12-09 every
+pass held 0 frames with 0 resets; bad wifi read delay 3.8 and 6 guessed.
+
+## Checking the doc tags
+
+`scripts/check-doc-tags.ps1` checks the tags in doc comments against WORKFLOW.md rule 13. Every
+`@remarks` tag must be `@c DOCS::Name`, with `Name` declared in the tag dictionary,
+`include/core/IDEDocs.h`.
+
+```powershell
+.\scripts\check-doc-tags.ps1
+```
+
+It warns, as file:line, about a tag missing from the dictionary (with the entries it looks like), a
+dictionary entry no comment uses, and an `@par` title used only once. Then it prints the dictionary
+with each tag's count and description, and the `@par` titles. It always exits 0. The git hook
+`.githooks/pre-commit` runs it on every commit, after the include check.
+
 ## Checking the include rules
 
 `scripts/check-includes.ps1` reads every `#include` under `include/` and `src/` and checks it against
@@ -440,13 +494,17 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
   leaving, input and snapshots over loopback, and the input rules with a filled inbox.
-- `tests/ReplicationTests.cpp`: `IsNewerTick`, `ServerEntityMap` and `ApplySnapshotSystem` on a
-  client World, with no GNS.
+- `tests/ReplicationTests.cpp`: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history
+  sampling, the interpolation clock, the four client systems and `--fake-network`, on a client World
+  with no GNS.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.
 - `scripts/check-input.ps1`: a real server and two clients, one moving from its keys.
 - `scripts/check-snapshot.ps1`: a real server and two clients, with screenshots of what the clients
   draw.
+- `scripts/check-interpolation.ps1`: a real server and one client on three networks, with snapshot
+  interpolation on and then off.
 - `scripts/check-includes.ps1`: the include rules.
+- `scripts/check-doc-tags.ps1` and `include/core/IDEDocs.h`: the doc tags and their dictionary.
 - `vcpkg.json`: the packages vcpkg builds for x64, today only `protobuf`.

@@ -10,10 +10,13 @@
 #include "core/NetworkSettings.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/LifespanSystem.h"
+#include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
 #include "game/KindVisualTable.h"
+#include "game/ClientReplicationStats.h"
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
+#include "game/systems/AdvanceInterpolationTickSystem.h"
 #include "game/systems/ApplySnapshotSystem.h"
 #include "game/systems/GNSServerConnectionEventSystem.h"
 #include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
@@ -21,7 +24,9 @@
 #include "game/systems/FigureEightPathSystem.h"
 #include "game/systems/ClampToArenaSystem.h"
 #include "game/systems/ClientNetMessageReceiveSystem.h"
+#include "game/systems/DestroyGoneReplicasSystem.h"
 #include "game/systems/GNSClientConnectionEventSystem.h"
+#include "game/systems/InterpolateReplicasSystem.h"
 #include "game/systems/LocalPlayerCommandSystem.h"
 #include "game/systems/PlayerCommandFromClientSystem.h"
 #include "game/systems/PlayerMoveSystem.h"
@@ -29,18 +34,18 @@
 #include "game/systems/SendInputNetMessageSystem.h"
 #include "game/systems/ServerNetMessageReceiveSystem.h"
 #include "game/systems/ShootSystem.h"
+#include "game/systems/ShowSpawnedReplicasSystem.h"
 #include "game/systems/SnapshotSendSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerSocket.h"
+#include "net/SnapshotInterpolationClock.h"
 #include "net/Tick.h"
 #include "physics/Components.h"
 #include "physics/systems/DrawCollidersSystem.h"
 #include "physics/systems/UpdatePositionSystem.h"
-
-
 namespace
 {
     /** Most entities alive at once */
@@ -222,7 +227,9 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         world.GetResources().Insert<NET::ConnectionEventQueue>();
         world.GetResources().Insert<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
         world.GetResources().Insert<ServerEntityMap>();
-        world.GetResources().Insert<NET::LastSnapshotTick>();
+        world.GetResources().Insert<NET::MaxSnapshotTick>();
+        world.GetResources().Insert<NET::SnapshotInterpolationClock>();
+        world.GetResources().Insert<ClientReplicationStats>();
         world.GetResources().Insert<KindVisualTable>(KindVisualTable{
             .visuals = {
                 {
@@ -237,10 +244,18 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         systems.Add(Phase::Update, std::make_unique<ClientNetMessageReceiveSystem>());
         /* Right after the sorter, which clears the inbox each frame */
         systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<AdvanceInterpolationTickSystem>());
+        systems.Add(Phase::Update, std::make_unique<InterpolateReplicasSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ShowSpawnedReplicasSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<DestroyGoneReplicasSystem>(world));
         systems.Add(Phase::Fixed, std::make_unique<SendInputNetMessageSystem>());
     }
 
     /* ======== Systems ======== */
+    if (network.role != NetworkRole::Server)
+    {
+        systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
+    }
     if (network.role != NetworkRole::Client)
     {
         systems.Add(Phase::Fixed, std::make_unique<FigureEightPathSystem>(world));
@@ -389,8 +404,10 @@ void BossFightScene::SpawnTorches()
 
 void BossFightScene::SpawnPlayer()
 {
+    const TransformComponent transform{.position = kPlayerSpawn};
     world.CreateEntity(
-        TransformComponent{.position = kPlayerSpawn},
+        transform,
+        PreviousStepTransformComponent{.transform = transform},
         PHYSICS::VelocityComponent{},
         playerRenderable,
         PlayerCommandComponent{},
@@ -408,8 +425,10 @@ void BossFightScene::SpawnPlayer()
 
 void BossFightScene::SpawnBoss()
 {
+    const TransformComponent transform{.position = kBossPathCenter, .scale = MATH::Vec3(1.0f, 1.0f, 1.0f)};
     world.CreateEntity(
-        TransformComponent{.position = kBossPathCenter, .scale = MATH::Vec3(1.0f, 1.0f, 1.0f)},
+        transform,
+        PreviousStepTransformComponent{.transform = transform},
         bossRenderable,
         FigureEightPathComponent{kBossPathCenter, kBossPeriodTicks, kBossHalfWidth, kBossHalfDepth},
         BossTag{},

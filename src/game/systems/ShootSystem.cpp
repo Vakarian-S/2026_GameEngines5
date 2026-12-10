@@ -32,11 +32,13 @@ void ShootSystem::Run(const SystemContext& context)
 
             if ((aim.x == 0.0f && aim.z == 0.0f) || ticks < gun.readyTick) continue;
 
+            const TransformComponent transform{
+                .position = transforms[row].position,
+                .scale = MATH::Vec3(gun.projectileScale, gun.projectileScale, gun.projectileScale)
+            };
             commandBuffer.CreateEntity(
-                TransformComponent{
-                    .position = transforms[row].position,
-                    .scale = MATH::Vec3(gun.projectileScale, gun.projectileScale, gun.projectileScale)
-                },
+                transform,
+                PreviousStepTransformComponent{.transform = transform},
                 PHYSICS::VelocityComponent{.metresPerSecond = aim * gun.projectileSpeed},
                 LifespanComponent{.ticksLeft = gun.lifetimeTicks},
                 gun.projectileRenderable,

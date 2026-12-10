@@ -182,7 +182,7 @@ namespace
         client->world.GetResources().Insert<NET::ClientConnection>("127.0.0.1:" + std::to_string(kPort));
         client->world.GetResources().Insert<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
         client->world.GetResources().Insert<ServerEntityMap>();
-        client->world.GetResources().Insert<NET::LastSnapshotTick>();
+        client->world.GetResources().Insert<NET::MaxSnapshotTick>();
         /* No meshes in a test, so every kind draws nothing, with the scene's scales */
         client->world.GetResources().Insert<KindVisualTable>(KindVisualTable{.visuals = {{
             {.renderable = {}, .scale = 1.0f}, {.renderable = {}, .scale = 3.0f}, {.renderable = {}, .scale = 0.3f}
@@ -224,6 +224,22 @@ namespace
     {
         Query query(world, mask);
         return query.Count();
+    }
+
+    /** @return how many replicas a client holds that are not marked gone */
+    std::uint32_t CountLiveReplicas(World& world)
+    {
+        std::uint32_t live = 0;
+        Query query(world, COMPONENTS::MaskOf<ServerEntityComponent>());
+        query.ForEachChunk([&live](ChunkView chunk)
+        {
+            const ServerEntityComponent* ids = chunk.Column<ServerEntityComponent>();
+            for (std::uint32_t row = 0; row < chunk.Count(); ++row)
+            {
+                if (ids[row].goneTick == 0) ++live;
+            }
+        });
+        return live;
     }
 
     /** @return how many players the server holds: entities owned by a connection */
@@ -423,11 +439,12 @@ int main()
         });
         Check("the server drops to one connection and one player", aGone && CountPlayers(serverWorld) == 1);
         Check("A's player is gone from the server", !serverWorld.DoesEntityExist(EntityFromName(nameA)));
+        /* The apply only marks a gone replica. DestroyGoneReplicasSystem destroys it later, in the delayed view */
         const bool copyGone = Pump(library, {server.get(), clientB.get()}, [&]
         {
-            return CountMatching(clientB->world, COMPONENTS::MaskOf<ServerEntityComponent>()) == 1;
+            return CountLiveReplicas(clientB->world) == 1;
         });
-        Check("client B's copy of A's player is destroyed, leaving one copy", copyGone);
+        Check("client B marks its copy of A's player gone, leaving one live copy", copyGone);
         Check("the server logged one leave", server->Count(" left (") == 1);
 
         std::cout << "\nTEST CASE: client B leaves\n";

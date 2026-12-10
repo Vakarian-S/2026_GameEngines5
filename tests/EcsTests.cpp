@@ -28,6 +28,8 @@
 #include "core/DrawList.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/LifespanSystem.h"
+#include "core/systems/StorePreviousStepTransformSystem.h"
+#include "core/time/FixedStepAlpha.h"
 #include "game/Components.h"
 #include "game/systems/BossDeathSystem.h"
 #include "ecs/Archetype.h"
@@ -1788,6 +1790,32 @@ int main()
     fixedStep.Add(0.016f);
     Check("a reset drops the time left over", countSteps() == 0);
 
+    std::cout << "\n-- fixed step alpha --\n";
+    {
+        FixedStep alphaStep;
+        Check("a new clock has an alpha of 0", alphaStep.Alpha() == 0.0f);
+
+        alphaStep.Add(FixedStep::kFixedTimeStep * 0.5f);
+        Check("half a step left over gives an alpha of 0.5",
+              alphaStep.Alpha() > 0.4999f && alphaStep.Alpha() < 0.5001f);
+
+        alphaStep.Reset();
+        Check("a reset puts the alpha back to 0", alphaStep.Alpha() == 0.0f);
+
+        /* Frame times from 1 ms to 50 ms; after each loop, less than one step may be left */
+        bool alwaysBelowOne = true;
+        bool neverNegative = true;
+        for (int frame = 0; frame < 500; ++frame)
+        {
+            alphaStep.Add(0.001f + 0.049f * static_cast<float>((frame * 37) % 100) / 100.0f);
+            while (alphaStep.TakeStep()) {}
+            alwaysBelowOne = alwaysBelowOne && alphaStep.Alpha() < 1.0f;
+            neverNegative = neverNegative && alphaStep.Alpha() >= 0.0f;
+        }
+        Check("after the step loop the alpha is always below 1, over 500 uneven frames", alwaysBelowOne);
+        Check("and never below 0", neverNegative);
+    }
+
     std::cout << "\n-- frame time stats --\n";
 
     /* One 240 Hz frame in nanoseconds: 240 of them make 1 second and 80 ns */
@@ -2010,12 +2038,78 @@ int main()
 
         DrawList drawList;
         drawWorld.GetResources().Insert<DrawListTarget>(DrawListTarget{&drawList});
+        drawWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.0f});
         drawRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
 
         const auto shadowCasters = std::count_if(drawList.begin(), drawList.end(),
                                                  [](const DrawItem& item) { return item.castsShadow; });
         Check("both renderables make a draw item", drawList.size() == 2);
         Check("a renderable casts a shadow unless told not to", shadowCasters == 1);
+    }
+
+    std::cout << "\n-- StorePreviousStepTransformSystem --\n";
+    {
+        World storeWorld;
+        SystemRegistry storeRegistry(storeWorld);
+        storeRegistry.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(storeWorld));
+
+        const TransformComponent current{.position = MATH::Vec3(1.0f, 2.0f, 3.0f), .scale = MATH::Vec3(2.0f, 2.0f, 2.0f)};
+        const Entity optedIn = storeWorld.CreateEntity(current, PreviousStepTransformComponent{});
+        storeRegistry.RunPhase(Phase::Fixed, 1.0f / 60.0f);
+
+        const TransformComponent& stored = storeWorld.GetComponent<PreviousStepTransformComponent>(optedIn)->transform;
+        Check("the run copies the position into the previous step",
+              stored.position.x == 1.0f && stored.position.y == 2.0f && stored.position.z == 3.0f);
+        Check("and the scale", stored.scale.x == 2.0f && stored.scale.y == 2.0f && stored.scale.z == 2.0f);
+
+        storeWorld.GetComponent<TransformComponent>(optedIn)->position.x = 5.0f;
+        Check("a move after the run leaves the previous step behind",
+              storeWorld.GetComponent<PreviousStepTransformComponent>(optedIn)->transform.position.x == 1.0f);
+        storeRegistry.RunPhase(Phase::Fixed, 1.0f / 60.0f);
+        Check("the next run catches it up",
+              storeWorld.GetComponent<PreviousStepTransformComponent>(optedIn)->transform.position.x == 5.0f);
+    }
+
+    std::cout << "\n-- DrawRenderablesSystem blends opted-in entities by the alpha --\n";
+    {
+        World blendWorld;
+        SystemRegistry blendRegistry(blendWorld);
+        blendRegistry.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(blendWorld));
+
+        /* The opted-in entity was at x = 0 last step and is at x = 4 now; the plain one is at x = 8 */
+        blendWorld.CreateEntity(TransformComponent{.position = MATH::Vec3(4.0f, 0.0f, 0.0f)},
+                                PreviousStepTransformComponent{},
+                                RenderableComponent{MeshHandle{}, MaterialHandle{}});
+        blendWorld.CreateEntity(TransformComponent{.position = MATH::Vec3(8.0f, 0.0f, 0.0f)},
+                                RenderableComponent{MeshHandle{}, MaterialHandle{}});
+
+        DrawList drawList;
+        blendWorld.GetResources().Insert<DrawListTarget>(DrawListTarget{&drawList});
+
+        /* Element 12 of the model matrix is its x translation */
+        const auto hasItemAtX = [&drawList](const float x)
+        {
+            return std::any_of(drawList.begin(), drawList.end(), [x](const DrawItem& item)
+            {
+                return item.transform[12] > x - 0.0001f && item.transform[12] < x + 0.0001f;
+            });
+        };
+
+        blendWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.25f});
+        blendRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
+        Check("both entities make one draw item each", drawList.size() == 2);
+        Check("alpha 0.25 draws the opted-in entity a quarter of the way, at x = 1", hasItemAtX(1.0f));
+        Check("the plain entity draws raw, at x = 8", hasItemAtX(8.0f));
+
+        drawList.clear();
+        blendWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.0f});
+        blendRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
+        Check("alpha 0 draws the previous step, at x = 0", hasItemAtX(0.0f) && hasItemAtX(8.0f));
+
+        drawList.clear();
+        blendWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 1.0f});
+        blendRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
+        Check("alpha 1 draws the current step, at x = 4", hasItemAtX(4.0f) && hasItemAtX(8.0f));
     }
 
     std::cout << "\n" << (failures ? Fail : Pass)

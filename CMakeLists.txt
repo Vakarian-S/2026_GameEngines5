@@ -395,6 +395,8 @@ add_executable(EcsTests
         include/game/systems/BossDeathSystem.h
         src/core/systems/DrawRenderablesSystem.cpp
         include/core/systems/DrawRenderablesSystem.h
+        src/core/systems/StorePreviousStepTransformSystem.cpp
+        include/core/systems/StorePreviousStepTransformSystem.h
         ${ECS_SOURCES}
         ${ECS_HEADERS}
 )
@@ -459,8 +461,9 @@ ge5_apply_common_settings(MessageTests)
 
 # ============================== ReplicationTests ==============================
 #
-# The client side of replication: ServerEntityMap and the snapshot apply, and later the tick
-# check. The ECS and the net messages with no GNS, so this builds for both platforms.
+# The client side of replication: ServerEntityMap, the snapshot apply, the interpolation clock
+# and its systems, and the --fake-network flag that check-interpolation.ps1 passes to a client.
+# The ECS and the net messages with no GNS, so this builds for both platforms.
 
 add_executable(ReplicationTests
         tests/ReplicationTests.cpp
@@ -468,6 +471,20 @@ add_executable(ReplicationTests
         include/game/ServerEntityMap.h
         src/game/systems/ApplySnapshotSystem.cpp
         include/game/systems/ApplySnapshotSystem.h
+        src/game/ServerTransformHistory.cpp
+        include/game/ServerTransformHistory.h
+        src/net/SnapshotInterpolationClock.cpp
+        include/net/SnapshotInterpolationClock.h
+        src/game/systems/AdvanceInterpolationTickSystem.cpp
+        include/game/systems/AdvanceInterpolationTickSystem.h
+        src/game/systems/InterpolateReplicasSystem.cpp
+        include/game/systems/InterpolateReplicasSystem.h
+        src/game/systems/ShowSpawnedReplicasSystem.cpp
+        include/game/systems/ShowSpawnedReplicasSystem.h
+        src/game/systems/DestroyGoneReplicasSystem.cpp
+        include/game/systems/DestroyGoneReplicasSystem.h
+        src/app/NetworkArguments.cpp
+        include/app/NetworkArguments.h
         ${ECS_SOURCES}
         ${ECS_HEADERS}
 )

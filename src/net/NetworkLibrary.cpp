@@ -75,3 +75,17 @@ std::span<const NET::ConnectionEvent> NET::NetworkLibrary::PollConnectionEvents(
     SteamNetworkingSockets()->RunCallbacks();
     return events;
 }
+
+void NET::NetworkLibrary::SetFakeNetwork(const std::int32_t lagMs, const float jitterAverageMs, const float jitterMaxMs,
+                                         const float lossPercent)
+{
+    ISteamNetworkingUtils* utils = SteamNetworkingUtils();
+    const bool set =
+        utils->SetGlobalConfigValueInt32(k_ESteamNetworkingConfig_FakePacketLag_Recv, lagMs) &&
+        utils->SetGlobalConfigValueFloat(k_ESteamNetworkingConfig_FakePacketJitter_Recv_Avg, jitterAverageMs) &&
+        utils->SetGlobalConfigValueFloat(k_ESteamNetworkingConfig_FakePacketJitter_Recv_Max, jitterMaxMs) &&
+        /* GNS jitters only some packets by default. Jitter them all, so the average is the one given */
+        utils->SetGlobalConfigValueFloat(k_ESteamNetworkingConfig_FakePacketJitter_Recv_Pct, 100.0f) &&
+        utils->SetGlobalConfigValueFloat(k_ESteamNetworkingConfig_FakePacketLoss_Recv, lossPercent);
+    if (!set) throw std::runtime_error("GameNetworkingSockets refused a fake network setting");
+}

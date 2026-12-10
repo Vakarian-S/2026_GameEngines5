@@ -14,6 +14,11 @@ bool FixedStep::TakeStep()
     return true;
 }
 
+float FixedStep::Alpha() const
+{
+    return accumulator / kFixedTimeStep;
+}
+
 void FixedStep::Reset()
 {
     accumulator = 0.0f;

@@ -79,3 +79,12 @@ struct LifespanComponent
 {
     std::uint64_t ticksLeft;
 };
+
+/**
+ * Stores the Transform Component of the entity on the previous Step, used by render interpolation for drawing between fixed steps
+ * @remarks @c DOCS::RenderInterpolation
+ */
+struct PreviousStepTransformComponent
+{
+    TransformComponent transform;
+};

@@ -14,16 +14,19 @@ namespace NET
     {
         return static_cast<std::int32_t>(a - b) > 0;
     }
-
+    
+    
     /**
-     * Client only \n The server tick of the last snapshot the client applied, and how many it skipped as old.
-     * A reconnect must reset it, because a new server starts again at tick 1
+     * @par Client Only
+     * Tracks the highest server tick the client has received in a snapshot.
+     * @warning Reset this max on server change
+     * @remarks @c DOCS::Resource
      */
-    struct LastSnapshotTick
+    struct MaxSnapshotTick
     {
-        /** Server tick of the last applied snapshot. 0 means none yet, since server ticks start at 1 */
-        std::uint32_t lastAppliedTick = 0;
-        /** Snapshots skipped because their tick was not newer than lastAppliedTick, for E8's stats line */
+        /** Highest server tick received in any snapshot so far. 0 means no snapshot has arrived yet */
+        std::uint32_t maxServerTick = 0;
+        /** Number of snapshots thrown away for being older than the interpolation delay allows. */
         std::uint32_t droppedOld = 0;
     };
 }

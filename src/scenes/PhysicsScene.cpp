@@ -7,6 +7,7 @@
 #include "physics/systems/DrawCollidersSystem.h"
 #include "utils/Profiler.h"
 #include "core/InputState.h"
+#include "core/systems/StorePreviousStepTransformSystem.h"
 #include "physics/RigidBody.h"
 #include "physics/systems/ApplyForcesSystem.h"
 #include "physics/systems/DrawGrabLineSystem.h"
@@ -39,9 +40,10 @@ bool PhysicsScene::OnCreate(AssetLoader& assetLoader)
         .albedo = skullTexture, .shininess = 4.0f, .specularStrength = 0.1f
     });
     SpawnShapes();
-    
+
     /* ========== Systems ========== */
     systems.Add(Phase::Update, std::make_unique<PickSystem>(world));
+    systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<ApplyForcesSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<MouseConstraintSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
@@ -87,12 +89,10 @@ void PhysicsScene::HandleEvents(const SDL_Event& sdlEvent)
 void PhysicsScene::SpawnShapes()
 {
     constexpr PHYSICS::BoxColliderComponent cubeCollider{};
+    const TransformComponent cubeTransform{.position = MATH::Vec3(-10.f, 0.5f, 0.f)};
     world.CreateEntity(
-        TransformComponent{
-            .position = MATH::Vec3(
-                -10.f, 0.5f, 0.f
-            )
-        },
+        cubeTransform,
+        PreviousStepTransformComponent{.transform = cubeTransform},
         cubeCollider,
         RenderableComponent{cubeMesh, cubeMaterial},
         PHYSICS::VelocityComponent{},
@@ -103,13 +103,15 @@ void PhysicsScene::SpawnShapes()
                 cubeCollider, 1.0f, MATH::Vec3(1.0f, 1.0f, 1.0f))
         }
     );
-    
+
+    const TransformComponent cubeTransform2 = {
+        .position = MATH::Vec3(6.f, 0.5f, 0.f),
+        .scale = MATH::Vec3(1.0f, 1.0f, 1.0f),
+        .orientation = MATH::QMath::angleAxisRotation(30.0f, MATH::Vec3(0.0f, 0.0f, 1.0f))
+    };
     world.CreateEntity(
-        TransformComponent{
-            .position = MATH::Vec3(6.f, 0.5f, 0.f),
-            .scale = MATH::Vec3(1.0f, 1.0f, 1.0f),
-            .orientation = MATH::QMath::angleAxisRotation(30.0f, MATH::Vec3(0.0f, 0.0f, 1.0f))
-        },
+        cubeTransform2,
+        PreviousStepTransformComponent{.transform = cubeTransform2},
         cubeCollider,
         RenderableComponent{cubeMesh, cubeMaterial},
         PHYSICS::VelocityComponent{},
@@ -119,10 +121,12 @@ void PhysicsScene::SpawnShapes()
             .inertiaTensor = PHYSICS::InertiaTensor(cubeCollider, 1.0f, MATH::Vec3(1.0f, 1.0f, 1.0f))
         }
     );
-    
+
     constexpr PHYSICS::SphereColliderComponent sphereCollider{.radius = 1.3f};
+    const TransformComponent mario1Transform{.position = MATH::Vec3(-6.f, 1.3f, 0.f)};
     world.CreateEntity(
-        TransformComponent{.position = MATH::Vec3(-6.f, 1.3f, 0.f)},
+        mario1Transform,
+        PreviousStepTransformComponent{.transform = mario1Transform},
         sphereCollider,
         RenderableComponent{marioMesh, marioMaterial},
         PHYSICS::VelocityComponent{},
@@ -132,10 +136,12 @@ void PhysicsScene::SpawnShapes()
             .inertiaTensor = PHYSICS::InertiaTensor(sphereCollider, 1.f, MATH::Vec3(1.f, 1.f, 1.f))
         }
     );
-    
+
     constexpr PHYSICS::CapsuleColliderComponent capsuleCollider{0.6f, 0.7f};
+    const TransformComponent mario2Transform{.position = MATH::Vec3(-2.f, 1.3f, 0.f)};
     world.CreateEntity(
-        TransformComponent{.position = MATH::Vec3(-2.f, 1.3f, 0.f)},
+        mario2Transform,
+        PreviousStepTransformComponent{.transform = mario2Transform},
         capsuleCollider,
         RenderableComponent{marioMesh, marioMaterial},
         PHYSICS::VelocityComponent{},
@@ -145,10 +151,12 @@ void PhysicsScene::SpawnShapes()
             .inertiaTensor = PHYSICS::InertiaTensor(capsuleCollider, 1.f, MATH::Vec3(1.f, 1.f, 1.f))
         }
     );
-    
+
     constexpr PHYSICS::CylinderColliderComponent cylinderCollider{0.7f, 1.3f};
+    const TransformComponent mario3Transform{.position = MATH::Vec3(2.f, 1.3f, 0.f)};
     world.CreateEntity(
-        TransformComponent{.position = MATH::Vec3(2.f, 1.3f, 0.f)},
+        mario3Transform,
+        PreviousStepTransformComponent{.transform = mario3Transform},
         cylinderCollider,
         RenderableComponent{marioMesh, marioMaterial},
         PHYSICS::VelocityComponent{},
@@ -158,9 +166,11 @@ void PhysicsScene::SpawnShapes()
             .inertiaTensor = PHYSICS::InertiaTensor(cylinderCollider, 1.f, MATH::Vec3(1.f, 1.f, 1.f))
         }
     );
-    
+
+    const TransformComponent mario4Transform{.position = MATH::Vec3(11.f, 2.6f, 0.f), .scale = MATH::Vec3(2.0f, 2.0f, 2.0f)};
     world.CreateEntity(
-        TransformComponent{.position = MATH::Vec3(11.f, 2.6f, 0.f), .scale = MATH::Vec3(2.0f, 2.0f, 2.0f)},
+        mario4Transform,
+        PreviousStepTransformComponent{.transform = mario4Transform},
         sphereCollider,
         RenderableComponent{marioMesh, marioMaterial},
         PHYSICS::VelocityComponent{},

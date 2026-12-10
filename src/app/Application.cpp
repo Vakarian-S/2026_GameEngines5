@@ -14,7 +14,9 @@
 #include "core/Camera.h"
 #include "app/SceneIndex.h"
 #include "core/PresentMode.h"
+#include "core/time/FixedStepAlpha.h"
 #include "core/time/FixedTickCount.h"
+#include "core/time/SnapshotInterpolationEnabled.h"
 #include "ecs/Phase.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
@@ -39,7 +41,12 @@ Application::Application(const int argc, char* argv[]) :
     frameMemory(frameArena)
 {
     /* Before the first scene starts, so a client scene can connect in OnCreate */
-    if (networkSettings.role == NetworkRole::Client) networkLibrary.emplace();
+    if (networkSettings.role == NetworkRole::Client)
+    {
+        networkLibrary.emplace();
+        if (const auto& fake = networkSettings.fakeNetwork)
+            networkLibrary->SetFakeNetwork(fake->lagMs, fake->jitterAverageMs, fake->jitterMaxMs, fake->lossPercent);
+    }
     PrintNetworkSettings(networkSettings);
     const std::size_t sceneIndex = PickScene(argc, argv);
     /*
@@ -166,6 +173,10 @@ void Application::Run()
                     FixedStep::kFixedTimeStep
                 );
             }
+            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<FixedStepAlpha>(
+                {.alpha = fixedStep.Alpha()});
+            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<SnapshotInterpolationEnabled>(
+                {.on = isSnapshotInterpolationEnabled});
             systems.RunPhase(
                 Phase::Update,
                 timer.GetDeltaTime()
@@ -274,6 +285,15 @@ void Application::HandleEvent(const SDL_Event& event)
     {
         renderer.SetShadows(!renderer.GetShadowsEnabled());
         std::cout << "shadows enabled: " << (renderer.GetShadowsEnabled() ? "On" : "Off") << "\n";
+        return;
+    }
+
+    /* Ctrl+I switches the snapshot interpolation on/off */
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_I && (event.key.mod
+        & SDL_KMOD_CTRL) != 0)
+    {
+        isSnapshotInterpolationEnabled = !isSnapshotInterpolationEnabled;
+        std::cout << "Snapshot Interpolation: " << (isSnapshotInterpolationEnabled ? "On" : "Off") << "\n";
         return;
     }
 

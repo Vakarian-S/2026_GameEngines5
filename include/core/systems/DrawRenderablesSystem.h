@@ -14,6 +14,8 @@ public:
     void Run(const SystemContext& context) override;
 
 private:
-    /** Every entity with a TransformComponent and a RenderableComponent */
-    Query drawables;
+    /** Every entity with a TransformComponent and a RenderableComponent but no PreviousStepTransformComponent */
+    Query raw;
+    /** Every entity with a TransformComponent, a RenderableComponent, and a PreviousStepTransformComponent */
+    Query renderInterpolated;
 };

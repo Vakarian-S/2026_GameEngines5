@@ -32,6 +32,12 @@ namespace NET
          */
         std::span<const ConnectionEvent> PollConnectionEvents();
 
+        /**
+        * Delays, jitters and drops the packets this program receives, so loopback behaves like a real
+        * network. GNS applies it to every connection in the program. Throws when GNS refuses a value
+        */
+        void SetFakeNetwork(std::int32_t lagMs, float jitterAverageMs, float jitterMaxMs, float lossPercent);
+
     private:
         /** Filled by GNS's status callback while PollConnectionEvents runs */
         std::vector<ConnectionEvent> events;
