@@ -183,14 +183,14 @@ configuration (2026-12-04):
   count too big or too small for its bytes, a count of 65,535 in 7 bytes, and a cut header
 - `PeekMessageType` knowing types 1 to 6
 
-`ReplicationTests` compiles the ECS, `ServerEntityMap`, `ApplySnapshotSystem`,
+`ReplicationTests` compiles the ECS, `ServerEntityMap`, `ClientApplySnapshotSystem`,
 `ServerTransformHistory`, `SnapshotInterpolationClock`, the four client systems and
 `NetworkArguments.cpp`, and links `MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client`
 helper builds a client World the way `BossFightScene` does: the snapshot inbox, `ServerEntityMap`,
-`MaxSnapshotTick`, a `KindVisualTable` with empty renderables, and `ApplySnapshotSystem` in Update.
+`MaxSnapshotTick`, a `KindVisualTable` with empty renderables, and `ClientApplySnapshotSystem` in Update.
 `Client(true)` also inserts the clock, `ClientReplicationStats` and `SnapshotInterpolationEnabled`, and
-adds `AdvanceInterpolationTickSystem`, `InterpolateReplicasSystem`, `ShowSpawnedReplicasSystem` and
-`DestroyGoneReplicasSystem` in the scene's order. Each `Frame` puts snapshots in the inbox by hand and
+adds `ClientAdvanceInterpolationClockSystem`, `ClientInterpolateReplicasSystem`, `ClientShowSpawnedReplicasSystem` and
+`ClientDestroyGoneReplicasSystem` in the scene's order. Each `Frame` puts snapshots in the inbox by hand and
 runs Update with its playback at 1/60 s. A `ClockRun` runs the clock alone, frame by frame, against a
 fixed-seed schedule of latency and loss. It runs 158 checks in every configuration (2026-12-09):
 - `IsNewerTick`, both ways across the `u32` wrap
@@ -211,12 +211,12 @@ fixed-seed schedule of latency and loss. It runs 158 checks in every configurati
 
 `NetTests` runs a server World and two client Worlds in one program, over loopback on port 27098,
 each built the way `BossFightScene` builds it, minus the fight systems:
-- the server runs `GNSServerConnectionEventSystem`, `ServerNetMessageReceiveSystem`,
-  `AuthorizeAndCreatePlayerEntitiesSystem`, `PlayerCommandFromClientSystem` and, last,
-  `SnapshotSendSystem`. The test sets `FixedTickCount` before each server tick, as the application
+- the server runs `ServerHandleConnectionEventsSystem`, `ServerReceiveNetMessagesSystem`,
+  `ServerAuthorizeAndCreatePlayerEntitiesSystem`, `ServerApplyInputSystem` and, last,
+  `ServerSendSnapshotSystem`. The test sets `FixedTickCount` before each server tick, as the application
   does.
-- each client runs `GNSClientConnectionEventSystem`, `ClientNetMessageReceiveSystem` and
-  `ApplySnapshotSystem`, with the resources the scene inserts. No interpolation clock runs, so its
+- each client runs `ClientHandleConnectionEventsSystem`, `ClientReceiveNetMessagesSystem` and
+  `ClientApplySnapshotSystem`, with the resources the scene inserts. No interpolation clock runs, so its
   replicas stay hidden, and the checks count replicas instead of drawn entities.
 
 Every World gets every connection event, as the applications hand them over, and each World's prints

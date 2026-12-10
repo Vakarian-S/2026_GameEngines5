@@ -9,33 +9,33 @@
 #include "core/InputState.h"
 #include "core/NetworkSettings.h"
 #include "core/systems/DrawRenderablesSystem.h"
-#include "core/systems/LifespanSystem.h"
+#include "core/systems/ExpireLifespansSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
 #include "game/KindVisualTable.h"
 #include "game/ClientReplicationStats.h"
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
-#include "game/systems/AdvanceInterpolationTickSystem.h"
-#include "game/systems/ApplySnapshotSystem.h"
-#include "game/systems/GNSServerConnectionEventSystem.h"
-#include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
-#include "game/systems/BossDeathSystem.h"
-#include "game/systems/FigureEightPathSystem.h"
+#include "game/systems/netcode/client/ClientAdvanceInterpolationClockSystem.h"
+#include "game/systems/netcode/client/ClientApplySnapshotSystem.h"
+#include "game/systems/netcode/server/ServerHandleConnectionEventsSystem.h"
+#include "game/systems/netcode/server/ServerAuthorizeAndCreatePlayerEntitiesSystem.h"
+#include "game/systems/DestroyDeadEntitiesSystem.h"
+#include "game/systems/MoveAlongFigureEightSystem.h"
 #include "game/systems/ClampToArenaSystem.h"
-#include "game/systems/ClientNetMessageReceiveSystem.h"
-#include "game/systems/DestroyGoneReplicasSystem.h"
-#include "game/systems/GNSClientConnectionEventSystem.h"
-#include "game/systems/InterpolateReplicasSystem.h"
-#include "game/systems/LocalPlayerCommandSystem.h"
-#include "game/systems/PlayerCommandFromClientSystem.h"
-#include "game/systems/PlayerMoveSystem.h"
-#include "game/systems/ProjectileHitSystem.h"
-#include "game/systems/SendInputNetMessageSystem.h"
-#include "game/systems/ServerNetMessageReceiveSystem.h"
-#include "game/systems/ShootSystem.h"
-#include "game/systems/ShowSpawnedReplicasSystem.h"
-#include "game/systems/SnapshotSendSystem.h"
+#include "game/systems/netcode/client/ClientReceiveNetMessagesSystem.h"
+#include "game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h"
+#include "game/systems/netcode/client/ClientHandleConnectionEventsSystem.h"
+#include "game/systems/netcode/client/ClientInterpolateReplicasSystem.h"
+#include "game/systems/ApplyLocalInputSystem.h"
+#include "game/systems/netcode/server/ServerApplyInputSystem.h"
+#include "game/systems/MovePlayersSystem.h"
+#include "game/systems/ApplyProjectileHitsSystem.h"
+#include "game/systems/netcode/client/ClientSendInputSystem.h"
+#include "game/systems/netcode/server/ServerReceiveNetMessagesSystem.h"
+#include "game/systems/FireGunsSystem.h"
+#include "game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h"
+#include "game/systems/netcode/server/ServerSendSnapshotSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
 #include "net/NetMessageInbox.h"
@@ -214,10 +214,10 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         world.GetResources().Insert<NET::ConnectionEventQueue>();
         world.GetResources().Insert<NET::NetMessageInbox<NET::RequestConnectionNetMessage>>();
         world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
-        systems.Add(Phase::Fixed, std::make_unique<GNSServerConnectionEventSystem>(world, kMaxPlayers));
-        systems.Add(Phase::Fixed, std::make_unique<ServerNetMessageReceiveSystem>());
-        systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(world, kPlayerSpawn));
-        systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ServerHandleConnectionEventsSystem>(world, kMaxPlayers));
+        systems.Add(Phase::Fixed, std::make_unique<ServerReceiveNetMessagesSystem>());
+        systems.Add(Phase::Fixed, std::make_unique<ServerAuthorizeAndCreatePlayerEntitiesSystem>(world, kPlayerSpawn));
+        systems.Add(Phase::Fixed, std::make_unique<ServerApplyInputSystem>(world));
     }
     else if (network.role == NetworkRole::Client)
     {
@@ -240,15 +240,15 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
             }
         });
 
-        systems.Add(Phase::Update, std::make_unique<GNSClientConnectionEventSystem>(world));
-        systems.Add(Phase::Update, std::make_unique<ClientNetMessageReceiveSystem>());
+        systems.Add(Phase::Update, std::make_unique<ClientHandleConnectionEventsSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientReceiveNetMessagesSystem>());
         /* Right after the sorter, which clears the inbox each frame */
-        systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(world));
-        systems.Add(Phase::Update, std::make_unique<AdvanceInterpolationTickSystem>());
-        systems.Add(Phase::Update, std::make_unique<InterpolateReplicasSystem>(world));
-        systems.Add(Phase::Update, std::make_unique<ShowSpawnedReplicasSystem>(world));
-        systems.Add(Phase::Update, std::make_unique<DestroyGoneReplicasSystem>(world));
-        systems.Add(Phase::Fixed, std::make_unique<SendInputNetMessageSystem>());
+        systems.Add(Phase::Update, std::make_unique<ClientApplySnapshotSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientAdvanceInterpolationClockSystem>());
+        systems.Add(Phase::Update, std::make_unique<ClientInterpolateReplicasSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientShowSpawnedReplicasSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientDestroyGoneReplicasSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ClientSendInputSystem>());
     }
 
     /* ======== Systems ======== */
@@ -258,22 +258,22 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     }
     if (network.role != NetworkRole::Client)
     {
-        systems.Add(Phase::Fixed, std::make_unique<FigureEightPathSystem>(world));
-        systems.Add(Phase::Fixed, std::make_unique<PlayerMoveSystem>(world, kPlayerSpeed));
+        systems.Add(Phase::Fixed, std::make_unique<MoveAlongFigureEightSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<MovePlayersSystem>(world, kPlayerSpeed));
         systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
         systems.Add(Phase::Fixed, std::make_unique<ClampToArenaSystem>(world, kArenaHalfWidth, kArenaHalfDepth));
-        systems.Add(Phase::Fixed, std::make_unique<ShootSystem>(world));
-        systems.Add(Phase::Fixed, std::make_unique<LifespanSystem>(world));
-        systems.Add(Phase::Fixed, std::make_unique<ProjectileHitSystem>(world));
-        systems.Add(Phase::Fixed, std::make_unique<BossDeathSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<FireGunsSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ExpireLifespansSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ApplyProjectileHitsSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<DestroyDeadEntitiesSystem>(world));
     }
     if (network.role == NetworkRole::Server)
     {
-        systems.Add(Phase::Fixed, std::make_unique<SnapshotSendSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ServerSendSnapshotSystem>(world));
     }
     if (network.role == NetworkRole::Offline)
     {
-        systems.Add(Phase::Update, std::make_unique<LocalPlayerCommandSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ApplyLocalInputSystem>(world));
     }
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
     drawColliders = systems.Add(Phase::Extract, std::make_unique<DrawCollidersSystem>(world));

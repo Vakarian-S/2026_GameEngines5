@@ -389,10 +389,10 @@ add_executable(EcsTests
         src/core/time/FrameTimeStats.cpp
         include/core/time/FrameTimeStats.h
         include/core/TimestampMath.h
-        src/core/systems/LifespanSystem.cpp
-        include/core/systems/LifespanSystem.h
-        src/game/systems/BossDeathSystem.cpp
-        include/game/systems/BossDeathSystem.h
+        src/core/systems/ExpireLifespansSystem.cpp
+        include/core/systems/ExpireLifespansSystem.h
+        src/game/systems/DestroyDeadEntitiesSystem.cpp
+        include/game/systems/DestroyDeadEntitiesSystem.h
         src/core/systems/DrawRenderablesSystem.cpp
         include/core/systems/DrawRenderablesSystem.h
         src/core/systems/StorePreviousStepTransformSystem.cpp
@@ -469,20 +469,20 @@ add_executable(ReplicationTests
         tests/ReplicationTests.cpp
         src/game/ServerEntityMap.cpp
         include/game/ServerEntityMap.h
-        src/game/systems/ApplySnapshotSystem.cpp
-        include/game/systems/ApplySnapshotSystem.h
+        src/game/systems/netcode/client/ClientApplySnapshotSystem.cpp
+        include/game/systems/netcode/client/ClientApplySnapshotSystem.h
         src/game/ServerTransformHistory.cpp
         include/game/ServerTransformHistory.h
         src/net/SnapshotInterpolationClock.cpp
         include/net/SnapshotInterpolationClock.h
-        src/game/systems/AdvanceInterpolationTickSystem.cpp
-        include/game/systems/AdvanceInterpolationTickSystem.h
-        src/game/systems/InterpolateReplicasSystem.cpp
-        include/game/systems/InterpolateReplicasSystem.h
-        src/game/systems/ShowSpawnedReplicasSystem.cpp
-        include/game/systems/ShowSpawnedReplicasSystem.h
-        src/game/systems/DestroyGoneReplicasSystem.cpp
-        include/game/systems/DestroyGoneReplicasSystem.h
+        src/game/systems/netcode/client/ClientAdvanceInterpolationClockSystem.cpp
+        include/game/systems/netcode/client/ClientAdvanceInterpolationClockSystem.h
+        src/game/systems/netcode/client/ClientInterpolateReplicasSystem.cpp
+        include/game/systems/netcode/client/ClientInterpolateReplicasSystem.h
+        src/game/systems/netcode/client/ClientShowSpawnedReplicasSystem.cpp
+        include/game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h
+        src/game/systems/netcode/client/ClientDestroyGoneReplicasSystem.cpp
+        include/game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h
         src/app/NetworkArguments.cpp
         include/app/NetworkArguments.h
         ${ECS_SOURCES}
@@ -502,14 +502,14 @@ if (GE5_PLATFORM STREQUAL "x64")
     add_executable(NetTests
             tests/NetTests.cpp
             ${NET_SOURCES}
-            src/game/systems/GNSServerConnectionEventSystem.cpp
-            src/game/systems/AuthorizeAndCreatePlayerEntitiesSystem.cpp
-            src/game/systems/ServerNetMessageReceiveSystem.cpp
-            src/game/systems/GNSClientConnectionEventSystem.cpp
-            src/game/systems/ClientNetMessageReceiveSystem.cpp
-            src/game/systems/PlayerCommandFromClientSystem.cpp
-            src/game/systems/SnapshotSendSystem.cpp
-            src/game/systems/ApplySnapshotSystem.cpp
+            src/game/systems/netcode/server/ServerHandleConnectionEventsSystem.cpp
+            src/game/systems/netcode/server/ServerAuthorizeAndCreatePlayerEntitiesSystem.cpp
+            src/game/systems/netcode/server/ServerReceiveNetMessagesSystem.cpp
+            src/game/systems/netcode/client/ClientHandleConnectionEventsSystem.cpp
+            src/game/systems/netcode/client/ClientReceiveNetMessagesSystem.cpp
+            src/game/systems/netcode/server/ServerApplyInputSystem.cpp
+            src/game/systems/netcode/server/ServerSendSnapshotSystem.cpp
+            src/game/systems/netcode/client/ClientApplySnapshotSystem.cpp
             src/game/ServerEntityMap.cpp
             src/game/PlayerCommand.cpp
             ${ECS_SOURCES}

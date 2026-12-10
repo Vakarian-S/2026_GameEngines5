@@ -9,7 +9,7 @@
 #include "core/AssetLoader.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "game/Components.h"
-#include "game/systems/DamageSystem.h"
+#include "game/systems/ToggleHitTagSystem.h"
 #include "game/systems/WrapIntoBoxSystem.h"
 #include "physics/Components.h"
 #include "physics/systems/UpdatePositionSystem.h"
@@ -79,7 +79,7 @@ bool Scene0::OnCreate(AssetLoader& assetLoader)
 
         systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
         systems.Add(Phase::Fixed, std::make_unique<WrapIntoBoxSystem>(world, kBoxHalfWidth));
-        systems.Add(Phase::Update, std::make_unique<DamageSystem>(world, kDamageEvery));
+        systems.Add(Phase::Update, std::make_unique<ToggleHitTagSystem>(world, kDamageEvery));
         systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
     }
     return true;

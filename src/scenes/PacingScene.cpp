@@ -8,7 +8,7 @@
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
-#include "game/systems/LoadSystem.h"
+#include "game/systems/SimulateLoadSystem.h"
 #include "game/systems/SlideRightSystem.h"
 #include "physics/Components.h"
 #include "utils/Profiler.h"
@@ -47,7 +47,7 @@ bool PacingScene::OnCreate(AssetLoader& assetLoader)
                     world, "SlideFixedStepRow", COMPONENTS::MaskOf<FixedStepRowTag>(), kPathLeft, kPathWidth));
     systems.Add(Phase::Update, std::make_unique<SlideRightSystem>(
                     world, "SlideFrameStepRow", COMPONENTS::MaskOf<FrameStepRowTag>(), kPathLeft, kPathWidth));
-    auto load = std::make_unique<LoadSystem>();
+    auto load = std::make_unique<SimulateLoadSystem>();
     loadSystem = load.get();
     systems.Add(Phase::Update, std::move(load));
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));

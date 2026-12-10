@@ -11,9 +11,9 @@
 #include "physics/RigidBody.h"
 #include "physics/systems/ApplyForcesSystem.h"
 #include "physics/systems/DrawGrabLineSystem.h"
-#include "physics/systems/PickSystem.h"
+#include "physics/systems/PickBodiesSystem.h"
 #include "physics/systems/DrawPickRaySystem.h"
-#include "physics/systems/MouseConstraintSystem.h"
+#include "physics/systems/ApplyMouseConstraintSystem.h"
 #include "physics/systems/UpdateOrientationSystem.h"
 #include "physics/systems/UpdatePositionSystem.h"
 
@@ -42,10 +42,10 @@ bool PhysicsScene::OnCreate(AssetLoader& assetLoader)
     SpawnShapes();
 
     /* ========== Systems ========== */
-    systems.Add(Phase::Update, std::make_unique<PickSystem>(world));
+    systems.Add(Phase::Update, std::make_unique<PickBodiesSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<ApplyForcesSystem>(world));
-    systems.Add(Phase::Fixed, std::make_unique<MouseConstraintSystem>(world));
+    systems.Add(Phase::Fixed, std::make_unique<ApplyMouseConstraintSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<UpdateOrientationSystem>(world));
     drawRenderables = systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));

@@ -118,9 +118,19 @@ E3.3.
    not `OneTimeCommands`.
 8. One job per class.
 9. An ECS name ends in what kind of thing it is, as Unreal Mass names its fragments and tags. A
-   system ends in `System` (`ShootSystem`), a component with data in `Component`
+   system ends in `System` (`FireGunsSystem`), a component with data in `Component`
    (`HealthComponent`), and an empty component in `Tag` (`BossTag`). The name in front still
    follows rule 7. The suffix lets a search for one kind find all of it.
+   - **A system name is Verb + Object + `System`:** `MovePlayersSystem`, `DrawCollidersSystem`. A
+     verb alone (`ShootSystem`) or a noun alone (`LifespanSystem`) says too little. Two systems that
+     do the same job use the same verb, such as `ClientSendInputSystem` and `ServerSendSnapshotSystem`.
+   - **A netcode system starts with its side:** `Client` or `Server`, as in
+     `ClientApplySnapshotSystem`. The prefix shows the side wherever the class is named, including
+     scene setup and profiler stats. A system that runs on both sides takes no prefix. No system
+     names a network library, such as GNS.
+   - **Netcode systems live in `game/systems/netcode/client/` and `game/systems/netcode/server/`**,
+     under both `include/` and `src/`.
+   - The name string a system passes to `System(...)` is its class name without `System`.
 
 **Constants**
 

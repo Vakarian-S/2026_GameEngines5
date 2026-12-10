@@ -27,11 +27,11 @@
 #include "core/Components.h"
 #include "core/DrawList.h"
 #include "core/systems/DrawRenderablesSystem.h"
-#include "core/systems/LifespanSystem.h"
+#include "core/systems/ExpireLifespansSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "core/time/FixedStepAlpha.h"
 #include "game/Components.h"
-#include "game/systems/BossDeathSystem.h"
+#include "game/systems/DestroyDeadEntitiesSystem.h"
 #include "ecs/Archetype.h"
 #include "ecs/ChunkPool.h"
 #include "ecs/CommandBuffer.h"
@@ -1984,11 +1984,11 @@ int main()
         Check("every block went back", countingMemory.deallocations == 3);
     }
 
-    std::cout << "\n-- LifespanSystem --\n";
+    std::cout << "\n-- ExpireLifespansSystem --\n";
     {
         World lifespanWorld;
         SystemRegistry lifespanRegistry(lifespanWorld);
-        lifespanRegistry.Add(Phase::Fixed, std::make_unique<LifespanSystem>(lifespanWorld));
+        lifespanRegistry.Add(Phase::Fixed, std::make_unique<ExpireLifespansSystem>(lifespanWorld));
 
         const Entity shortLived = lifespanWorld.CreateEntity(LifespanComponent{.ticksLeft = 3});
         const Entity longLived = lifespanWorld.CreateEntity(LifespanComponent{.ticksLeft = 5});
@@ -2009,11 +2009,11 @@ int main()
         Check("an entity with no lifespan is never destroyed", lifespanWorld.DoesEntityExist(noLifespan));
     }
 
-    std::cout << "\n-- BossDeathSystem --\n";
+    std::cout << "\n-- DestroyDeadEntitiesSystem --\n";
     {
         World deathWorld;
         SystemRegistry deathRegistry(deathWorld);
-        deathRegistry.Add(Phase::Fixed, std::make_unique<BossDeathSystem>(deathWorld));
+        deathRegistry.Add(Phase::Fixed, std::make_unique<DestroyDeadEntitiesSystem>(deathWorld));
 
         const Entity deadBoss = deathWorld.CreateEntity(BossTag{}, HealthComponent{.points = 0});
         const Entity overkilledBoss = deathWorld.CreateEntity(BossTag{}, HealthComponent{.points = -3});

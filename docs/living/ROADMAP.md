@@ -367,7 +367,7 @@ desktop and plays the same frames every time.
 | 1 | Controller support | Effort small (a guess from 2026-09-27). Does not change the ECS |
 
 `PlayerCommandComponent` already holds the game commands (move, aim), written once per frame by
-`LocalPlayerCommandSystem` from `InputState` (PLAN.md, E2.3 and E4.8). A controller writes the same component, so
+`ApplyLocalInputSystem` from `InputState` (PLAN.md, E2.3 and E4.8). A controller writes the same component, so
 no Fixed system changes. dev-notes/physics-scene.md has the input design it builds on.
 
 ## Audio
@@ -401,7 +401,7 @@ Known leftovers in the code, moved from STATE.md on 2026-11-03.
 
 | # | builds | why |
 |---|---|---|
-| 1 | Automated tests for `PickSystem`, `DrawPickRaySystem` and the dangle systems | Nothing runs them automatically. Vakarian checked them by hand on 2026-10-30, 2026-11-02 and 2026-11-03; `PhysicsTests` covers only the math they call |
+| 1 | Automated tests for `PickBodiesSystem`, `DrawPickRaySystem` and the dangle systems | Nothing runs them automatically. Vakarian checked them by hand on 2026-10-30, 2026-11-02 and 2026-11-03; `PhysicsTests` covers only the math they call |
 | 2 | A check that a system's query asks for the components it reads: an assert in `Column`, or a check in the registry | The read mask is only a label. In 4c, a query copied from another system matched archetypes without `PickedComponent`, so `Column<PickedComponent>()` returned null and crashed. It happened again with `AngularVelocityComponent` missing from `ApplyForcesSystem`'s query |
 | 3 | Measure what `PhysicsScene`'s world arena needs | `kWorldArenaBytes` went from 16 KB to 256 KB in 4c without a measurement |
 | 4 | Remove `AssetStore::CreateMesh`'s `std::cout` mesh counts | Leftover debug print |

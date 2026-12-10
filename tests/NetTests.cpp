@@ -37,14 +37,14 @@
 #include "game/KindVisualTable.h"
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
-#include "game/systems/ApplySnapshotSystem.h"
-#include "game/systems/GNSServerConnectionEventSystem.h"
-#include "game/systems/AuthorizeAndCreatePlayerEntitiesSystem.h"
-#include "game/systems/ClientNetMessageReceiveSystem.h"
-#include "game/systems/GNSClientConnectionEventSystem.h"
-#include "game/systems/PlayerCommandFromClientSystem.h"
-#include "game/systems/ServerNetMessageReceiveSystem.h"
-#include "game/systems/SnapshotSendSystem.h"
+#include "game/systems/netcode/client/ClientApplySnapshotSystem.h"
+#include "game/systems/netcode/server/ServerHandleConnectionEventsSystem.h"
+#include "game/systems/netcode/server/ServerAuthorizeAndCreatePlayerEntitiesSystem.h"
+#include "game/systems/netcode/client/ClientReceiveNetMessagesSystem.h"
+#include "game/systems/netcode/client/ClientHandleConnectionEventsSystem.h"
+#include "game/systems/netcode/server/ServerApplyInputSystem.h"
+#include "game/systems/netcode/server/ServerReceiveNetMessagesSystem.h"
+#include "game/systems/netcode/server/ServerSendSnapshotSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
 #include "net/NetMessageInbox.h"
@@ -141,12 +141,12 @@ namespace
         server->world.GetResources().Insert<NET::ServerSocket>(kPort);
         server->world.GetResources().Insert<NET::NetMessageInbox<NET::RequestConnectionNetMessage>>();
         server->world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
-        server->systems.Add(Phase::Fixed, std::make_unique<GNSServerConnectionEventSystem>(server->world, kMaxPlayers));
-        server->systems.Add(Phase::Fixed, std::make_unique<ServerNetMessageReceiveSystem>());
-        server->systems.Add(Phase::Fixed, std::make_unique<AuthorizeAndCreatePlayerEntitiesSystem>(server->world, kPlayerSpawn));
-        server->systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(server->world));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerHandleConnectionEventsSystem>(server->world, kMaxPlayers));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerReceiveNetMessagesSystem>());
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerAuthorizeAndCreatePlayerEntitiesSystem>(server->world, kPlayerSpawn));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerApplyInputSystem>(server->world));
         /* Last, as BossFightScene adds it */
-        server->systems.Add(Phase::Fixed, std::make_unique<SnapshotSendSystem>(server->world));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerSendSnapshotSystem>(server->world));
         return server;
     }
 
@@ -187,9 +187,9 @@ namespace
         client->world.GetResources().Insert<KindVisualTable>(KindVisualTable{.visuals = {{
             {.renderable = {}, .scale = 1.0f}, {.renderable = {}, .scale = 3.0f}, {.renderable = {}, .scale = 0.3f}
         }}});
-        client->systems.Add(Phase::Update, std::make_unique<GNSClientConnectionEventSystem>(client->world));
-        client->systems.Add(Phase::Update, std::make_unique<ClientNetMessageReceiveSystem>());
-        client->systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(client->world));
+        client->systems.Add(Phase::Update, std::make_unique<ClientHandleConnectionEventsSystem>(client->world));
+        client->systems.Add(Phase::Update, std::make_unique<ClientReceiveNetMessagesSystem>());
+        client->systems.Add(Phase::Update, std::make_unique<ClientApplySnapshotSystem>(client->world));
         return client;
     }
 
@@ -439,7 +439,7 @@ int main()
         });
         Check("the server drops to one connection and one player", aGone && CountPlayers(serverWorld) == 1);
         Check("A's player is gone from the server", !serverWorld.DoesEntityExist(EntityFromName(nameA)));
-        /* The apply only marks a gone replica. DestroyGoneReplicasSystem destroys it later, in the delayed view */
+        /* The apply only marks a gone replica. ClientDestroyGoneReplicasSystem destroys it later, in the delayed view */
         const bool copyGone = Pump(library, {server.get(), clientB.get()}, [&]
         {
             return CountLiveReplicas(clientB->world) == 1;
@@ -520,13 +520,13 @@ int main()
             Check("both leave, and the server drops to zero", empty && CountPlayers(serverWorld) == 0);
         }
 
-        std::cout << "\nTEST CASE: PlayerCommandFromClientSystem drops old and repeated inputs, with no GNS\n";
+        std::cout << "\nTEST CASE: ServerApplyInputSystem drops old and repeated inputs, with no GNS\n";
         {
             /* The test fills the inbox itself, so every tick sees the exact order it sets */
             Side side(Phase::Fixed);
             World& world = side.world;
             auto& [entries] = world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
-            side.systems.Add(Phase::Fixed, std::make_unique<PlayerCommandFromClientSystem>(world));
+            side.systems.Add(Phase::Fixed, std::make_unique<ServerApplyInputSystem>(world));
 
             const Entity connection = world.CreateEntity(ConnectionComponent{.gnsConnectionHandle = 1});
             const Entity stranger = world.CreateEntity(ConnectionComponent{.gnsConnectionHandle = 2});

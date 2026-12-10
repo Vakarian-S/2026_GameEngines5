@@ -477,7 +477,11 @@ What it says:
 - Falloff with distance. A light's position only sets its direction, and a far light shines as
   bright as a near one.
 - Tone mapping. Light colours add and clip at 1, so each lighting scheme keeps its total near 1.
-- Lights as entities, Blinn-Phong, normal maps and `.mtl` parsing.
+- Lights as entities, normal maps and `.mtl` parsing.
+- Blinn-Phong. It came later: `phong.frag` now takes the specular from `dot(N, H)`, where `H` is
+  `normalize(L + V)`, instead of `reflect(-L, N)`. The material shininess values stayed as they
+  were, so highlights are wider than before. Multiplying shininess by about 4 gives back the old
+  highlight size.
 - A metal option, where the highlight takes the surface's colour.
 
 **Still in the code after milestone 8:**

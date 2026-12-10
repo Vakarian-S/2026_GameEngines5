@@ -9,7 +9,7 @@
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
 
-class LoadSystem;
+class SimulateLoadSystem;
 
 /**
  * A test scene for frame pacing: two rows of Marios slide right and wrap around. The top row moves
@@ -78,7 +78,7 @@ private:
     /** Moves the pacing scene's camera with user input */
     FlyCameraController flyCameraController;
     /** The load system, kept so Ctrl+H can change its load. The registry owns it */
-    LoadSystem* loadSystem = nullptr;
+    SimulateLoadSystem* loadSystem = nullptr;
     /** The load step in use */
     LoadStep loadStep = LoadStep::Off;
 };

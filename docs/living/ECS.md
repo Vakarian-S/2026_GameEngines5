@@ -285,5 +285,5 @@ exists. Never say "died" for destruction. Conflating these caused confusion twic
 - A component added or removed through the command buffer is not in the world until playback.
 - `SystemRegistry::RunPhase` plays back at the end of each phase. Systems in later phases see
   the change; systems in the same phase never do.
-- `PickSystem` queues `PickedComponent` in Update, so `DrawColliders` draws the yellow wire in the same
+- `PickBodiesSystem` queues `PickedComponent` in Update, so `DrawColliders` draws the yellow wire in the same
   frame's Extract.

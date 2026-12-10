@@ -1,6 +1,6 @@
 /*
  * Tests for the client side of replication: ServerEntityMap now, and IsNewerTick and
- * ApplySnapshotSystem as E5 adds them. Built as their own program.
+ * ClientApplySnapshotSystem as E5 adds them. Built as their own program.
  *
  * They use the ECS and the net messages but no GNS, so this target builds on Win32 as well as x64.
  * EcsTests stays about the ECS itself.
@@ -32,11 +32,11 @@
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
 #include "game/ServerTransformHistory.h"
-#include "game/systems/AdvanceInterpolationTickSystem.h"
-#include "game/systems/ApplySnapshotSystem.h"
-#include "game/systems/DestroyGoneReplicasSystem.h"
-#include "game/systems/InterpolateReplicasSystem.h"
-#include "game/systems/ShowSpawnedReplicasSystem.h"
+#include "game/systems/netcode/client/ClientAdvanceInterpolationClockSystem.h"
+#include "game/systems/netcode/client/ClientApplySnapshotSystem.h"
+#include "game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h"
+#include "game/systems/netcode/client/ClientInterpolateReplicasSystem.h"
+#include "game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerEntity.h"
@@ -81,7 +81,7 @@ namespace
     /** The scale the test's visual table gives a projectile, so a check can tell the kinds apart */
     constexpr float kTestProjectileScale = 0.3f;
 
-    /** A client World as BossFightScene builds one, with ApplySnapshotSystem and its resources, and no GNS */
+    /** A client World as BossFightScene builds one, with ClientApplySnapshotSystem and its resources, and no GNS */
     struct Client
     {
         World world{WorldConfig{64, 64 * 1024}};
@@ -103,15 +103,15 @@ namespace
                 {.renderable = {}, .scale = 3.0f},
                 {.renderable = {}, .scale = kTestProjectileScale},
             }}});
-            systems.Add(Phase::Update, std::make_unique<ApplySnapshotSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<ClientApplySnapshotSystem>(world));
             if (!withClock) return;
             world.GetResources().Insert<NET::SnapshotInterpolationClock>();
             world.GetResources().Insert<ClientReplicationStats>();
             world.GetResources().Insert<SnapshotInterpolationEnabled>();
-            systems.Add(Phase::Update, std::make_unique<AdvanceInterpolationTickSystem>());
-            systems.Add(Phase::Update, std::make_unique<InterpolateReplicasSystem>(world));
-            systems.Add(Phase::Update, std::make_unique<ShowSpawnedReplicasSystem>(world));
-            systems.Add(Phase::Update, std::make_unique<DestroyGoneReplicasSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<ClientAdvanceInterpolationClockSystem>());
+            systems.Add(Phase::Update, std::make_unique<ClientInterpolateReplicasSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<ClientShowSpawnedReplicasSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<ClientDestroyGoneReplicasSystem>(world));
         }
 
         /** @return the client's interpolation clock. Only a client built withClock has one */
@@ -270,7 +270,7 @@ namespace
     }
 
     /**
-     * Runs the interpolation clock the way AdvanceInterpolationTickSystem does, against a server that sends one
+     * Runs the interpolation clock the way ClientAdvanceInterpolationClockSystem does, against a server that sends one
      * snapshot per tick. Server tick base + n leaves at n / 60 s and arrives latency(n) seconds later, or never
      * when lost(n). Each frame raises the max to the newest arrived tick, then advances the clock
      */
@@ -445,7 +445,7 @@ int main()
     constexpr NET::ServerEntity kPlayer{.index = 1, .version = 1};
     constexpr NET::ServerEntity kBoss{.index = 2, .version = 1};
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem creates a hidden replica per entry, with its kind's scale\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem creates a hidden replica per entry, with its kind's scale\n";
     {
         Client client;
         Check("a frame with an empty inbox creates nothing", (client.Frame({}), client.CopyCount() == 0));
@@ -483,7 +483,7 @@ int main()
               bossEntity && !client.world.GetComponent<RenderableComponent>(*bossEntity));
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem writes later snapshots into the history, not the transform\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem writes later snapshots into the history, not the transform\n";
     {
         Client client;
         client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 1.0f, 2.0f, 3.0f)}}});
@@ -502,7 +502,7 @@ int main()
         Check("lastSeenTick rises to 2", client.IdOf(kPlayer) && client.IdOf(kPlayer)->lastSeenTick == 2);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem marks unlisted replicas gone instead of destroying them\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem marks unlisted replicas gone instead of destroying them\n";
     {
         Client client;
         client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f),
@@ -530,10 +530,10 @@ int main()
             playerEntity ? client.world.GetComponent<ServerEntityComponent>(*playerEntity) : nullptr;
         Check("an empty snapshot marks every live replica gone", client.LiveCount() == 0 && playerId &&
               playerId->goneTick == 5);
-        Check("both entities still exist, for DestroyGoneReplicasSystem", client.CopyCount() == 2);
+        Check("both entities still exist, for ClientDestroyGoneReplicasSystem", client.CopyCount() == 2);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem gives a reused server index its own replica\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem gives a reused server index its own replica\n";
     {
         Client client;
         client.Frame({{.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f)}}});
@@ -556,7 +556,7 @@ int main()
               sample && sample->position.x == 8.0f && client.CopyCount() == 2);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem writes every snapshot of a frame, and drops unknown kinds\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem writes every snapshot of a frame, and drops unknown kinds\n";
     {
         Client client;
         client.Frame({
@@ -584,7 +584,7 @@ int main()
         Check("the unknown kind is logged once, not once per snapshot", client.Count("unknown kind 3") == 1);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem lets a late snapshot fill its hole\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem lets a late snapshot fill its hole\n";
     {
         Client client;
         client.Frame({{.tick = 10, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 10.0f, 0.0f, 0.0f)}}});
@@ -604,7 +604,7 @@ int main()
         Check("the late snapshot marks nothing gone", client.LiveCount() == 1);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem drops a snapshot older than the history holds, and counts it\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem drops a snapshot older than the history holds, and counts it\n";
     {
         Client client;
         client.Frame({{.tick = 20, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 20.0f, 0.0f, 0.0f)}}});
@@ -627,7 +627,7 @@ int main()
         Check("a frame with no snapshot counts no drop", client.MaxTick().droppedOld == 1);
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem orders a frame's snapshots by tick, not by arrival\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem orders a frame's snapshots by tick, not by arrival\n";
     {
         Client client;
         /* Unreliable messages can arrive out of order: the newer one first */
@@ -645,7 +645,7 @@ int main()
         Check("the boss, missing from tick 5, gets no replica", !client.CopyOf(kBoss));
     }
 
-    std::cout << "\nTEST CASE: ApplySnapshotSystem keeps applying across the server tick's wrap\n";
+    std::cout << "\nTEST CASE: ClientApplySnapshotSystem keeps applying across the server tick's wrap\n";
     {
         Client client;
         /* Seeded close to the wrap: from 0, a first tick of 2^31 or more would read as old (see PLAN.md, E5.9) */
@@ -878,7 +878,7 @@ int main()
         Check("no resets, and time never moved backward", run.resets == 0 && !run.wentBackward);
     }
 
-    std::cout << "\nTEST CASE: ShowSpawnedReplicasSystem shows a replica when the clock reaches its first tick\n";
+    std::cout << "\nTEST CASE: ClientShowSpawnedReplicasSystem shows a replica when the clock reaches its first tick\n";
     {
         Client client(true);
         bool shownEarly = false;
@@ -905,7 +905,7 @@ int main()
               transform && Near(transform->position.x, static_cast<float>(client.Clock().interpolatedTick)));
     }
 
-    std::cout << "\nTEST CASE: DestroyGoneReplicasSystem destroys a replica when the clock reaches its goneTick\n";
+    std::cout << "\nTEST CASE: ClientDestroyGoneReplicasSystem destroys a replica when the clock reaches its goneTick\n";
     {
         Client client(true);
         std::uint32_t tick = 100;
@@ -935,7 +935,7 @@ int main()
         Check("its holds while it waits are not counted as held", !heldCounted);
     }
 
-    std::cout << "\nTEST CASE: with snapshot interpolation off, InterpolateReplicasSystem draws each replica's newest sample\n";
+    std::cout << "\nTEST CASE: with snapshot interpolation off, ClientInterpolateReplicasSystem draws each replica's newest sample\n";
     {
         Client client(true);
         for (std::uint32_t tick = 100; tick <= 110; ++tick)
@@ -969,7 +969,7 @@ int main()
                               client.Clock().fraction) && blended->position.x < 111.0f);
     }
 
-    std::cout << "\nTEST CASE: InterpolateReplicasSystem counts the frames raw drawing would freeze or skip\n";
+    std::cout << "\nTEST CASE: ClientInterpolateReplicasSystem counts the frames raw drawing would freeze or skip\n";
     {
         Client client(true);
         const auto Counts = [&client](const std::uint32_t frozen, const std::uint32_t skipped)

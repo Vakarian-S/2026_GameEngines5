@@ -1096,7 +1096,7 @@ int main()
         Check("the limit keeps the axis", Near(MATH::VMath::normalize(PHYSICS::LimitSpin(fast)), MATH::VMath::normalize(fast)));
         Check("the limit leaves zero at zero", Near(PHYSICS::LimitSpin(none), none));
 
-        /* The held step as MouseConstraintSystem runs it: grip, solve, limit. A 1 kg pill held at its tip,
+        /* The held step as ApplyMouseConstraintSystem runs it: grip, solve, limit. A 1 kg pill held at its tip,
          * the mouse jerked 3 m sideways at once, then still for 10 s */
         const PHYSICS::CapsuleColliderComponent pill{0.6f, 0.7f};
         const PHYSICS::MassPropertiesComponent pillMass{1.0f, PHYSICS::InertiaTensor(pill, 1.0f, MATH::Vec3(1.0f, 1.0f, 1.0f))};

@@ -64,7 +64,7 @@ private:
     static constexpr std::size_t kWorldArenaBytes = 512 * 1024;
     /** Entities each damage frame tags or untags */
     static constexpr int kDamageCount = 100;
-    /** Frames between one damage frame and the next. DamageSystem runs in Update, so a run is a frame */
+    /** Frames between one damage frame and the next. ToggleHitTagSystem runs in Update, so a run is a frame */
     static constexpr uint64_t kDamageEvery = 60;
     /** Half the width of the box entities move in. Past one wall, an entity comes back in through the other */
     static constexpr float kBoxHalfWidth = 10.0f;
