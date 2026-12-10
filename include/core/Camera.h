@@ -3,6 +3,7 @@
 
 /**
  * Gameplay Camera struct.
+ * @remarks @c DOCS::Resource
  */
 struct Camera
 {

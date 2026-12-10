@@ -19,7 +19,10 @@ static_assert(sizeof(LineVertex) == 24);
 /** Two entries of DebugLines make one line */
 using DebugLines = std::pmr::vector<LineVertex>;
 
-/** Pointer to a debug lines list */
+/**
+ * Pointer to a debug lines list
+ * @remarks @c DOCS::Resource
+ */
 struct DebugLinesTarget { DebugLines* lines = nullptr; };
 
 /**

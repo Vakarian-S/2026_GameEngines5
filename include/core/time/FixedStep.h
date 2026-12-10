@@ -12,6 +12,7 @@ struct FixedStepAlpha
 
 /**
  * The fixed steps this World has run. The application adds 1 and sets it before each Fixed run, so the first step reads 1
+ * @remarks @c DOCS::Resource
  */
 struct FixedTickCount
 {

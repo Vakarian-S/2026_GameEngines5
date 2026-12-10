@@ -8,6 +8,7 @@
 /**
  * This Struct holds information about the current user input, it is meant to be the bridge between 
  * input API's like SDL and our ECS system
+ * @remarks @c DOCS::Resource
  */
 struct InputState
 {

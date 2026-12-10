@@ -16,7 +16,9 @@ struct KindVisual
 };
 
 /**
+ * @par Client Only
  * Table containing all types of entity kinds we replicate and their corresponding renderables
+ * @remarks @c DOCS::Resource @c DOCS::Netcode
  */
 struct KindVisualTable
 {

@@ -10,7 +10,11 @@
 
 namespace NET
 {
-    /** A client's one connection to a server. It closes when destroyed */
+    /**
+     * @par Client Only
+     * A client's one connection to a server. It closes when destroyed
+     * @remarks @c DOCS::Resource @c DOCS::Netcode
+     */
     class ClientConnection
     {
     public:

@@ -9,8 +9,10 @@
 class World;
 
 /**
+ * @par Client Only
  * A List that contains the mappings between server entity indices and ther related local entities
  * Each index of the array equals a server entity, so that the lookup can go directly to the entry.
+ * @remarks @c DOCS::Resource @c DOCS::Netcode
  */
 class ServerEntityMap
 {

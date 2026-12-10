@@ -7,6 +7,7 @@ namespace NET
     /**
      * An inbox that stores a queue of Net Messages as they arrive. It is meant to be read and cleared per tick.
      * @tparam NetMessageT Type of the NetMessage that this inbox contains.
+     * @remarks @c DOCS::Resource @c DOCS::Netcode
      */
     template <typename NetMessageT>
     struct NetMessageInbox

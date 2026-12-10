@@ -34,7 +34,10 @@ namespace NET
         std::array<char, 128> endMessage{};
     };
 
-    /** A World's connection events since its systems last read them. Only a World that holds one gets events */
+    /**
+     * A World's connection events since its systems last read them. Only a World that holds one gets events
+     * @remarks @c DOCS::Resource @c DOCS::Netcode
+     */
     struct ConnectionEventQueue
     {
         /** Events in the order GNS reported them */

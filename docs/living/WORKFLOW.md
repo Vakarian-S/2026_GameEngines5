@@ -159,8 +159,7 @@ rules use only the ones it shows, as tested on 2026-12-05.
       only when the struct exists, so a typo shows at once, and the hover links to the description.
       No file includes the header, and it compiles to nothing.
     - **A tag names a feature that spans modules,** such as snapshot interpolation, which lives in
-      `net`, `game` and `core/time`. Where a folder or namespace already says it, add no tag.
-    - **The list stays short:** about 10 tags. When choosing a tag for new code is hard, the
+      `net` and `game`. Where a folder or namespace already says it, add no tag.    - **The list stays short:** about 10 tags. When choosing a tag for new code is hard, the
       borders are fuzzy, and the list should shrink.
 14. The other sections:
     - extra context goes in a plain paragraph, after an empty `*` line;

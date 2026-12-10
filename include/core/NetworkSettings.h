@@ -35,6 +35,7 @@ struct FakeNetworkSettings
 /**
  * The network part of the command line. SceneManager sets it on each new World before OnCreate,
  * so a scene picks its systems from it.
+ * @remarks @c DOCS::Resource @c DOCS::Netcode
  */
 struct NetworkSettings
 {

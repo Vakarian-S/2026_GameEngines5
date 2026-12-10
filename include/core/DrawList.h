@@ -21,7 +21,10 @@ static_assert(sizeof(DrawItem) == 76);
 /** Everything to draw this frame. The caller picks the memory, so a frame arena can stand behind it. */
 using DrawList = std::pmr::vector<DrawItem>;
 
-/** Pointer to a draw list */
+/**
+ * Pointer to a draw list
+ * @remarks @c DOCS::Resource
+ */
 struct DrawListTarget
 {
     DrawList* list = nullptr;

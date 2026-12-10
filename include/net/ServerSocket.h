@@ -10,8 +10,10 @@
 namespace NET
 {
     /**
+     * @par Server Only
      * A server's listen socket and the poll group that holds every client it accepted. Both close when it's destroyed,
      * which also drops every client
+     * @remarks @c DOCS::Resource @c DOCS::Netcode
      */
     class ServerSocket
     {
