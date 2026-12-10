@@ -8,6 +8,9 @@
  * Players are named by their server entity, index:version. The test reads each name from the
  * Welcome a client printed, so it never depends on which slot the World hands out.
  *
+ * The test server fires guns as BossFightScene's server does, so a client's aim spawns a projectile
+ * that reaches both client Worlds.
+ *
  * It listens on port 27098, so a game server on the default port 27020 does not get in the way.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
@@ -28,6 +31,7 @@
 
 #include "Vector.h"
 #include "core/Components.h"
+#include "core/systems/ExpireLifespansSystem.h"
 #include "core/time/FixedStep.h"
 #include "ecs/Phase.h"
 #include "ecs/Query.h"
@@ -37,6 +41,7 @@
 #include "game/KindVisualTable.h"
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
+#include "game/systems/FireGunsSystem.h"
 #include "game/systems/netcode/client/ClientApplySnapshotSystem.h"
 #include "game/systems/netcode/server/ServerHandleConnectionEventsSystem.h"
 #include "game/systems/netcode/server/ServerAuthorizeAndCreatePlayerEntitiesSystem.h"
@@ -70,6 +75,17 @@ namespace
     constexpr std::uint32_t kMaxPlayers = 2;
     /** The test server's spawn point. Not the origin, so a player left at (0, 0, 0) fails the check */
     constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(0.0f, 1.0f, 5.0f);
+    /** Ticks between two shots of the test gun, the same as BossFightScene's gun */
+    constexpr std::uint64_t kGunCooldownTicks = 12;
+    /** The gun the test server gives each player. No mesh in a test, so its projectiles draw nothing */
+    const GunComponent kPlayerGun{
+        .projectileSpeed = 15.0f,
+        .lifetimeTicks = 90,
+        .cooldownTicks = kGunCooldownTicks,
+        .projectileDamage = 1,
+        .projectileScale = 0.3f,
+        .projectileRenderable = {},
+    };
 
     /** Prints one named expectation, and remembers whether it held. */
     void Check(const char* what, const bool held)
@@ -143,8 +159,11 @@ namespace
         server->world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
         server->systems.Add(Phase::Fixed, std::make_unique<ServerHandleConnectionEventsSystem>(server->world, kMaxPlayers));
         server->systems.Add(Phase::Fixed, std::make_unique<ServerReceiveNetMessagesSystem>());
-        server->systems.Add(Phase::Fixed, std::make_unique<ServerAuthorizeAndCreatePlayerEntitiesSystem>(server->world, kPlayerSpawn));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerAuthorizeAndCreatePlayerEntitiesSystem>(server->world, kPlayerSpawn, kPlayerGun));
         server->systems.Add(Phase::Fixed, std::make_unique<ServerApplyInputSystem>(server->world));
+        /* After the input, so an aim fires in the tick it arrives, as BossFightScene orders them */
+        server->systems.Add(Phase::Fixed, std::make_unique<FireGunsSystem>(server->world));
+        server->systems.Add(Phase::Fixed, std::make_unique<ExpireLifespansSystem>(server->world));
         /* Last, as BossFightScene adds it */
         server->systems.Add(Phase::Fixed, std::make_unique<ServerSendSnapshotSystem>(server->world));
         return server;
@@ -242,6 +261,45 @@ namespace
         return live;
     }
 
+    /** @return how many entities the server replicates as projectiles */
+    std::uint32_t CountServerProjectiles(World& world)
+    {
+        std::uint32_t projectiles = 0;
+        Query query(world, COMPONENTS::MaskOf<ReplicatedComponent>());
+        query.ForEachChunk([&projectiles](ChunkView chunk)
+        {
+            const ReplicatedComponent* replicated = chunk.Column<ReplicatedComponent>();
+            for (std::uint32_t row = 0; row < chunk.Count(); ++row)
+            {
+                if (replicated[row].kind == ReplicatedKind::Projectile) ++projectiles;
+            }
+        });
+        return projectiles;
+    }
+
+    /** @return how many projectile replicas a client holds hidden, waiting for their first tick */
+    std::uint32_t CountHiddenProjectileReplicas(World& world)
+    {
+        std::uint32_t hidden = 0;
+        Query query(world, COMPONENTS::MaskOf<PendingSpawnComponent>());
+        query.ForEachChunk([&hidden](ChunkView chunk)
+        {
+            const PendingSpawnComponent* pending = chunk.Column<PendingSpawnComponent>();
+            for (std::uint32_t row = 0; row < chunk.Count(); ++row)
+            {
+                if (pending[row].kind == ReplicatedKind::Projectile) ++hidden;
+            }
+        });
+        return hidden;
+    }
+
+    /** @return the tick a player's gun can fire again, or 0 when the player has no gun */
+    std::uint64_t ReadyTickOf(World& world, const std::string& name)
+    {
+        const GunComponent* gun = world.GetComponent<GunComponent>(EntityFromName(name));
+        return gun ? gun->readyTick : 0;
+    }
+
     /** @return how many players the server holds: entities owned by a connection */
     std::uint32_t CountPlayers(World& world)
     {
@@ -306,6 +364,7 @@ int main()
               spawnA->position.z == kPlayerSpawn.z);
         const ReplicatedComponent* replicatedA = serverWorld.GetComponent<ReplicatedComponent>(EntityFromName(nameA));
         Check("A's player is replicated as a Player", replicatedA && replicatedA->kind == ReplicatedKind::Player);
+        Check("A's player has a gun", serverWorld.GetComponent<GunComponent>(EntityFromName(nameA)) != nullptr);
 
         std::cout << "\nTEST CASE: client B joins\n";
         std::unique_ptr<Side> clientB = MakeClient();
@@ -405,6 +464,63 @@ int main()
             const InputTickComponent* inputTickA = serverWorld.GetComponent<InputTickComponent>(EntityFromName(nameA));
             Check("A's player records input tick 1 as applied", inputTickA && inputTickA->lastAppliedTick == 1);
             Check("the server sorted the input, so it dropped nothing", server->Count("dropped a message") == 0);
+        }
+
+        std::cout << "\nTEST CASE: A's aim fires a projectile that reaches both clients\n";
+        {
+            auto& connectionA = clientA->world.GetResources().Get<NET::ClientConnection>();
+            const auto lastAppliedA = [&]
+            {
+                const InputTickComponent* inputTick = serverWorld.GetComponent<InputTickComponent>(EntityFromName(nameA));
+                return inputTick ? inputTick->lastAppliedTick : 0u;
+            };
+            Check("B's player has a gun", serverWorld.GetComponent<GunComponent>(EntityFromName(nameB)) != nullptr);
+            /* The move bit stays, so only the aim changes */
+            Check("A sends Input { 2, MoveRight | AimUp }",
+                  connectionA.Send(NET::WriteNetMessage(NET::InputNetMessage{2, NET::kInputMoveRight | NET::kInputAimUp}),
+                                   NET::NetSendMode::Unreliable));
+            std::uint64_t appliedTick = 0;
+            const bool fired = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                if (appliedTick == 0 && lastAppliedA() == 2) appliedTick = server->fixedTicks;
+                return CountServerProjectiles(serverWorld) == 1;
+            });
+            const std::uint64_t firstReadyTick = ReadyTickOf(serverWorld, nameA);
+            const std::uint64_t firedTick = firstReadyTick - kGunCooldownTicks;
+            std::cout << "  input applied at server tick " << appliedTick << ", first shot at tick " << firedTick << "\n";
+            Check("the server holds one projectile", fired);
+            Check("A's gun fired within 2 ticks of the input",
+                  fired && appliedTick > 0 && firedTick >= appliedTick && firedTick - appliedTick <= 2);
+            Check("B's gun never fired: its ready tick stays 0", ReadyTickOf(serverWorld, nameB) == 0);
+
+            const bool bothHold = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                return CountHiddenProjectileReplicas(clientA->world) >= 1 &&
+                    CountHiddenProjectileReplicas(clientB->world) >= 1;
+            });
+            Check("both clients hold a hidden projectile replica", bothHold);
+
+            /* The server keeps the last command, so the aim stays held with no new input */
+            const bool firedAgain = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                return ReadyTickOf(serverWorld, nameA) != firstReadyTick;
+            });
+            Check("the held aim fires again", firedAgain);
+            Check("the second shot comes 12 ticks after the first",
+                  firedAgain && ReadyTickOf(serverWorld, nameA) - firstReadyTick == kGunCooldownTicks);
+            Check("B's gun still never fired", ReadyTickOf(serverWorld, nameB) == 0);
+
+            /* Clears the projectiles, so the leave cases below count only players */
+            Check("A sends Input { 3, MoveRight }, which stops the aim",
+                  connectionA.Send(NET::WriteNetMessage(NET::InputNetMessage{3, NET::kInputMoveRight}),
+                                   NET::NetSendMode::Unreliable));
+            const bool expired = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                return CountServerProjectiles(serverWorld) == 0 && CountLiveReplicas(clientA->world) == 2 &&
+                    CountLiveReplicas(clientB->world) == 2;
+            });
+            Check("every projectile expires, and both clients mark their replicas gone", expired);
+            Check("the players and projectiles fit in one packet, so no split warning", server->Count("spans several packets") == 0);
         }
 
         std::cout << "\nTEST CASE: a client drops a message meant for the server\n";

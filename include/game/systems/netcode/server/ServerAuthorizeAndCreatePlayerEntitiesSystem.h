@@ -6,6 +6,7 @@
 #include "ecs/Entity.h"
 #include "ecs/Query.h"
 #include "ecs/System.h"
+#include "game/Components.h"
 
 class World;
 
@@ -20,8 +21,10 @@ class ServerAuthorizeAndCreatePlayerEntitiesSystem : public System
 {
 public:
     /** @param world the world this system spawns players in
-     * @param playerSpawn_ Position on where the joined player will spawn */
-    explicit ServerAuthorizeAndCreatePlayerEntitiesSystem(World& world, const MATH::Vec3& playerSpawn_);
+     * @param playerSpawn_ Position on where the joined player will spawn
+     * @param playerGun_ GunComponent to give to created players */
+    explicit ServerAuthorizeAndCreatePlayerEntitiesSystem(World& world, const MATH::Vec3& playerSpawn_,
+                                                          const GunComponent& playerGun_);
 
     void Run(const SystemContext& context) override;
 
@@ -41,4 +44,6 @@ private:
     std::vector<JoinedConnection> joinedThisRun;
     /** Position where the players will spawn */
     MATH::Vec3 playerSpawn;
+    /** Gun Component to give to the created player entities */
+    GunComponent playerGun;
 };

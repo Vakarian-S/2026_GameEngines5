@@ -23,8 +23,8 @@ Networking, in the same edit.
 | E4 | Input as unreliable messages: WASD on a client moves its player on the server | The server logs each player moving from its own client's keys | done (d83a51f) |
 | E5 | Snapshots as unreliable messages, mirrored on the client through a `ServerEntity` lookup and drawn raw | Both clients show the boss and both players, with visible jitter | done (ca7f211) |
 | E6 | Interpolation from a `ServerTransformHistoryComponent` on each replica, drawn about 83 ms in the past, and local entities drawn between fixed steps | The jitter from E5 is gone: on loopback, `check-interpolation.ps1` counts 0 held frames and 0 resets with snapshot interpolation on, and frozen or skipped frames with it off | done (2942b10) |
-| E7 | Shooting: fire goes up as input, and the projectile comes back in a snapshot | A client fires, and both clients see the projectile | outline |
-| E8 | A lag test: a stats line (ping, loss, snapshot age, KB/s in and out), a switch that sends snapshots as reliable messages, and GNS's fake loss at 5% | Under 5% loss, unreliable snapshots skip a frame and reliable ones freeze then jump | outline |
+| E7 | Shooting: fire goes up as input, and the projectile comes back in a snapshot | A client fires, and both clients see the projectile | designed |
+| E8 | A lag test: a stats line (ping, loss, snapshot age, KB/s in and out) and GNS's fake loss at 5% | Under 5% loss both ways, snapshot interpolation holds at most 1% of frames with 0 resets, no input miss run reaches 3, and `NetBench`'s 8 clients stay under 256 KB/s each with peaks under 256 entities | designed |
 
 | stage | meaning |
 |---|---|
@@ -2217,11 +2217,411 @@ the server's later. Neither Unity's spawning page nor Valve's page says when an 
 
 ## E7. Shooting
 
+**The problem.** On a client, the arrow keys do nothing. The aim bits reach the server, and
+`ServerApplyInputSystem` writes them into the player's `PlayerCommandComponent`. But the server's
+player entity has no `GunComponent` (E4.11 left it for E7), so `FireGunsSystem` skips it. The rest
+exists: `FireGunsSystem` runs on the server and marks each projectile `ReplicatedComponent{Projectile}`,
+and `KindVisualTable` has a projectile entry. The risk is load. Each player fires 5 shots a second, each
+projectile lives 1.5 s, and every projectile takes E6's whole replica path: a hidden create, a show at
+its first tick, a `goneTick` mark and a destroy. Design talk started 2026-12-09.
+
+| task | title |
+|---|---|
+| E7.1 | A gun on the server's player |
+| E7.2 | Projectiles through the replica path |
+| E7.3 | The client's own shot arrives late |
+| E7.4 | Snapshot size with 8 shooters |
+| E7.5 | Hits stay on the server |
+| E7.6 | The checks |
+
+### E7.1. A gun on the server's player
+
+**Settled, 2026-12-10.**
+- `BossFightScene` builds one `GunComponent playerGun` member in `OnCreate`, after `projectileRenderable`
+  loads and before `SpawnEntities()`. `SpawnPlayer` and `ServerAuthorizeAndCreatePlayerEntitiesSystem`
+  both use it. The system takes it in its constructor, next to `kPlayerSpawn`, creates each player with
+  it, and adds `GunComponent` to its write mask.
+- Only the server's player and the offline Mario get a gun. The client's replica of a player never
+  does: the client runs no `FireGunsSystem`, and no snapshot carries the gun. bevy_replicon 0.45.11
+  works the same way: "By default no components are replicated"
+  ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)).
+- **Chose one `playerGun` member over a copy of the stats at each spawn,** so the offline and the
+  network players fire the same, and a stats change is one line. Bevy 0.20.1 ties a gun to a player
+  with `#[require(...)]`
+  ([docs](https://docs.rs/bevy/latest/bevy/ecs/component/trait.Component.html)); the engine has no
+  required components, so the shared value plays that part. Rejected: a player recipe function shared by
+  both spawns, because three of the server player's components are network-only. Build one when a third
+  spawn site appears.
+- The server's gun holds an empty `projectileRenderable`, from `NullAssetLoader`. Its projectiles carry
+  an empty `RenderableComponent` that nothing reads, since the server runs no Extract. Rejected: taking
+  the renderable out of `GunComponent` and showing projectiles by kind in every role, because offline
+  would need its own show system. A second weapon with a different look overturns this: the kind byte
+  cannot tell the two apart (ROADMAP.md, Networking row 7).
+- `readyTick` starts at 0, so a new player fires on its first aimed tick, as offline does.
+
+### E7.2. Projectiles through the replica path
+
+**Settled, 2026-12-10.** E6's replica path already carries projectiles, so no system changes.
+- **The path.** A projectile created at tick T plays back after `ServerSendSnapshotSystem`, so snapshot
+  T+1 lists it first, and the client shows it when the clock reaches T+1. A projectile destroyed at tick
+  D, by its lifespan or a hit, is still in snapshot D. Snapshot D+1 leaves it out, so the apply sets
+  `goneTick` and removes it from `ServerEntityMap`. The replica holds its last sample for one tick, and
+  then the client destroys it.
+- **Index reuse.** The server's free list is last in, first out (`World::TakeNextEntitySlot`), so a new
+  projectile takes the slot of the last one that died, with its version raised by 1. E5.8's version check
+  in `ServerEntityMap::Remove` keeps the old replica and the new one apart.
+- **A projectile that lives one tick** is never created when its only snapshot arrives together with the
+  next one. When its snapshot arrives alone, the client shows it and destroys it one tick later.
+- **`kMaxEntities` goes from 128 to 256.** At 8 players, each side holds about 104 entities, an estimate
+  from the constants: 23 scenery, the boss, 8 players, 64 live projectiles (90 ticks of life, one shot
+  every 12 ticks), plus 8 connection entities on the server or about 7 hidden and gone replicas on the
+  client. A full World asserts in Debug (`World::TakeNextEntitySlot`). Release past the cap is not
+  checked. Chose raising the cap over keeping 128, because a few KB of slot table cost less than a crash
+  after a lag spike or a gun change. `BossFightScene::OnDestroy` prints the peak from
+  `world.Snapshot().slotTableSize`: the table grows only when the free list is empty and never shrinks,
+  so its size is the peak of live plus reserved entities, which is what the cap limits. No new counter.
+  A measured 8-player peak well under 128 would bring the cap back down.
+- Each projectile costs the client 4 structural changes (create, show's add and remove, destroy), about
+  160 a second at 40 shots a second. This is a guess; `WorldFrameStats` counts the migrations.
+- On its show frame a replica draws at its first sample, not at the clock's exact point. The error is
+  under one tick of travel, 0.25 m at 15 m/s.
+- bevy_replicon 0.45.11 sends each despawn: "When an entity with the `Replicated` component is despawned,
+  clients also receive a despawn" ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)). This
+  engine finds a despawn from a full snapshot that leaves the entity out, until delta snapshots
+  (ROADMAP.md, Networking row 4).
+
+### E7.3. The client's own shot arrives late
+
+**Settled, 2026-12-10: no predicted shot in E7.** No code.
+- A shot reaches the screen after the input send (up to 1 tick), the server's next tick (up to 1), the
+  snapshot after the create (1), the round trip, and the 5-tick interpolation delay: about 7 to 8 ticks on
+  loopback, about 120 ms, an estimate from the tick counts. The client's own movement already takes the
+  same path, so a shot and a step feel equally late.
+- Unity Netcode for Entities 1.4 creates a predicted spawn at once and matches it to the server's entity
+  later ([ghost spawning](https://docs.unity3d.com/Packages/com.unity.netcode@1.4/manual/ghost-spawning.html)).
+  bevy_replicon 0.45.11 does the same with `Signature`, and its example predicts a projectile
+  ([Signature](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/replication/signature/struct.Signature.html)).
+- **Chose no predicted shot over predicting it now,** because the client draws its own player about 83 ms
+  plus the round trip in the past. A shot spawned at once would leave from the server's present player,
+  away from the drawn one, then snap when the server's projectile replaces it. Without prediction, the
+  player replica and the projectile replica share one timeline, so the shot leaves from the drawn player.
+  Prediction is its own feature: ROADMAP.md, Networking row 1 for movement first, then row 8's matching
+  for the shot. Vakarian agreed on 2026-12-10.
+
+### E7.4. Snapshot size with 8 shooters
+
+**Settled, 2026-12-10: full state at 60 Hz stays.** No code. Estimates from E5.3's layout, 7 bytes plus
+37 per entity:
+
+| players firing | replicated entities | snapshot | packets | per client | server upload |
+|---|---|---|---|---|---|
+| 2, E7's check | 19 | 710 B | 1 | about 43 KB/s | about 85 KB/s |
+| 8 | 73 | 2,708 B | 3 | about 162 KB/s | about 1.3 MB/s |
+
+- 8 players fit under GNS's 256 KB/s cap. At 3 packets, 5% packet loss drops about 14% of snapshots
+  (1 − 0.95³), and E6's buffer hides most of that. 1.3 MB/s of upload rules out a home host (ROADMAP.md,
+  Networking row 2).
+- **Chose full state over a projectile spawn event now,** because E7's check runs 2 clients in one packet,
+  and a spawn event needs a new message, a reliable path and a client that simulates projectiles.
+  ROADMAP.md, Networking row 12. Act when E8's KB/s line passes about 200 KB/s per client (row 6's 30 Hz
+  first, one line), or when loss from split snapshots shows on screen.
+- Rejected: a smaller layout per kind, such as a projectile with no orientation, 21 bytes instead of 37.
+  It breaks the one-layout reader for one kind, and bit widths per field (row 4) cut every kind.
+- bevy_replicon 0.45.11 sends spawns and despawns reliably and changed values in one-packet unreliable
+  messages
+  ([ServerChannel](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/backend/channels/enum.ServerChannel.html),
+  read for E5.4).
+- `check-snapshot.ps1` fails on "spans several packets", but it never fires. A 3-player firing run prints
+  that line once, as expected.
+
+### E7.5. Hits stay on the server
+
+**Settled, 2026-12-10.** No code.
+- `ApplyProjectileHitsSystem` tests the boss and the projectile at tick D, after both moved. Snapshot D
+  carries both at those positions, because `ServerSendSnapshotSystem` runs before playback, and the
+  client draws both replicas at the same interpolated tick. So the projectile reaches the boss on screen,
+  holds one tick, and goes at its `goneTick`. Projectiles the server moves need no lag compensation
+  (ROADMAP.md, Networking row 10).
+- At 15 m/s a projectile moves 0.25 m a tick, far less than the boss's collider, so it cannot tunnel.
+- A projectile in its last tick can still hit, because `ExpireLifespansSystem`'s destroy waits for
+  playback. `World::DestroyEntity` ignores the second destroy of a dead handle. Offline already works
+  this way.
+- **Chose no health on the wire over a health field in the snapshot,** because a field per kind needs a
+  `switch` in the writer and the reader, which ROADMAP.md, Networking row 7 replaces. The client sees a hit
+  as the projectile vanishing at the boss, and the boss's death as its replica going. bevy_replicon 0.45.11
+  would send health only after `replicate::<Health>()`: "By default no components are replicated"
+  ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)). Vakarian agreed on 2026-12-10 that no
+  hit feedback is needed in E7.
+
+### E7.6. The checks
+
+**Settled, 2026-12-10.** Claude writes them after Vakarian's code is in, and asks before each write.
+- **`NetTests`, x64.** The test server adds `FireGunsSystem` and `ExpireLifespansSystem` after
+  `ServerApplyInputSystem`, and passes the gun to `ServerAuthorizeAndCreatePlayerEntitiesSystem`. A joined
+  player has a `GunComponent`. An input from A with an aim bit gives the server one projectile with
+  `ReplicatedComponent{Projectile}` within 2 ticks, and both client Worlds a hidden projectile replica
+  (NetTests runs no clock, as E6.8 set). B with no aim fires nothing. A held aim fires again after the
+  12-tick cooldown.
+- **`ReplicationTests`, x64 and Win32.** A one-tick projectile whose only snapshot arrives in the same
+  frame as the next one is never created. Its snapshots in separate frames show it at its tick and destroy
+  it one tick later. The reused index, the show and the destroy at `goneTick` are covered already.
+- **`check-snapshot.ps1`, extended.** After A's D hold, A holds Up for 2 s, then a screenshot of A and of
+  B. New checks: no "spans several packets" (2 shooters fit in one packet), `held 0` and `resets 0` in A's
+  and B's `[Replicas]` lines while firing, and each side's peak entity line under 256. Vakarian checks
+  the screenshots for E7's "done when": projectiles in flight in both windows, leaving A's Mario upward.
+- **Chose extending `check-snapshot.ps1` over a new `check-shooting.ps1`,** because the setup is the same
+  server, two clients and screenshots, and a new script repeats about 150 lines and adds another run that
+  takes focus.
+- The `held 0` check while firing tests E7.2: hidden and gone replicas are left out of the count, so a
+  hold means projectile churn starved the blend. With 2 clients the peak line should read about 45 on
+  each side, an estimate. The 8-player numbers stay estimates until a run with 8 clients.
+- The usual task check: `run-tests.bat` in all four configurations, `check-includes.ps1`,
+  `check-doc-tags.ps1`, `check-interpolation.ps1`, and `run-game.ps1 -Server -Scene 4 -Ticks 600` with 0
+  leaked blocks. The scripts take focus, so Claude asks before each run.
+
+### What was built
+
+- **E7.1.** `BossFightScene::playerGun` fills in `OnCreate`, right after `projectileRenderable`.
+  `SpawnPlayer` and `ServerAuthorizeAndCreatePlayerEntitiesSystem` both take it. The system stores its
+  own copy, creates each player with it, and lists `GunComponent` in its write mask. The constructor
+  now takes 3 arguments, so `NetTests` fails to compile until E7.6 updates its call.
+- **E7.2.** `kMaxEntities` in `BossFightScene.cpp` is 256. `BossFightScene::OnDestroy` prints
+  `[BossFight] Entities used vs Slots: N/256` from `world.Snapshot().slotTableSize`, in every role.
+- **E7.6.** `NetTests`' server gives each player `kPlayerGun` and runs `FireGunsSystem` and
+  `ExpireLifespansSystem` after `ServerApplyInputSystem`. The `NetTests` target in `CMakeLists.txt`
+  builds `FireGunsSystem.cpp` and `ExpireLifespansSystem.cpp` for that. A new case fires from A and
+  checks both clients; it stops the aim and waits for every projectile to expire, so the leave cases
+  still count only players. `ReplicationTests` adds the two one-tick projectile cases.
+  `check-snapshot.ps1` holds Up in A for `-FireMs` (1700 ms) and reads the `[BossFight]` line with
+  `\[BossFight\]\D*(\d+)\D+(\d+)`, so a new wording of that line still matches if it keeps the peak
+  first and the cap second. The `Key` helper now sends the extended flag for arrow keys.
+
+### What was checked
+
+- **E7.1, 2026-12-10.** x64 Debug builds the game. The 7 test programs other than `NetTests` pass
+  (`ctest --preset x64-Debug -E NetTests`). Offline: `run-game.ps1 -Scene 4` with Up held fires, and
+  exits 0 with 0 leaked blocks and no `[WARNING]`. Network: a scratch copy of `check-snapshot.ps1`
+  that also holds Up in A for 1.7 s passes every check. Its screenshots show projectiles leaving A's
+  player upward in A's window and in B's.
+- **E7.2, 2026-12-10.** `run-game.ps1 -Server -Scene 4 -Ticks 600` peaks at 24 slots with no
+  clients: 23 scenery entities plus the boss. In the same firing run, with only A firing, the peaks are
+  server 36, A 34 and B 34, all under 128. Every `[Replicas]` line in A and B reads `held 0` and
+  `resets 0`.
+- **E7.6, 2026-12-10.** `NetTests` passes 79 of 79. In its run the input landed at server tick 28,
+  and the first shot fired at tick 28. `ReplicationTests` passes 165 of 165. `scripts\run-tests.bat`
+  passes in all four configurations (exit 0). `check-snapshot.ps1` passes 17 of 17, with peaks of 36
+  on the server and 34 on each client, and screenshots of projectiles in both windows.
+  `check-includes.ps1`: 247 files, exit 0. `check-doc-tags.ps1`: 0 warnings. `check-interpolation.ps1`
+  passes all three networks, with 0 held and 0 resets on clean and home. `run-game.ps1 -Server
+  -Scene 4 -Ticks 600` exits 0, with 0 leaked blocks and no `[WARNING]`.
+
 ## E8. The lag test
 
-**KB/s in the stats line, added 2026-12-02.** `GetConnectionRealTimeStatus` fills
-`m_flOutBytesPerSec` and `m_flInBytesPerSec` per connection (`steamnetworkingtypes.h`, lines 751 and
-753), in the same call that gives ping and loss. The server prints one line per client, and each
-client prints its own. The rate is a moving average. E5.2's trigger for a lower send rate reads it.
+**The problem.** The network has only run clean, apart from E6's fake-network passes, and several
+decisions wait for E8's numbers: E4.10's input repeats, E5.2's send rate (ROADMAP.md, Networking row 6),
+E7.2's entity cap, E7.4's projectile events (row 12) and the adaptive delay (row 11). The engine prints
+no ping, loss or KB/s. The old "done when" no longer holds, because E6's buffer hides lost snapshots
+(E6.8). `--fake-network` works on the client only and
+drops only what it receives (`NetworkLibrary::SetFakeNetwork`), so no test ever loses an input. The
+8-player numbers in E7 are estimates. Design talk started 2026-12-10.
 
-**Open:** how to measure ping.
+| task | title |
+|---|---|
+| E8.1 | Connection stats from GNS |
+| E8.2 | Measuring ping |
+| E8.3 | The stats lines |
+| E8.4 | Fake loss on the server |
+| E8.5 | Lost inputs counted |
+| E8.6 | An 8-client run |
+| E8.7 | The new "done when" and the check |
+
+**Cut, 2026-12-10: reliable snapshots.** The outline had a switch that sends snapshots as reliable
+messages, to show them freeze and jump under loss. Vakarian cut it, because it shows nothing new: each
+snapshot holds the full state, so a resend arrives about one round trip late and already out of date, and
+GNS's in-order delivery holds every newer snapshot behind it. E6's buffer is the answer to loss, and
+snapshots stay unreliable. E4.6's `NetSendMode` keeps its two modes, and `Reliable` keeps GNS's Nagle
+delay, since no reliable message needs speed yet.
+
+### E8.1. Connection stats from GNS
+
+**Settled, 2026-12-10.**
+- `include/net/ConnectionStats.h`, with no GNS header: `ConnectionStats { int32 pingMs; float
+  deliveredLocal; float deliveredRemote; float inBytesPerSecond; float outBytesPerSecond; }`. Each field
+  has a reader: ping for E8.2 and E8.3, the two delivered rates for E8.3's loss in and out and for E8.5,
+  and the byte rates for E8.3 and the triggers of rows 2, 6 and 12. GNS's pending reliable bytes left with
+  the cut of reliable snapshots.
+- `ServerSocket::GetStats(handle)` and `ClientConnection::GetStats()` return
+  `std::optional<ConnectionStats>` from `GetConnectionRealTimeStatus(handle, &status, 0, nullptr)`
+  (`steamnetworkingtypes.h`, lines 736 on), and nothing when it fails.
+- bevy_replicon 0.45.11 keeps a `ClientStats` resource on the client and a `ConnectedClientStats`
+  component on each client entity on the server, filled by the messaging backend
+  ([ClientStats](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/backend/struct.ClientStats.html)).
+- **Chose asking GNS when E8.3's line prints over storing the stats,** because that line is the only
+  reader. A second reader, such as a HUD or row 11's adaptive delay, moves the values into a client
+  resource and a component on the server's connection entities, in replicon's shape.
+- **Chose `std::optional` over zeros on failure,** because the call fails before the connection is up,
+  and a ping of 0 reads as a perfect line.
+- **Chose "delivered" over GNS's "quality",** because it says what the number measures: "Percentage of
+  packets delivered end-to-end in order", 0 to 1.
+- Left out GNS's queue time, packets per second and send rate estimate, because nothing reads them.
+- The rates are moving averages, so a line in the first second after connecting reads low.
+- `ConnectionStats.h` joins `check-includes.ps1`'s GNS-free `net` list and STATE.md rule 2.
+- The check, in `NetTests`: a connected client's stats hold a ping of at least 0 and delivery between 0
+  and 1; a closed handle gives nothing.
+
+### E8.2. Measuring ping
+
+**Settled, 2026-12-10: GNS's ping, also in the window title.** Closes the open point of 2026-12-02.
+- `ConnectionStats::pingMs` is GNS's `m_nPing` (`steamnetworkingsockets_connections.cpp:1940`): the mean
+  of the 2 lowest of the last 3 round-trip samples, so one slow sample does not move it, and -1 until the
+  first sample (`steamnetworkingsockets_stats.cpp`, lines 78 to 164). A line prints -1 as `ping --`.
+- GNS's fake lag and jitter delay every received packet in the socket loop, its own included
+  (`steamnetworkingsockets_socketthread.cpp:2528`), so `--fake-network 30,...` raises the ping by about
+  30 ms on both ends. E8.7's run checks that.
+- bevy_replicon 0.45.11 leaves `ClientStats::rtt` to the messaging backend
+  ([ClientStats](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/backend/struct.ClientStats.html)),
+  and GNS is ours. Unity Netcode for Entities measures its own round trip from packet timestamps (from
+  memory, not checked).
+- **Chose GNS's ping over an echo of our own,** because GNS already measures it, drops spikes and costs no
+  bytes. An echo needs "last input applied" in the snapshot, which E5.3 left out until prediction.
+  Prediction (ROADMAP.md, Networking row 1) adds that field anyway, and then gives the delay from a key
+  press to the server's answer, ticks included, which is what a player feels.
+- **The window title shows the ping, added by Vakarian.** In `Application::Run`'s once-a-second title
+  block, after the GPU times: `TryGet<NET::ClientConnection>()` on the current World, one `GetStats()`
+  call, then ` | ping 34 ms` or ` | ping --`. The console line gets it too. Offline and the server have no
+  `ClientConnection`, so their titles do not change. Chose `TryGet` in `Application` over a system that
+  writes a title resource, because `Application` owns the window and already reads the World this way
+  for `ConnectionEventQueue`. The title and E8.3's line each ask GNS once a second, so E8.1's "no
+  storage" holds; a reader every frame would change it.
+
+### E8.3. The stats lines
+
+**Settled, 2026-12-10.** Merges the note of 2026-12-02, which asked for one line per client on the
+server and one on each client.
+- `ClientPrintConnectionStatsSystem`, client, Update: once a second by its own `secondsSincePrint` and
+  `DeltaTime`, as `ClientInterpolateReplicasSystem` times its line, it prints
+  `[Net] ping 34 ms | loss in 0.0% out 0.0% | in 43.1 KB/s out 0.4 KB/s | dropped old 0`. Loss in is
+  `1 - deliveredLocal`, loss out `1 - deliveredRemote`. `dropped old` comes from
+  `MaxSnapshotTick::droppedOld` (E5.9), reset after each line, so every count on the line is per second.
+- `ServerPrintConnectionStatsSystem`, server, Fixed, after `ServerSendSnapshotSystem`: every 60 ticks,
+  one line per `ConnectionComponent` with `AuthorizedConnectionTag`,
+  `[Net] connection 9:1 | ping 34 ms | loss in 0.0% out 0.0% | in 0.4 KB/s out 43.1 KB/s`,
+  then `[Net] all clients | out 86.2 KB/s`. The total's reader is ROADMAP.md, Networking row 2: a home
+  host's upload decides whether a listen server works.
+- bevy_replicon 0.45.11's `ClientDiagnosticsPlugin` writes its numbers "every second"
+  ([client::diagnostics](https://docs.rs/bevy_replicon/latest/bevy_replicon/client/diagnostics/index.html)).
+- **Chose a separate `[Net]` line over folding the stats into `[Replicas]`, as E6.8 planned,** because
+  `ClientInterpolateReplicasSystem`'s job is the blend (WORKFLOW.md rule 8), and
+  `check-interpolation.ps1` parses `[Replicas]`. Its interpolation delay already is E8's "snapshot age".
+- **Chose a system on each side over printing from `Application`'s title block,** because the server has
+  no title block, and its per-client line needs a query over the connection entities.
+- KB means 1,000 bytes, written in the doc comment. A failed `GetStats`, before Connected, skips the line
+  instead of printing zeros.
+- The check: E8.7's run on loopback reads a ping under 5 ms, loss 0.0%, and the server's per-client out
+  rate close to the client's in rate. `ReplicationTests` checks that the client system prints nothing
+  before Connected.
+
+### E8.4. Fake loss on the server
+
+**Settled, 2026-12-10.** `--fake-network` sets GNS's `_Recv` settings, so a client's flag delays and drops
+only snapshots, and no test ever lost an input. GNS's fake packet settings are "a global option only"
+(`steamnetworkingtypes.h:1419`), so one setting hits every connection in the process.
+- `NetworkArguments` accepts `--fake-network` with `--server` or `--connect`, and throws "--fake-network
+  needs --server or --connect" offline. `ServerApplication` calls `SetFakeNetwork` right after it starts
+  GNS, as `Application` does, and prints the values once.
+- **Each side fakes what it receives.** A client's flag hits the snapshots it receives; the server's flag
+  hits the inputs from every client. An input-loss run passes `--server --fake-network 0,0,0,5`, so only
+  loss changes.
+- **Chose the server's flag over a client's `_Send` settings,** because `_Send` on the client would make
+  one flag act both ways, count its lag twice in the round trip, and change what E6's
+  `check-interpolation.ps1` passes measured. A test with one bad client among good ones overturns this,
+  since the server's global setting hits every client: then the client's `_Send` settings are the tool.
+- The replicon pages read this session show no network simulator: faking loss is the transport's job.
+- In E8.6's single-process run, one setting hits the server and every client together.
+- The check, in `ReplicationTests`: `--server --fake-network 0,0,0,5` parses, the flag with no role
+  throws, and the client cases still pass.
+
+### E8.5. Lost inputs counted
+
+**Settled, 2026-12-10.** Each input carries the client's tick, one per client fixed step, sent whether a
+key is down or not (E4.8), so a gap in the numbers the server applies is a skipped input. A skip is
+either lost, dropped by GNS, or bunched: two inputs in one server tick, where E4.9 applies only the newer.
+- `InputTickComponent` gains `missedTicks` and `longestMissRun`, both per second. `ServerApplyInputSystem`
+  takes the gap between the newest input and `lastAppliedTick`, minus 1, with `IsNewerTick`'s wrap math,
+  adds it to `missedTicks` and keeps the biggest in `longestMissRun`. It skips the gap while
+  `lastAppliedTick` is 0, on a new or respawned player.
+- E8.3's server system prints `[Input] player 26:1 | missed 3 | longest run 2` per player every 60 ticks,
+  then resets both. It becomes `ServerPrintNetStatsSystem`, since it now prints more than connection stats.
+- **Chose the longest run of missed ticks over counting late key changes,** because it works for every
+  input sent once a tick, and it sizes input repeats: repeats that carry the last N inputs cover any run
+  shorter than N. A late-key-change count fits only held keys: it misses a lost one-tick press, such as a
+  jump or the survival game's bat swing, and a gamepad stick would count nearly every gap.
+- **E4.10's trigger for input repeats becomes a run of 3 or more missed ticks in a 60-second run at 5%
+  server loss.** Three random losses in a row at 5% are about 1 in 8,000, so it should not fire. A guess
+  until E8.7's first runs.
+- Missed ticks are never 0 on loopback: a client frame that runs two fixed steps bunches its inputs, and a
+  stalled client loop, such as a dragged window, bunches several. E8.7 compares a lossy pass with a clean
+  one. With 5% server loss, `missed` should rise by about 3 a second.
+- bevy_replicon 0.45.11 carries client messages, and the docs read say nothing about lost inputs, so
+  counting them is the game's job (a reading, not stated).
+- The check, in `NetTests` with a filled inbox (E4.12): inputs 5 then 8 count 2 missed and a run of 2; 5
+  then 6 count 0; the first input after spawn counts nothing; a gap across the `u32` wrap counts right.
+
+### E8.6. An 8-client run
+
+**Settled, 2026-12-10.** Every 8-player number in E7 is an estimate (E7.2's entity peak, E7.4's bytes,
+packets and KB/s), and real runs used at most 3 clients.
+- `NetBench`, a new x64 program, not in `run-tests.bat`: one server World and 8 client Worlds in one
+  process over GNS loopback, built as `NetTests` builds them, with the client's Update systems and the
+  clock (`DeltaTime` set each frame). Each client sends an input every fixed step, moving in a circle and
+  aiming outward, so the snapshot is full every tick and some shots hit the boss. It runs 600 server
+  ticks (10 s) at real time.
+- It prints, from the last 5 s: the largest snapshot in bytes and in packets (`MTU_DataSize`, read from the
+  server's first connection), the server's out KB/s per client and in total (E8.1), the peak
+  `slotTableSize` of the server and of client 1, and client 1's held and reset counts. It passes when out
+  per client is under 256 KB/s, both peaks under 256, held 0, resets 0, and 0 leaked blocks.
+- **Chose one process with 8 client Worlds over 8 game windows,** because 8 windows share one GPU and
+  each takes focus for its key script. The Worlds still send real GNS packets, so bytes and packets are
+  real.
+- **Chose a bench program over headless bot clients,** because a bot is a third kind of application with
+  no window (E1.1 rejected an optional window in `Application`). ROADMAP.md, Networking row 13, for soak
+  tests or more than 8 players. Bots are fake players; enemy AI runs on the server as systems, as the boss
+  does.
+- **Chose keeping it out of `run-tests.bat`,** because it takes 10 s and its byte counts move from run to
+  run. E8.7's check runs it and fails only on the ceilings.
+- From memory, not checked: bevy_replicon's own tests run server and client apps in one process over a
+  test backend.
+- What it cannot show: GNS's fake settings are global, so a lossy pass hits every World at once (E8.4),
+  and the clients draw nothing, so the frame rate with 73 replicas is checked by eye in a real client.
+- The server's player cap is 8, and GNS's rates are moving averages, so read them after the first second.
+
+### E8.7. The new "done when" and the check
+
+**Settled, 2026-12-10.** The old "done when" said unreliable snapshots skip a frame and reliable ones
+freeze then jump. E6's buffer made the first half false, and the second half left with the cut.
+- **The new "done when":** under 5% loss both ways, snapshot interpolation holds at most 1% of frames
+  with 0 resets, no input miss run reaches 3, and `NetBench`'s 8 clients stay under 256 KB/s each with
+  peaks under 256 entities.
+- **`scripts/check-lag.ps1`:** a server and one client per pass, no keys sent, 10 s read after a 4 s
+  warm-up, then `NetBench` with its own rule (E8.6). Every pass needs `[Net]` lines on both sides, exit 0,
+  0 leaked blocks and no `[WARNING]`.
+
+  | pass | server flag | client flag | pass rule |
+  |---|---|---|---|
+  | clean | none | none | ping at most 5 ms, loss 0.0% both ways, held 0, resets 0, longest run under 3 |
+  | loss | `0,0,0,5` | `0,0,0,5` | client and server loss in 2 to 8%, held at most 1%, resets 0, longest run under 3, missed per second above clean's |
+  | home and loss | `0,0,0,5` | `30,5,30,5` | ping 25 to 45 ms above clean's, held at most 1%, resets 0, longest run under 3 |
+
+- **Chose a new script over extending `check-interpolation.ps1`,** because that script tests the blend
+  and presses Ctrl+I, while E8 reads only printed lines and needs no keys. Merging them would double the
+  run to about 4 minutes. `check-interpolation.ps1` stays E6's check and must still pass.
+- The 2 to 8% range is a guess at about three standard deviations: 60 packets a second for 10 s at 5% is
+  about 30 lost, give or take 5. GNS draws its random numbers on real time, so counts change from run to
+  run (E6.8), and the first runs may narrow it.
+- GNS delays a jittered packet so it never passes the one before it (`steamnetworkingsockets_socketthread.cpp`,
+  next to line 2528), so "delivered in order" measures loss here, not reordering.
+- The ping rule checks E8.2's claim that fake lag shows in the ping; "missed above clean's" checks that
+  E8.4's server loss reaches the inputs.
+- The client still opens a window, which may take focus, so Claude asks before each run.
+- E8 is the initiative's last epic. After it is built, recapped and committed, WORKFLOW.md's archive stage
+  turns each epic into a dev-note.

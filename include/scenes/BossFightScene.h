@@ -9,6 +9,7 @@
 #include <span>
 
 #include "core/Components.h"
+#include "game/Components.h"
 
 /**
  * The boss fight: a boss on a pattern and a player that moves and shoots, in a walled arena at night
@@ -68,6 +69,8 @@ private:
     RenderableComponent bossRenderable;
     /** RenderableComponent for the projectiles launched by the player. Projectiles cast no shadow */
     RenderableComponent projectileRenderable;
+    /** GunComponent for the gun that will be assigned to players as they join */
+    GunComponent playerGun;
     /** RenderableComponent for the Arena floor */
     RenderableComponent floorRenderable;
     /** RenderableComponent for the low walls around the arena */

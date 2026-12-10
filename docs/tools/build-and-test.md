@@ -206,14 +206,17 @@ fixed-seed schedule of latency and loss. It runs 158 checks in every configurati
 - the clock: the start, the rate staying at 1 on time and within limits under jitter, a 50 ms slowdown
   settling with no overshoot, 5% loss starving nothing, the reset past 30 ticks, and the wrap
 - show and destroy on the frame the clock reaches the replica's first tick or `goneTick`
+- a one-tick projectile: never created when its only snapshot arrives with the next one, and shown at
+  its tick and destroyed one tick later when its snapshot arrives alone
 - snapshot interpolation off: the newest sample drawn raw, and the frozen and skipped counts
 - `ReadNetworkSettings` and `--fake-network`: the values, and each rejected form
 
 `NetTests` runs a server World and two client Worlds in one program, over loopback on port 27098,
 each built the way `BossFightScene` builds it, minus the fight systems:
 - the server runs `ServerHandleConnectionEventsSystem`, `ServerReceiveNetMessagesSystem`,
-  `ServerAuthorizeAndCreatePlayerEntitiesSystem`, `ServerApplyInputSystem` and, last,
-  `ServerSendSnapshotSystem`. The test sets `FixedTickCount` before each server tick, as the application
+  `ServerAuthorizeAndCreatePlayerEntitiesSystem`, `ServerApplyInputSystem`, `FireGunsSystem`,
+  `ExpireLifespansSystem` and, last, `ServerSendSnapshotSystem`. Each player gets the test's
+  `kPlayerGun`, with the scene's 12-tick cooldown. The test sets `FixedTickCount` before each server tick, as the application
   does.
 - each client runs `ClientHandleConnectionEventsSystem`, `ClientReceiveNetMessagesSystem` and
   `ClientApplySnapshotSystem`, with the resources the scene inserts. No interpolation clock runs, so its
@@ -225,11 +228,14 @@ nothing on a Welcome, so each player's name, its server entity's `index:version`
 server's "joined as player" line, and no check depends on which slot the World hands out. The server
 runs no movement systems, so a player never moves here: `check-snapshot.ps1` checks a copy moving.
 
-It runs 66 checks (2026-12-04): the server spawns a player for each client, with kind Player, and
-its connection and player counts follow 1, 2, 1, 0. Each client sends one Hello though every World
+It runs 79 checks (2026-12-10): the server spawns a player for each client, with kind Player and a
+gun, and its connection and player counts follow 1, 2, 1, 0. Each client sends one Hello though every World
 sees every event, and drops neither the Welcome nor the PlayerJoined. Both clients receive a snapshot
 listing both players, at the spawn point with the identity orientation, and each holds one copy per
-player. A client logs "dropped" for an Input the server sends it. When A leaves, B's copy of A's
+player. An aim from A fires one projectile in the tick the input lands, both clients hold a hidden
+projectile replica, the held aim fires again 12 ticks later, and B's gun never fires. When A stops
+aiming, every projectile expires and both clients mark its replicas gone. A client logs "dropped" for
+an Input the server sends it. When A leaves, B's copy of A's
 player is destroyed. A bare `ClientConnection` with no World sends a
 Hello with the next protocol version and is closed with "wrong protocol version". Another sends two
 Hellos at once, and the server drops the second and spawns one player. A third client, while 2 are
@@ -405,29 +411,33 @@ someone typed, not a bug.
 
 ## Checking what the clients draw
 
-`scripts/check-snapshot.ps1` runs a real server and two real clients, moves one, and takes
-screenshots of both windows. Build x64 first; it runs whatever exe is there.
+`scripts/check-snapshot.ps1` runs a real server and two real clients, moves one and fires from it,
+and takes screenshots of both windows. Build x64 first; it runs whatever exe is there.
 
 ```powershell
 .\scripts\check-snapshot.ps1
 ```
 
 It starts the server with `--ticks 1500`, client B at 2 s and client A at 6 s. It screenshots A,
-holds D in A for `-HoldMs`, then screenshots A and then B. A goes first because Windows lets a script
+holds D in A for `-HoldMs`, and screenshots A. Then it holds Up in A for `-FireMs`, screenshots A while
+Up is still held, and screenshots B. A goes first because Windows lets a script
 move focus once, then keeps focus on the window it picked: focusing B first left A unfocusable. It
 passes when:
 
 - the server logs A's player moving right
 - the server never prints "spans several packets"
 - no client drops a message
-- all three screenshots were taken
+- all four screenshots were taken
+- every `[Replicas]` line of A and B reads `held 0` and `resets 0`
+- each side's `[BossFight]` peak line is under 256 slots
 - the server, A and B exit 0, show 0 leaked blocks, and print no `[WARNING]`
 
 A script cannot see what a window draws, so open the screenshots in `-OutDir`,
 `%TEMP%\ge5-check-snapshot` by default. Each client shows one boss and no local doubles. Both
 players spawn at the same point, so before the move their two Marios overlap. In `clientA-after`, A's
-Mario stands to the right, and `clientB-after` shows it in the same place. The first run that took
-all three shots passed 12 of 12 checks (2026-12-03). A run now and then skips a shot when A loses
+Mario stands to the right, and `clientB-after` shows it in the same place. `clientA-firing` and
+`clientB-after` show projectiles leaving A's Mario upward. The first run with firing passed 17 of 17
+checks (2026-12-10), with peaks of 36 slots on the server and 34 on each client. A run now and then skips a shot when A loses
 focus; run it again.
 
 ## Checking interpolation
@@ -501,8 +511,8 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.
 - `scripts/check-input.ps1`: a real server and two clients, one moving from its keys.
-- `scripts/check-snapshot.ps1`: a real server and two clients, with screenshots of what the clients
-  draw.
+- `scripts/check-snapshot.ps1`: a real server and two clients, one moving and firing, with
+  screenshots of what the clients draw.
 - `scripts/check-interpolation.ps1`: a real server and one client on three networks, with snapshot
   interpolation on and then off.
 - `scripts/check-includes.ps1`: the include rules.

@@ -5,16 +5,21 @@ takes a screenshot of each client window.
 
 .DESCRIPTION
 Starts the server, idle client B at 2 s, client A at 6 s, then screenshots A, holds D in A for
--HoldMs, and screenshots A, then B. A goes first because Windows lets a script move focus once and
+-HoldMs, and screenshots A. Then it holds Up in A for -FireMs, so A's player fires, screenshots A
+while Up is still held, and screenshots B. A goes first because Windows lets a script move focus once and
 then keeps it on the window it picked. It closes A, then B, and lets the server stop on its own
 after -Ticks. It passes when:
   - the server logs A's player moving right, so the keys reached the server
-  - the server never prints "spans several packets"
+  - the server never prints "spans several packets", so 2 players and their projectiles fit in one
+  - every [Replicas] line of A and B reads "held 0" and "resets 0", so projectile churn never starved
+    the blend
+  - each side's [BossFight] peak line is under its cap, 256
   - no client drops a message
   - every process exits 0, shows 0 leaked blocks, and prints no [WARNING]
 The script cannot see what a window draws. Open the screenshots: each client should show one boss on
 its figure-eight and two Marios, and A's Mario stands further right in "clientA-after" than in
-"clientA-before", and in the same place in "clientB-after".
+"clientA-before", and in the same place in "clientB-after". "clientA-firing" and "clientB-after" show
+projectiles in flight, leaving A's Mario upward.
 It sends keys only while A's window has focus, so leave the PC alone for about 30 s.
 
 .EXAMPLE
@@ -24,7 +29,8 @@ param(
     [ValidateSet("Debug", "Release")] [string]$Config = "Debug",
     [string]$OutDir = "$env:TEMP\ge5-check-snapshot",
     [int]$Ticks = 1500,
-    [int]$HoldMs = 1500
+    [int]$HoldMs = 1500,
+    [int]$FireMs = 1700
 )
 $ErrorActionPreference = "Stop"
 $exe = Join-Path (Split-Path $PSScriptRoot) "bin\x64\$Config\GameEngines5.exe"
@@ -48,15 +54,17 @@ public static class SnapshotCheckWindows {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-    /* Scancodes, because SDL reads keys by scancode */
+    /* Scancodes, because SDL reads keys by scancode. A code above 0xFF is an extended key, such as an arrow, which sends 0xE0 first */
     public static void Key(ushort scan, bool down) {
-        INPUT i = new INPUT { type = 1, ki = new KEYBDINPUT { wScan = scan, dwFlags = 0x0008u | (down ? 0u : 0x0002u) } };
+        uint extended = scan > 0xFF ? 0x0001u : 0u;
+        INPUT i = new INPUT { type = 1, ki = new KEYBDINPUT { wScan = (ushort)(scan & 0xFF), dwFlags = 0x0008u | extended | (down ? 0u : 0x0002u) } };
         SendInput(1, new[] { i }, Marshal.SizeOf(typeof(INPUT)));
     }
 }
 "@
 [void][SnapshotCheckWindows]::SetProcessDPIAware()
 $ScanCodeD = [uint16]0x20
+$ScanCodeUp = [uint16]0xE048
 
 function Write-Step([string]$Text)
 {
@@ -149,6 +157,16 @@ if ($keysSent)
 else { Write-Step "client A did not get focus, so no keys were sent" }
 Start-Sleep -Milliseconds 500
 $shots += (Save-Shot "clientA-after" $a)
+if ($keysSent)
+{
+    # The shot comes while Up is held, and B's right after, so projectiles are still in flight in both
+    Write-Step "hold Up in client A for $FireMs ms"
+    [SnapshotCheckWindows]::Key($ScanCodeUp, $true)
+    Start-Sleep -Milliseconds $FireMs
+    $shots += (Save-Shot "clientA-firing" $a)
+    [SnapshotCheckWindows]::Key($ScanCodeUp, $false)
+}
+else { $shots += $false }
 $shots += (Save-Shot "clientB-after" $b)
 
 Stop-Role "clientA" $a
@@ -165,11 +183,21 @@ Test-Check "the server logs A's player moving right" ([bool]$nameA -and [bool]($
 Test-Check "the server never prints a split warning" (-not ($serverLog -match "spans several packets"))
 $clientDrops = @("clientA", "clientB" | ForEach-Object { Read-Log $_ } | Select-String "dropped a message").Count
 Test-Check "no client drops a message (got $clientDrops)" ($clientDrops -eq 0)
-Test-Check "all three screenshots were taken" (@($shots | Where-Object { $_ }).Count -eq 3)
+Test-Check "all four screenshots were taken" (@($shots | Where-Object { $_ }).Count -eq 4)
 Test-Check "the server, A and B exit 0" ($server.ExitCode -eq 0 -and $a.ExitCode -eq 0 -and $b.ExitCode -eq 0)
+foreach ($name in "clientA", "clientB")
+{
+    $replicas = @(Read-Log $name | Select-String "\[Replicas\]")
+    $starved = @($replicas | Where-Object { $_.Line -notmatch "held 0 \|" -or $_.Line -notmatch "resets 0 \|" })
+    Test-Check "$name's $($replicas.Count) [Replicas] lines all read held 0 and resets 0" ($replicas.Count -gt 0 -and $starved.Count -eq 0)
+}
 foreach ($name in "server", "clientA", "clientB")
 {
     $log = Read-Log $name
+    # The first number is the peak slot count, the second the cap
+    $peak = @($log | Select-String "\[BossFight\]\D*(\d+)\D+(\d+)")
+    $peakText = if ($peak.Count -gt 0) { "$($peak[-1].Matches[0].Groups[1].Value) of $($peak[-1].Matches[0].Groups[2].Value)" } else { "missing" }
+    Test-Check "$name's peak entity slots are under 256 (got $peakText)" ($peak.Count -gt 0 -and [int]$peak[-1].Matches[0].Groups[1].Value -lt 256)
     Test-Check "$name shows 0 leaked blocks" ([bool]($log -match "Leaked blocks\s*:\s*0\b"))
     Test-Check "$name prints no [WARNING]" (-not ($log -match "\[WARNING\]"))
 }

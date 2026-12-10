@@ -934,6 +934,55 @@ int main()
         Check("its holds while it waits are not counted as held", !heldCounted);
     }
 
+    std::cout << "\nTEST CASE: a one-tick projectile whose only snapshot arrives with the next one is never created\n";
+    {
+        Client client;
+        constexpr NET::ServerEntity shot{.index = 7, .version = 1};
+        client.Frame({
+            {.tick = 1, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f),
+                                    EntryAt(shot, ReplicatedKind::Projectile, 0.0f, 0.0f, 0.0f)}},
+            {.tick = 2, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f)}}
+        });
+        Check("the projectile gets no replica", !client.CopyOf(shot));
+        Check("the client holds only the player's replica", client.CopyCount() == 1 && client.LiveCount() == 1);
+    }
+
+    std::cout << "\nTEST CASE: a one-tick projectile in its own frame is shown at its tick and destroyed one tick later\n";
+    {
+        Client client(true);
+        constexpr NET::ServerEntity shot{.index = 7, .version = 1};
+        constexpr std::uint32_t shotTick = 105;
+        std::optional<Entity> replica;
+        bool shownEarly = false;
+        bool shownAtItsTick = false;
+        bool destroyedEarly = false;
+        bool destroyedLate = false;
+        for (std::uint32_t tick = 100; tick <= 125; ++tick)
+        {
+            std::vector<NET::SnapshotEntry> entries{EntryAt(kPlayer, ReplicatedKind::Player, 0.0f, 0.0f, 0.0f)};
+            if (tick == shotTick) entries.push_back(EntryAt(shot, ReplicatedKind::Projectile, 0.0f, 0.0f, 0.0f));
+            client.Frame({{.tick = tick, .entries = entries}});
+            if (tick == shotTick) replica = client.CopyOf(shot);
+            if (!replica) continue;
+
+            const std::uint32_t now = client.Clock().interpolatedTick;
+            const bool reachedShot = !NET::IsNewerTick(shotTick, now);
+            const bool reachedGone = !NET::IsNewerTick(shotTick + 1, now);
+            const bool alive = client.world.DoesEntityExist(*replica);
+            const bool shown = alive && client.world.GetComponent<PendingSpawnComponent>(*replica) == nullptr;
+            if (shown && !reachedShot) shownEarly = true;
+            if (shown && reachedShot && !reachedGone) shownAtItsTick = true;
+            if (!alive && !reachedGone) destroyedEarly = true;
+            if (alive && reachedGone) destroyedLate = true;
+        }
+        Check("the projectile gets a replica from its one snapshot", replica.has_value());
+        Check("it stays hidden while the clock is behind its tick", !shownEarly);
+        Check("it is shown while the clock is at its tick", shownAtItsTick);
+        Check("it lives on until the clock reaches the next tick, its goneTick", !destroyedEarly);
+        Check("it is destroyed on the frame the clock reaches its goneTick",
+              !destroyedLate && replica && !client.world.DoesEntityExist(*replica));
+    }
+
     std::cout << "\nTEST CASE: with snapshot interpolation off, ClientInterpolateReplicasSystem draws each replica's newest sample\n";
     {
         Client client(true);

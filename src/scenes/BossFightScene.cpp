@@ -46,10 +46,11 @@
 #include "physics/Components.h"
 #include "physics/systems/DrawCollidersSystem.h"
 #include "physics/systems/UpdatePositionSystem.h"
+
 namespace
 {
-    /** Most entities alive at once */
-    constexpr uint32_t kMaxEntities = 128;
+    /** Most entities, living or reserved that the scene can have */
+    constexpr uint32_t kMaxEntities = 256;
     /** Bytes in the world's slab. Each archetype takes at least one 16 KB chunk.*/
     constexpr std::size_t kWorldArenaBytes = 256 * 1024;
     /** Starting Camera eye for the scene, high above and behind the arena so the whole floor fits on screen */
@@ -186,6 +187,14 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         .albedo = projectileTexture, .shininess = 4.0f, .specularStrength = 0.1f
     });
     projectileRenderable = {projectileMesh, projectileMaterial, false};
+    playerGun = {
+        .projectileSpeed = kProjectileSpeed,
+        .lifetimeTicks = kProjectileLifetimeTicks,
+        .cooldownTicks = kGunCooldownTicks,
+        .projectileDamage = kProjectileDamage,
+        .projectileScale = kProjectileScale,
+        .projectileRenderable = projectileRenderable,
+    };
 
     /* ======== Player ======== */
     const TextureHandle playerTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
@@ -216,7 +225,8 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         world.GetResources().Insert<NET::NetMessageInbox<NET::InputNetMessage>>();
         systems.Add(Phase::Fixed, std::make_unique<ServerHandleConnectionEventsSystem>(world, kMaxPlayers));
         systems.Add(Phase::Fixed, std::make_unique<ServerReceiveNetMessagesSystem>());
-        systems.Add(Phase::Fixed, std::make_unique<ServerAuthorizeAndCreatePlayerEntitiesSystem>(world, kPlayerSpawn));
+        systems.Add(Phase::Fixed,
+                    std::make_unique<ServerAuthorizeAndCreatePlayerEntitiesSystem>(world, kPlayerSpawn, playerGun));
         systems.Add(Phase::Fixed, std::make_unique<ServerApplyInputSystem>(world));
     }
     else if (network.role == NetworkRole::Client)
@@ -284,6 +294,8 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
 
 void BossFightScene::OnDestroy()
 {
+    std::cout << "[BossFight] Entities used vs Slots: " << world.Snapshot().slotTableSize <<
+        "/" << kMaxEntities << '\n';
     world.ResetFrameStats();
 }
 
@@ -412,14 +424,7 @@ void BossFightScene::SpawnPlayer()
         playerRenderable,
         PlayerCommandComponent{},
         LocalPlayerTag{},
-        GunComponent{
-            .projectileSpeed = kProjectileSpeed,
-            .lifetimeTicks = kProjectileLifetimeTicks,
-            .cooldownTicks = kGunCooldownTicks,
-            .projectileDamage = kProjectileDamage,
-            .projectileScale = kProjectileScale,
-            .projectileRenderable = projectileRenderable,
-        }
+        playerGun
     );
 }
 

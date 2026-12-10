@@ -512,6 +512,8 @@ if (GE5_PLATFORM STREQUAL "x64")
             src/game/systems/netcode/client/ClientApplySnapshotSystem.cpp
             src/game/ServerEntityMap.cpp
             src/game/PlayerCommand.cpp
+            src/game/systems/FireGunsSystem.cpp
+            src/core/systems/ExpireLifespansSystem.cpp
             ${ECS_SOURCES}
             ${ECS_HEADERS}
     )

@@ -15,12 +15,13 @@
 #include "physics/Components.h"
 
 ServerAuthorizeAndCreatePlayerEntitiesSystem::ServerAuthorizeAndCreatePlayerEntitiesSystem(
-    World& world, const MATH::Vec3& playerSpawn_) :
+    World& world, const MATH::Vec3& playerSpawn_, const GunComponent& playerGun_) :
     System("ServerAuthorizeAndCreatePlayerEntities", COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>(),
            COMPONENTS::MaskOf<TransformComponent, PHYSICS::VelocityComponent, PlayerCommandComponent,
-                              OwningConnectionComponent, AuthorizedConnectionTag, InputTickComponent>()),
+                              OwningConnectionComponent, AuthorizedConnectionTag, InputTickComponent, GunComponent>()),
     authorizedConnections(world, COMPONENTS::MaskOf<ConnectionComponent, AuthorizedConnectionTag>()),
-    playerSpawn(playerSpawn_)
+    playerSpawn(playerSpawn_),
+    playerGun(playerGun_)
 {
 }
 
@@ -66,7 +67,8 @@ void ServerAuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& cont
             PlayerCommandComponent{},
             OwningConnectionComponent{.connectionEntity = serverConnectionEntity},
             InputTickComponent{},
-            ReplicatedComponent{.kind = ReplicatedKind::Player}
+            ReplicatedComponent{.kind = ReplicatedKind::Player},
+            playerGun
         );
         context.commands.AddComponent<AuthorizedConnectionTag>(serverConnectionEntity);
 
