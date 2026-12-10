@@ -88,14 +88,14 @@ void main()
     /* Diffuse: brightest where the surface faces the light, zero once it faces away */
         float diffuse = max(dot(normal, toLight), 0.0);
 
-    /* Specular only on the lit side. reflect takes the direction the light travels, so toLight is negated */
+    /* Specular only on the lit side. Blinn-Phong: the halfway vector sits between toLight and toCamera, and the highlight peaks where it lines up with the normal */
         if (diffuse > 0.0)
         {
         /* 0.0 when something blocks this light: its diffuse and specular drop, ambient above stays */
             float shadow = shadowFactor(fragWorldPosition + normalize(fragNormal) * kShadowRayOffset, lighting.lights[i].position.xyz);
             color += shadow * diffuse * lightColor * surfaceColor;
-            vec3 reflected = reflect(-toLight, normal);
-            float specular = pow(max(dot(reflected, toCamera), 0.0), material.shininess) * material.specularStrength;
+            vec3 halfway = normalize(toLight + toCamera);
+            float specular = pow(max(dot(normal, halfway), 0.0), material.shininess) * material.specularStrength;
         /* The highlight takes the light's colour, not the texture's */
             color += shadow * specular * lightColor;
         }
