@@ -381,14 +381,14 @@ list(APPEND ECS_HEADERS include/utils/Arena.h include/utils/ArenaResource.h)
 list(APPEND ECS_HEADERS include/utils/Profiler.h)
 list(APPEND ECS_SOURCES src/utils/Profiler.cpp)
 
-# FixedStep, FrameTimeStats and TimestampMath are core, not ECS, but they need nothing either, so their checks ride along here.
+# FixedStep, FrameTimeStats (core) and TimestampMath (vulkan) are not ECS, but they need nothing either, so their checks ride along here.
 add_executable(EcsTests
         tests/EcsTests.cpp
         src/core/time/FixedStep.cpp
         include/core/time/FixedStep.h
         src/core/time/FrameTimeStats.cpp
         include/core/time/FrameTimeStats.h
-        include/core/TimestampMath.h
+        include/vulkan/TimestampMath.h
         src/core/systems/ExpireLifespansSystem.cpp
         include/core/systems/ExpireLifespansSystem.h
         src/game/systems/DestroyDeadEntitiesSystem.cpp

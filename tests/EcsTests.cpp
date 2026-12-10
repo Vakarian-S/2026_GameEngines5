@@ -22,8 +22,8 @@
 
 #include "core/time/FixedStep.h"
 #include "core/time/FrameTimeStats.h"
-#include "core/TimestampMath.h"
-#include "core/AlignUp.h"
+#include "vulkan/TimestampMath.h"
+#include "utils/AlignUp.h"
 #include "core/Components.h"
 #include "core/DrawList.h"
 #include "core/systems/DrawRenderablesSystem.h"

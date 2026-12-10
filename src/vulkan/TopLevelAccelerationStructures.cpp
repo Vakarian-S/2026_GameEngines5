@@ -1,6 +1,6 @@
 ﻿#include "vulkan/TopLevelAccelerationStructures.h"
 
-#include "core/AlignUp.h"
+#include "utils/AlignUp.h"
 
 TopLevelAccelerationStructures::TopLevelAccelerationStructures(const GPUContext& gpuContext_)
     : gpuContext(gpuContext_)

@@ -2,7 +2,7 @@
 #include <stdexcept>
 
 #include "vulkan/TemporaryCommandBuffers.h"
-#include "core/AlignUp.h"
+#include "utils/AlignUp.h"
 #include "vulkan/Vertex.h"
 
 AccelerationStructure::AccelerationStructure(

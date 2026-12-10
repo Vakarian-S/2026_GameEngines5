@@ -65,7 +65,7 @@ through `FrameLoop` and `VulkanRenderer` only when something prints it.
 
 - `include/vulkan/GPUQueries.h`, `src/vulkan/GPUQueries.cpp`: `GPUTimerName`, `GPUQueries`,
   `ScopedGPUTimer` and the `PROFILE_GPU_SCOPE` macro.
-- `include/core/TimestampMath.h`: `TimestampMask` and `TimestampMilliseconds`. It has no Vulkan type,
+- `include/vulkan/TimestampMath.h`: `TimestampMask` and `TimestampMilliseconds`. It has no Vulkan type,
   so `EcsTests` can test it on Win32 too.
 - `include/vulkan/GPUContext.h`, `src/vulkan/GPUContext.cpp`: `SupportsTimestamps`,
   `GetTimestampPeriod` and `GetTimestampValidBits`, read in `PickPhysicalDevice` from the

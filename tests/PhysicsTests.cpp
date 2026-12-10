@@ -18,7 +18,7 @@
 #include "core/Camera.h"
 #include "core/Components.h"
 #include "core/TransformBlend.h"
-#include "core/VectorMath.h"
+#include "math/VectorMath.h"
 #include "game/FigureEightPath.h"
 #include "game/PlayerCommand.h"
 #include "math/Interpolation.h"
@@ -1176,11 +1176,11 @@ int main()
     {
         const MATH::Vec3 a(2.0f, -3.0f, 4.0f);
         const MATH::Vec3 b(0.5f, 2.0f, -4.0f);
-        Check("MultiplyComponents gives (1, -6, -16)", Near(MultiplyComponents(a, b), MATH::Vec3(1.0f, -6.0f, -16.0f)));
-        Check("DivideComponents gives (4, -1.5, -1)", Near(DivideComponents(a, b), MATH::Vec3(4.0f, -1.5f, -1.0f)));
-        Check("DivideComponents undoes MultiplyComponents", Near(DivideComponents(MultiplyComponents(a, b), b), a));
-        Check("MinComponent finds -3 in (2, -3, 4)", Near(MinComponent(a), -3.0f));
-        Check("MinComponent finds -4 in the last slot", Near(MinComponent(b), -4.0f));
+        Check("MultiplyComponents gives (1, -6, -16)", Near(MATH::MultiplyComponents(a, b), MATH::Vec3(1.0f, -6.0f, -16.0f)));
+        Check("DivideComponents gives (4, -1.5, -1)", Near(MATH::DivideComponents(a, b), MATH::Vec3(4.0f, -1.5f, -1.0f)));
+        Check("DivideComponents undoes MultiplyComponents", Near(MATH::DivideComponents(MultiplyComponents(a, b), b), a));
+        Check("MinComponent finds -3 in (2, -3, 4)", Near(MATH::MinComponent(a), -3.0f));
+        Check("MinComponent finds -4 in the last slot", Near(MATH::MinComponent(b), -4.0f));
     }
 
     std::cout << "\nTEST CASE: a box scaled on one axis only is hit where its scaled face is\n";

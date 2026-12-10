@@ -147,8 +147,8 @@ Each test starts with a `TEST CASE:` header and one plain line saying what it ch
 programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs
 all six, and `ctest --preset x64-Debug` runs those six, `GpuTests` and `NetTests`. `EcsTests` runs 406 checks in
 every configuration (2026-11-28). Some cover core code that needs nothing else: 5 for `FixedStep`,
-the frame time stats, 11 for the GPU timestamp math in `core/TimestampMath.h`, and 11 for
-`AlignUp` in `core/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
+the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
+`AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
 
 `PhysicsTests` compiles the `PHYSICS` math files, plus `game/FigureEightPath.cpp` and
@@ -158,7 +158,7 @@ because `InputState.h` includes SDL. It runs 218 checks in every configuration (
 `SolveQuadratic` (including a touching root that float rounding pushes below 0), ray against
 sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the forces, drag, position,
 orientation, inertia per shape, grip, the spin limit and `MouseConstraint`, and from the non-uniform
-scale work the per-component math in `core/VectorMath.h`, a box scaled on one axis, per-axis
+scale work the per-component math in `math/VectorMath.h`, a box scaled on one axis, per-axis
 inertia and `NormalMatrix`. Floats are compared with `Near`, within `1e-4`.
 
 `GpuTests` needs a GPU and a desktop session, because it opens a hidden SDL window to give

@@ -7,7 +7,7 @@
 #include "MMath.h"
 #include "QMath.h"
 #include "core/Components.h"
-#include "core/VectorMath.h"
+#include "math/VectorMath.h"
 #include "physics/Components.h"
 
 namespace
@@ -100,7 +100,7 @@ PHYSICS::BodyVelocity PHYSICS::MouseConstraint(const TransformComponent& transfo
     /* Some Reference https://github.com/erincatto/box2d/blob/v2.4.1/src/dynamics/b2_mouse_joint.cpp */
     const float mass = massProperties.mass;
     /* The arm: from the centre to the clicked point, turned with the body */
-    const MATH::Vec3 r = MATH::QMath::rotate(MultiplyComponents(localPoint, transform.scale), transform.orientation);
+    const MATH::Vec3 r = MATH::QMath::rotate(MATH::MultiplyComponents(localPoint, transform.scale), transform.orientation);
 
     /* The tensor is stored in the shape's own axes; R I^-1 R^T turns it into world space */
     const MATH::Matrix3 rotation = MATH::MMath::toMatrix3(transform.orientation);
@@ -140,7 +140,7 @@ MATH::Matrix3 PHYSICS::InertiaTensor(const BoxColliderComponent& box, const floa
     /* 1/12 m (h² + d²) per axis, with full sizes */
     /* m/3 (b² + c²), since each full size is twice the half: (2b)²/12 = b²/3 */
     /* A box scaled per axis is still a box, so each half size takes its own axis's scale */
-    const MATH::Vec3 half = MultiplyComponents(box.halfExtents, scale);
+    const MATH::Vec3 half = MATH::MultiplyComponents(box.halfExtents, scale);
     const float x2 = half.x * half.x;
     const float y2 = half.y * half.y;
     const float z2 = half.z * half.z;

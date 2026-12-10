@@ -5,7 +5,7 @@
 #include "QMath.h"
 #include "core/Components.h"
 #include "core/Camera.h"
-#include "core/VectorMath.h"
+#include "math/VectorMath.h"
 
 PHYSICS::Ray PHYSICS::ToLocalRay(const Ray& worldRay, const TransformComponent& transform)
 {
@@ -15,8 +15,8 @@ PHYSICS::Ray PHYSICS::ToLocalRay(const Ray& worldRay, const TransformComponent& 
     position = MATH::QMath::rotate(position, orientation);
     /* Dividing the origin and the direction by the same per-axis scale keeps every hit's t the same in both spaces */
     return {
-        .origin = DivideComponents(position, transform.scale),
-        .direction = DivideComponents(MATH::QMath::rotate(worldRay.direction, orientation), transform.scale)
+        .origin = MATH::DivideComponents(position, transform.scale),
+        .direction = MATH::DivideComponents(MATH::QMath::rotate(worldRay.direction, orientation), transform.scale)
     };
 }
 

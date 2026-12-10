@@ -3,7 +3,7 @@
 #include <vulkan/vulkan_core.h>
 
 #include "GPUContext.h"
-#include "core/TimestampMath.h"
+#include "vulkan/TimestampMath.h"
 #include "utils/Profiler.h"
 
 /** Names each GPU timer. Count sizes the query pools, at two timestamps per name. */
