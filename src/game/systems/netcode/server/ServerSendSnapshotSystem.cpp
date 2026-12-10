@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "core/Components.h"
-#include "core/time/FixedTickCount.h"
+#include "core/time/FixedStep.h"
 #include "ecs/SystemContext.h"
 #include "game/Components.h"
 #include "game/ReplicationComponents.h"

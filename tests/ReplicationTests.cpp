@@ -20,7 +20,6 @@
 
 #include "app/NetworkArguments.h"
 #include "core/Components.h"
-#include "core/time/SnapshotInterpolationEnabled.h"
 #include "ecs/CommandBuffer.h"
 #include "ecs/Entity.h"
 #include "ecs/Phase.h"
@@ -107,7 +106,7 @@ namespace
             if (!withClock) return;
             world.GetResources().Insert<NET::SnapshotInterpolationClock>();
             world.GetResources().Insert<ClientReplicationStats>();
-            world.GetResources().Insert<SnapshotInterpolationEnabled>();
+            world.GetResources().Insert<NET::SnapshotInterpolationEnabled>();
             systems.Add(Phase::Update, std::make_unique<ClientAdvanceInterpolationClockSystem>());
             systems.Add(Phase::Update, std::make_unique<ClientInterpolateReplicasSystem>(world));
             systems.Add(Phase::Update, std::make_unique<ClientShowSpawnedReplicasSystem>(world));
@@ -123,7 +122,7 @@ namespace
         /** Switches snapshot interpolation, as Application does from Ctrl+I. Only a client built withClock has it */
         void SetSnapshotInterpolation(const bool on)
         {
-            world.GetResources().Set<SnapshotInterpolationEnabled>({.on = on});
+            world.GetResources().Set<NET::SnapshotInterpolationEnabled>({.on = on});
         }
 
         /** @return this second's stats so far. Only a client built withClock has them */

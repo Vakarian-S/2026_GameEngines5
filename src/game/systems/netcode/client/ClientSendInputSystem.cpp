@@ -1,7 +1,7 @@
 ﻿#include "game/systems/netcode/client/ClientSendInputSystem.h"
 
 #include "core/InputState.h"
-#include "core/time/FixedTickCount.h"
+#include "core/time/FixedStep.h"
 #include "ecs/SystemContext.h"
 #include "game/HeldActions.h"
 #include "net/ClientConnection.h"

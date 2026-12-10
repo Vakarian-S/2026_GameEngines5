@@ -1,4 +1,22 @@
 ﻿#pragma once
+#include <cstdint>
+
+/**
+ * The fraction that indicates how far along we are between one fixed step and another one in a range of [0,1)
+ * @remarks @c DOCS::Resource
+ */
+struct FixedStepAlpha
+{
+    float alpha;
+};
+
+/**
+ * The fixed steps this World has run. The application adds 1 and sets it before each Fixed run, so the first step reads 1
+ */
+struct FixedTickCount
+{
+    std::uint64_t ticks;
+};
 
 /**
  * Time step manager class, these class ensures to accumulate the time between the frames and count whenever 

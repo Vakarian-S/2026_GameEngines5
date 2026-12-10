@@ -7,6 +7,16 @@ namespace NET
 {
     /**
      * @par Client Only
+     * Whether Networked clients use snapshot interpolation for rendering replicated entities or not
+     * @remarks @c DOCS::Resource @c DOCS::Netcode @c DOCS::SnapshotInterpolation
+     */
+    struct SnapshotInterpolationEnabled
+    {
+        bool on = true;
+    };
+
+    /**
+     * @par Client Only
      * A point in the Client's Interpolated timeline, where the client draws the replicated entities
      * @attention Runs behind the newest snapshot to have enough snapshots to blend
      * @remarks @c DOCS::Resource @c DOCS::Netcode @c DOCS::SnapshotInterpolation

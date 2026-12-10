@@ -1,7 +1,7 @@
 ﻿#include "game/systems/FireGunsSystem.h"
 
 #include "core/Components.h"
-#include "core/time/FixedTickCount.h"
+#include "core/time/FixedStep.h"
 #include "ecs/CommandBuffer.h"
 #include "ecs/SystemContext.h"
 #include "game/Components.h"

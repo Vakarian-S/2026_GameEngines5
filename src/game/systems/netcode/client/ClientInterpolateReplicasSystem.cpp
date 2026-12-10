@@ -6,7 +6,6 @@
 #include <utility>
 
 #include "core/Components.h"
-#include "core/time/SnapshotInterpolationEnabled.h"
 #include "ecs/DeltaTime.h"
 #include "ecs/SystemContext.h"
 #include "game/ClientReplicationStats.h"
@@ -30,7 +29,7 @@ void ClientInterpolateReplicasSystem::Run(const SystemContext& context)
     if (!clock.started) return;
     const auto& maxSnapshotTick = context.Get<NET::MaxSnapshotTick>();
     auto& replicaStats = context.Get<ClientReplicationStats>();
-    const bool blendOn = context.Get<SnapshotInterpolationEnabled>().on;
+    const bool blendOn = context.Get<NET::SnapshotInterpolationEnabled>().on;
     replicaStats.isSnapshotInterpolationEnabled = blendOn;
 
     /* What raw drawing would show this frame, counted in both modes. Skip the first frame, which has no previous */

@@ -14,9 +14,8 @@
 #include "core/Camera.h"
 #include "app/SceneIndex.h"
 #include "core/PresentMode.h"
-#include "core/time/FixedStepAlpha.h"
-#include "core/time/FixedTickCount.h"
-#include "core/time/SnapshotInterpolationEnabled.h"
+#include "core/time/FixedStep.h"
+#include "net/SnapshotInterpolationClock.h"
 #include "ecs/Phase.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
@@ -175,7 +174,7 @@ void Application::Run()
             }
             sceneManager.GetCurrentScene().GetWorld().GetResources().Set<FixedStepAlpha>(
                 {.alpha = fixedStep.Alpha()});
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<SnapshotInterpolationEnabled>(
+            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<NET::SnapshotInterpolationEnabled>(
                 {.on = isSnapshotInterpolationEnabled});
             systems.RunPhase(
                 Phase::Update,

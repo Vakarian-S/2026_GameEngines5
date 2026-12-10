@@ -28,7 +28,7 @@
 
 #include "Vector.h"
 #include "core/Components.h"
-#include "core/time/FixedTickCount.h"
+#include "core/time/FixedStep.h"
 #include "ecs/Phase.h"
 #include "ecs/Query.h"
 #include "ecs/SystemRegistry.h"

@@ -29,7 +29,6 @@
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/ExpireLifespansSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
-#include "core/time/FixedStepAlpha.h"
 #include "game/Components.h"
 #include "game/systems/DestroyDeadEntitiesSystem.h"
 #include "ecs/Archetype.h"
