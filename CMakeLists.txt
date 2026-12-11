@@ -514,12 +514,54 @@ if (GE5_PLATFORM STREQUAL "x64")
             src/game/PlayerCommand.cpp
             src/game/systems/FireGunsSystem.cpp
             src/core/systems/ExpireLifespansSystem.cpp
+            src/game/systems/netcode/client/ClientPrintConnectionStatsSystem.cpp
+            src/game/systems/netcode/server/ServerPrintNetStatsSystem.cpp
             ${ECS_SOURCES}
             ${ECS_HEADERS}
     )
     target_include_directories(NetTests PRIVATE include)
     target_link_libraries(NetTests PRIVATE MathLibrary GameNetworkingSockets::static)
     ge5_apply_common_settings(NetTests)
+
+    # E8.6: one server and 8 clients over loopback, measuring snapshot size, KB/s and peak slots.
+    # Not a test: scripts/check-lag.ps1 runs it, since it takes about 15 s and its byte counts move.
+    file(GLOB PHYSICS_SOURCES CONFIGURE_DEPENDS "src/physics/*.cpp")
+    add_executable(NetBench
+            bench/NetBench.cpp
+            ${NET_SOURCES}
+            ${PHYSICS_SOURCES}
+            src/physics/systems/UpdatePositionSystem.cpp
+            src/core/systems/ExpireLifespansSystem.cpp
+            src/game/FigureEightPath.cpp
+            src/game/PlayerCommand.cpp
+            src/game/ServerEntityMap.cpp
+            src/game/ServerTransformHistory.cpp
+            src/game/systems/ApplyProjectileHitsSystem.cpp
+            src/game/systems/ClampToArenaSystem.cpp
+            src/game/systems/DestroyDeadEntitiesSystem.cpp
+            src/game/systems/FireGunsSystem.cpp
+            src/game/systems/MoveAlongFigureEightSystem.cpp
+            src/game/systems/MovePlayersSystem.cpp
+            src/game/systems/netcode/client/ClientAdvanceInterpolationClockSystem.cpp
+            src/game/systems/netcode/client/ClientApplySnapshotSystem.cpp
+            src/game/systems/netcode/client/ClientDestroyGoneReplicasSystem.cpp
+            src/game/systems/netcode/client/ClientHandleConnectionEventsSystem.cpp
+            src/game/systems/netcode/client/ClientInterpolateReplicasSystem.cpp
+            src/game/systems/netcode/client/ClientReceiveNetMessagesSystem.cpp
+            src/game/systems/netcode/client/ClientShowSpawnedReplicasSystem.cpp
+            src/game/systems/netcode/server/ServerApplyInputSystem.cpp
+            src/game/systems/netcode/server/ServerAuthorizeAndCreatePlayerEntitiesSystem.cpp
+            src/game/systems/netcode/server/ServerHandleConnectionEventsSystem.cpp
+            src/game/systems/netcode/server/ServerPrintNetStatsSystem.cpp
+            src/game/systems/netcode/server/ServerReceiveNetMessagesSystem.cpp
+            src/game/systems/netcode/server/ServerSendSnapshotSystem.cpp
+            src/utils/MemoryMonitor.cpp
+            ${ECS_SOURCES}
+            ${ECS_HEADERS}
+    )
+    target_include_directories(NetBench PRIVATE include)
+    target_link_libraries(NetBench PRIVATE MathLibrary GameNetworkingSockets::static)
+    ge5_apply_common_settings(NetBench)
 endif ()
 
 

@@ -43,12 +43,14 @@
 #include "game/ServerEntityMap.h"
 #include "game/systems/FireGunsSystem.h"
 #include "game/systems/netcode/client/ClientApplySnapshotSystem.h"
+#include "game/systems/netcode/client/ClientPrintConnectionStatsSystem.h"
 #include "game/systems/netcode/server/ServerHandleConnectionEventsSystem.h"
 #include "game/systems/netcode/server/ServerAuthorizeAndCreatePlayerEntitiesSystem.h"
 #include "game/systems/netcode/client/ClientReceiveNetMessagesSystem.h"
 #include "game/systems/netcode/client/ClientHandleConnectionEventsSystem.h"
 #include "game/systems/netcode/server/ServerApplyInputSystem.h"
 #include "game/systems/netcode/server/ServerReceiveNetMessagesSystem.h"
+#include "game/systems/netcode/server/ServerPrintNetStatsSystem.h"
 #include "game/systems/netcode/server/ServerSendSnapshotSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
@@ -166,6 +168,7 @@ namespace
         server->systems.Add(Phase::Fixed, std::make_unique<ExpireLifespansSystem>(server->world));
         /* Last, as BossFightScene adds it */
         server->systems.Add(Phase::Fixed, std::make_unique<ServerSendSnapshotSystem>(server->world));
+        server->systems.Add(Phase::Fixed, std::make_unique<ServerPrintNetStatsSystem>(server->world));
         return server;
     }
 
@@ -209,6 +212,7 @@ namespace
         client->systems.Add(Phase::Update, std::make_unique<ClientHandleConnectionEventsSystem>(client->world));
         client->systems.Add(Phase::Update, std::make_unique<ClientReceiveNetMessagesSystem>());
         client->systems.Add(Phase::Update, std::make_unique<ClientApplySnapshotSystem>(client->world));
+        client->systems.Add(Phase::Update, std::make_unique<ClientPrintConnectionStatsSystem>());
         return client;
     }
 
@@ -523,6 +527,78 @@ int main()
             Check("the players and projectiles fit in one packet, so no split warning", server->Count("spans several packets") == 0);
         }
 
+        std::cout << "\nTEST CASE: both ends of a connection report its stats\n";
+        std::uint32_t serverHandleOfA = 0;
+        {
+            const OwningConnectionComponent* ownerA = serverWorld.GetComponent<OwningConnectionComponent>(EntityFromName(nameA));
+            const ConnectionComponent* serverConnectionOfA =
+                ownerA ? serverWorld.GetComponent<ConnectionComponent>(ownerA->connectionEntity) : nullptr;
+            serverHandleOfA = serverConnectionOfA ? serverConnectionOfA->gnsConnectionHandle : 0;
+            Check("the server knows A's connection handle", serverHandleOfA != 0);
+            const auto& socket = serverWorld.GetResources().Get<NET::ServerSocket>();
+            /* GNS reports delivery as -1 until it ends a 5 s window with packets in it, so A sends an input every
+               frame, as a real client does. MoveRight keeps A's command as the last case left it */
+            auto& clientEnd = clientA->world.GetResources().Get<NET::ClientConnection>();
+            std::uint32_t inputTick = 4;
+            const auto start = std::chrono::steady_clock::now();
+            const bool measured = Pump(library, {server.get(), clientA.get(), clientB.get()}, [&]
+            {
+                clientEnd.Send(NET::WriteNetMessage(NET::InputNetMessage{inputTick++, NET::kInputMoveRight}),
+                               NET::NetSendMode::Unreliable);
+                const auto serverSide = socket.GetConnectionStats(serverHandleOfA);
+                const auto clientSide = clientEnd.GetConnectionStats();
+                return serverSide && clientSide && serverSide->pingMs >= 0 && clientSide->pingMs >= 0 &&
+                    serverSide->deliveredLocal >= 0.0f && clientSide->deliveredLocal >= 0.0f &&
+                    serverSide->outBytesPerSecond > 0.0f && clientSide->inBytesPerSecond > 0.0f;
+            }, 1000);
+            const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+            const auto serverSide = socket.GetConnectionStats(serverHandleOfA);
+            const auto clientSide = clientEnd.GetConnectionStats();
+            std::cout << "  GNS filled every field after " << waited.count() << " ms\n";
+            if (serverSide && clientSide)
+            {
+                std::cout << "  server end: ping " << serverSide->pingMs << " ms, delivered " << serverSide->deliveredLocal
+                    << ", in " << serverSide->inBytesPerSecond << " B/s out " << serverSide->outBytesPerSecond << " B/s\n";
+                std::cout << "  client end: ping " << clientSide->pingMs << " ms, delivered " << clientSide->deliveredLocal
+                    << ", in " << clientSide->inBytesPerSecond << " B/s out " << clientSide->outBytesPerSecond << " B/s\n";
+            }
+            Check("both ends fill every field: ping at least 0, delivery known, bytes flowing", measured);
+            Check("both ends report delivery between 0 and 1",
+                  serverSide && clientSide && serverSide->deliveredLocal <= 1.0f && clientSide->deliveredLocal <= 1.0f &&
+                  serverSide->deliveredLocal >= 0.0f && clientSide->deliveredLocal >= 0.0f);
+            /* The server sends a snapshot every tick, so its out rate and the client's in rate are above 0 */
+            Check("the server sends bytes and the client receives them",
+                  serverSide && clientSide && serverSide->outBytesPerSecond > 0.0f && clientSide->inBytesPerSecond > 0.0f);
+            Check("a handle GNS never gave out returns nothing", !socket.GetConnectionStats(0xFFFFFFF0u).has_value());
+
+            /* GNS now knows the loss on both ends, so a little over a second gives each side its [Net] line */
+            Pump(library, {server.get(), clientA.get(), clientB.get()}, [] { return false; }, 70);
+            std::cout << "  client A: " << clientA->LastWordAfter("[Net] ping ") << " ms ping, server: "
+                << server->LastWordAfter("[Net] all clients | out ") << " KB/s out in total\n";
+            Check("client A prints a [Net] line with ping, loss 0.0%, and dropped old 0",
+                  clientA->Count("[Net] ping ") >= 1 && clientA->Count("| loss in 0.0% |") >= 1 &&
+                  clientA->Count("| dropped old 0\n") >= 1);
+            const std::string connectionNameA = ownerA ? std::to_string(ownerA->connectionEntity.index) + ":" +
+                std::to_string(ownerA->connectionEntity.version) : std::string("none");
+            Check("the server prints a [Net] line for A's connection, with loss 0.0%",
+                  server->Count("[Net] connection " + connectionNameA + " | ping ") >= 1 &&
+                  server->Count("| loss in 0.0% |") >= 1);
+            Check("the server prints the total out to every client", server->Count("[Net] all clients | out ") >= 1);
+            Check("the server prints an [Input] line for A's player", server->Count("[Input] player " + nameA + " | missed ") >= 1);
+        }
+
+        std::cout << "\nTEST CASE: a client that never connects prints no [Net] line\n";
+        {
+            /* Nobody listens on this port, so the connection never reaches Connected */
+            auto lonely = std::make_unique<Side>(Phase::Update);
+            lonely->world.GetResources().Insert<NET::ClientConnection>("127.0.0.1:" + std::to_string(kPort + 1));
+            lonely->world.GetResources().Insert<NET::MaxSnapshotTick>();
+            lonely->systems.Add(Phase::Update, std::make_unique<ClientPrintConnectionStatsSystem>());
+            /* 180 frames of 1/60 s is 3 s by the system's clock, three of its one-second windows */
+            for (int frame = 0; frame < 180; ++frame) lonely->Run();
+            Check("it printed nothing in three of its one-second windows", lonely->Count("[Net]") == 0);
+        }
+
         std::cout << "\nTEST CASE: a client drops a message meant for the server\n";
         {
             const OwningConnectionComponent* ownerA = serverWorld.GetComponent<OwningConnectionComponent>(EntityFromName(nameA));
@@ -555,6 +631,8 @@ int main()
         });
         Check("the server drops to one connection and one player", aGone && CountPlayers(serverWorld) == 1);
         Check("A's player is gone from the server", !serverWorld.DoesEntityExist(EntityFromName(nameA)));
+        Check("A's closed handle returns no stats",
+              !serverWorld.GetResources().Get<NET::ServerSocket>().GetConnectionStats(serverHandleOfA).has_value());
         /* The apply only marks a gone replica. ClientDestroyGoneReplicasSystem destroys it later, in the delayed view */
         const bool copyGone = Pump(library, {server.get(), clientB.get()}, [&]
         {
@@ -658,9 +736,12 @@ int main()
             const auto moveX = [&] { return world.GetComponent<PlayerCommandComponent>(player)->moveDirection.x; };
             const auto moveZ = [&] { return world.GetComponent<PlayerCommandComponent>(player)->moveDirection.z; };
             const auto lastApplied = [&] { return world.GetComponent<InputTickComponent>(player)->lastAppliedTick; };
+            const auto missed = [&] { return world.GetComponent<InputTickComponent>(player)->missedTicks; };
+            const auto longestRun = [&] { return world.GetComponent<InputTickComponent>(player)->longestMissRun; };
 
             tick({{5, NET::kInputMoveRight}}, connection);
             Check("tick 5 applies: the command points along +x", moveX() == 1.0f && lastApplied() == 5);
+            Check("the first input after spawn counts no missed ticks", missed() == 0 && longestRun() == 0);
 
             tick({{3, NET::kInputMoveLeft}}, connection);
             Check("3 after 5 is dropped: the command stays +x", moveX() == 1.0f && lastApplied() == 5);
@@ -672,10 +753,12 @@ int main()
             tick({{6, NET::kInputMoveUp}, {6, NET::kInputMoveUp}}, connection);
             Check("6 twice in one tick applies once", moveZ() == -1.0f && lastApplied() == 6 &&
                   side.Count(" moves (") == movesBefore + 1);
+            Check("5 then 6 counts no missed ticks, though 3 and a repeat 5 came between", missed() == 0);
 
             /* The newer one comes first, so the system must pick the highest, not the last */
             tick({{8, NET::kInputMoveLeft}, {7, NET::kInputMoveDown}}, connection);
             Check("8 and 7 in one tick apply 8, the newest", moveX() == -1.0f && moveZ() == 0.0f && lastApplied() == 8);
+            Check("7, bunched into the same tick as 8, counts as 1 missed tick", missed() == 1 && longestRun() == 1);
 
             tick({{100, NET::kInputMoveRight}}, stranger);
             Check("an input from a connection with no player writes nothing", moveX() == -1.0f && lastApplied() == 8);
@@ -688,13 +771,24 @@ int main()
             Check("a newer input with the same direction applies, and logs no move",
                   lastApplied() == 9 && side.Count(" moves (") == movesBeforeSame);
 
+            /* The [Input] line resets both counts each second; the test resets them by hand */
+            world.GetComponent<InputTickComponent>(player)->missedTicks = 0;
+            world.GetComponent<InputTickComponent>(player)->longestMissRun = 0;
+            tick({{12, NET::kInputMoveLeft}}, connection);
+            Check("9 then 12 counts 2 missed ticks, in a run of 2", missed() == 2 && longestRun() == 2);
+            tick({{14, NET::kInputMoveLeft}}, connection);
+            Check("12 then 14 adds 1 missed tick, and the longest run stays 2", missed() == 3 && longestRun() == 2);
+
             /* The client's tick wraps from 0xFFFFFFFF to 0 after about 2.3 years at 60 Hz */
+            world.GetComponent<InputTickComponent>(player)->missedTicks = 0;
+            world.GetComponent<InputTickComponent>(player)->longestMissRun = 0;
             world.GetComponent<InputTickComponent>(player)->lastAppliedTick = 0xFFFFFFFEu;
             tick({{0xFFFFFFFFu, NET::kInputMoveRight}}, connection);
             Check("tick 0xFFFFFFFF after 0xFFFFFFFE applies", moveX() == 1.0f && lastApplied() == 0xFFFFFFFFu);
             tick({{1, NET::kInputMoveLeft}, {0xFFFFFFFEu, NET::kInputMoveUp}}, connection);
             Check("tick 1 after 0xFFFFFFFF applies across the wrap, and the old 0xFFFFFFFE in the same tick loses",
                   moveX() == -1.0f && moveZ() == 0.0f && lastApplied() == 1);
+            Check("the gap across the wrap counts 1 missed tick, tick 0", missed() == 1 && longestRun() == 1);
         }
     }
     catch (const std::exception& error)

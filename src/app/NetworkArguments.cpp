@@ -95,11 +95,14 @@ NetworkSettings ReadNetworkSettings(int argc, char* argv[])
     if (server && connect) throw std::invalid_argument("pick --server or --connect, not both");
     if (port && !server)
         throw std::invalid_argument("--port goes with --server. A client writes the port in --connect host:port");
-    if (fakeNetwork && !connect)
-        throw std::invalid_argument("--fake-network goes with --connect. GNS applies it to every connection in "
-            "the program, so only a client takes it");
+    if (fakeNetwork && !server && !connect)
+        throw std::invalid_argument("--fake-network needs --server or --connect");
+    /* Each side fakes what it receives: a client its snapshots, a server the inputs from every client */
+    const std::optional<FakeNetworkSettings> fake =
+        fakeNetwork ? std::optional(ParseFakeNetwork(*fakeNetwork)) : std::nullopt;
 
-    if (server) return {.role = NetworkRole::Server, .port = port ? ParsePort(*port) : NET::kDefaultPort};
+    if (server)
+        return {.role = NetworkRole::Server, .port = port ? ParsePort(*port) : NET::kDefaultPort, .fakeNetwork = fake};
     if (!connect) return {};
 
     /* The port follows the last colon. With no colon, the whole word is the host */
@@ -110,7 +113,7 @@ NetworkSettings ReadNetworkSettings(int argc, char* argv[])
         colon == std::string_view::npos ? NET::kDefaultPort : ParsePort(connect->substr(colon + 1));
     return {
         .role = NetworkRole::Client, .host = std::string(host), .port = connectPort,
-        .fakeNetwork = fakeNetwork ? std::optional(ParseFakeNetwork(*fakeNetwork)) : std::nullopt
+        .fakeNetwork = fake
     };
 }
 

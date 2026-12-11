@@ -34,7 +34,9 @@
 #include "game/systems/netcode/client/ClientSendInputSystem.h"
 #include "game/systems/netcode/server/ServerReceiveNetMessagesSystem.h"
 #include "game/systems/FireGunsSystem.h"
+#include "game/systems/netcode/client/ClientPrintConnectionStatsSystem.h"
 #include "game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h"
+#include "game/systems/netcode/server/ServerPrintNetStatsSystem.h"
 #include "game/systems/netcode/server/ServerSendSnapshotSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
@@ -258,6 +260,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         systems.Add(Phase::Update, std::make_unique<ClientInterpolateReplicasSystem>(world));
         systems.Add(Phase::Update, std::make_unique<ClientShowSpawnedReplicasSystem>(world));
         systems.Add(Phase::Update, std::make_unique<ClientDestroyGoneReplicasSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientPrintConnectionStatsSystem>());
         systems.Add(Phase::Fixed, std::make_unique<ClientSendInputSystem>());
     }
 
@@ -280,6 +283,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     if (network.role == NetworkRole::Server)
     {
         systems.Add(Phase::Fixed, std::make_unique<ServerSendSnapshotSystem>(world));
+        systems.Add(Phase::Fixed, std::make_unique<ServerPrintNetStatsSystem>(world));
     }
     if (network.role == NetworkRole::Offline)
     {

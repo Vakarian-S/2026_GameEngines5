@@ -19,6 +19,7 @@
 #include "ecs/Phase.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
+#include "net/ClientConnection.h"
 #include "utils/MemoryMonitor.h"
 #include "utils/Profiler.h"
 
@@ -152,6 +153,14 @@ void Application::Run()
             {
                 line << " | mesh pass " << renderer.GetMeshPassMilliseconds() << " ms";
                 line << " | tlas build " << renderer.GetTlasBuildMilliseconds() << " ms";
+            }
+            /* Only a client's World holds a ClientConnection, so offline and the server show no ping */
+            if (const auto* connection =
+                sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<NET::ClientConnection>())
+            {
+                const std::optional<NET::ConnectionStats> stats = connection->GetConnectionStats();
+                if (stats && stats->pingMs >= 0) line << " | ping " << stats->pingMs << " ms";
+                else line << " | ping --";
             }
             window.SetTitle(line.str());
             std::cout << line.str() << "\n";

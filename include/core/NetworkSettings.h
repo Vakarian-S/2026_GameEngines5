@@ -45,7 +45,7 @@ struct NetworkSettings
     std::string host;
     /** Where a server listens, or where a client connects. 0 when offline */
     std::uint16_t port = 0;
-    /** The fake network from --fake-network. Empty without the flag, and always empty for a server */
+    /** The fake network from --fake-network, for a client or a server. Empty without the flag */
     std::optional<FakeNetworkSettings> fakeNetwork;
 };
 

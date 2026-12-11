@@ -41,7 +41,7 @@ What the engine has today, and the architecture rules that hold everywhere. Read
    never includes `physics` or `game`. `math` sits below `core`: `core`, `physics`, `game`, `scenes`
    and `app` may include it, and it includes only MathLibrary's headers. `net` holds the only GNS includes; `game`, `scenes` and `app`
    may include `net`, and `core`, `physics` and `ecs` never do. `net`'s `ByteWriter`, `ByteReader`,
-   `NetMessages`, `ServerEntity.h` and `NetMessageInbox.h` include no GNS header, so targets without GNS can use them.
+   `NetMessages`, `ServerEntity.h`, `NetMessageInbox.h` and `ConnectionStats.h` include no GNS header, so targets without GNS can use them.
 3. **The ECS depends on the standard library only.** Its headers name no outside type. Per-World data
    such as input, the camera and the draw lists lives in `Resources`, which only the outer code names,
    so the ECS-only targets build without SDL, on Win32 too.

@@ -106,9 +106,13 @@ struct OwningConnectionComponent
     Entity connectionEntity;
 };
 
-/** Server only \n The client tick of the last input applied to this player. 0 means none yet, since client ticks start at 1 */
+/** Server only \n The client tick of the last input applied to this player, and the inputs skipped since the last [Input] line */
 struct InputTickComponent
 {
     /** The client's FixedTickCount on the last input applied. Compared only with IsNewerTick */
     std::uint32_t lastAppliedTick = 0;
+    /** Client ticks skipped between applied inputs since the last [Input] line: lost, or bunched into one server tick */
+    std::uint32_t missedTicks = 0;
+    /** The longest run of skipped client ticks since the last [Input] line */
+    std::uint32_t longestMissRun = 0;
 };

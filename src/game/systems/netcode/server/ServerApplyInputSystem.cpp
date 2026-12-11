@@ -1,6 +1,7 @@
 ﻿#include "game/systems/netcode/server/ServerApplyInputSystem.h"
 
 #include <cstdint>
+#include <algorithm>
 #include <iostream>
 
 #include "ecs/ChunkView.h"
@@ -59,6 +60,13 @@ void ServerApplyInputSystem::Run(const SystemContext& context)
             }
             if (newest == nullptr) continue;
             /* ========== Mark the tick on the component and execute the command ========== */
+            /* Unsigned subtraction keeps the gap right across the u32 wrap. A new player has no gap to count */
+            if (inputTicks[row].lastAppliedTick != 0)
+            {
+                const std::uint32_t skipped = newest->tick - inputTicks[row].lastAppliedTick - 1;
+                inputTicks[row].missedTicks += skipped;
+                inputTicks[row].longestMissRun = std::max(inputTicks[row].longestMissRun, skipped);
+            }
             inputTicks[row].lastAppliedTick = newest->tick;
             const PlayerCommandComponent command = CommandFromHeldActions(newest->heldActions);
             if (HasMoveChanged(commands[row].moveDirection, command.moveDirection))

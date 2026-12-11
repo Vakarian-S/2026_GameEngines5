@@ -23,10 +23,11 @@ Eleven programs and one library.
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
+| `NetBench` | program | `bench/NetBench.cpp`, one server and 8 clients over loopback, measuring snapshot size, KB/s and peak slots. Links GNS. x64 only |
 | `MathLibrary` | static library | `external/MathLibrary/include/` |
 
-`EcsBench` and `ArenaDemo` are not tests. They measure rather than check, so CTest never launches
-them. Run them by hand:
+`EcsBench`, `NetBench` and `ArenaDemo` are not tests. They measure rather than check, so CTest never
+launches them. `scripts/check-lag.ps1` runs `NetBench`. Run them by hand:
 
 ```powershell
 .\bin\x64\Release\EcsBench.exe
@@ -215,11 +216,11 @@ fixed-seed schedule of latency and loss. It runs 158 checks in every configurati
 each built the way `BossFightScene` builds it, minus the fight systems:
 - the server runs `ServerHandleConnectionEventsSystem`, `ServerReceiveNetMessagesSystem`,
   `ServerAuthorizeAndCreatePlayerEntitiesSystem`, `ServerApplyInputSystem`, `FireGunsSystem`,
-  `ExpireLifespansSystem` and, last, `ServerSendSnapshotSystem`. Each player gets the test's
+  `ExpireLifespansSystem`, `ServerSendSnapshotSystem` and `ServerPrintNetStatsSystem`. Each player gets the test's
   `kPlayerGun`, with the scene's 12-tick cooldown. The test sets `FixedTickCount` before each server tick, as the application
   does.
-- each client runs `ClientHandleConnectionEventsSystem`, `ClientReceiveNetMessagesSystem` and
-  `ClientApplySnapshotSystem`, with the resources the scene inserts. No interpolation clock runs, so its
+- each client runs `ClientHandleConnectionEventsSystem`, `ClientReceiveNetMessagesSystem`,
+  `ClientApplySnapshotSystem` and `ClientPrintConnectionStatsSystem`, with the resources the scene inserts. No interpolation clock runs, so its
   replicas stay hidden, and the checks count replicas instead of drawn entities.
 
 Every World gets every connection event, as the applications hand them over, and each World's prints
@@ -228,13 +229,17 @@ nothing on a Welcome, so each player's name, its server entity's `index:version`
 server's "joined as player" line, and no check depends on which slot the World hands out. The server
 runs no movement systems, so a player never moves here: `check-snapshot.ps1` checks a copy moving.
 
-It runs 79 checks (2026-12-10): the server spawns a player for each client, with kind Player and a
+It runs 96 checks (2026-12-10): the server spawns a player for each client, with kind Player and a
 gun, and its connection and player counts follow 1, 2, 1, 0. Each client sends one Hello though every World
 sees every event, and drops neither the Welcome nor the PlayerJoined. Both clients receive a snapshot
 listing both players, at the spawn point with the identity orientation, and each holds one copy per
 player. An aim from A fires one projectile in the tick the input lands, both clients hold a hidden
 projectile replica, the held aim fires again 12 ticks later, and B's gun never fires. When A stops
-aiming, every projectile expires and both clients mark its replicas gone. A client logs "dropped" for
+aiming, every projectile expires and both clients mark its replicas gone. While A sends an input every
+frame, both ends of its connection fill their GNS stats within about 4 s, print their `[Net]` lines with
+loss 0.0%, and the server prints an `[Input]` line for A's player; a bad and a closed handle return no
+stats. A client that never connects prints no `[Net]` line. The filled-inbox case counts missed input
+ticks: none on the first input, 1 for a bunched tick, 2 for a gap of 2, and 1 across the wrap. A client logs "dropped" for
 an Input the server sends it. When A leaves, B's copy of A's
 player is destroyed. A bare `ClientConnection` with no World sends a
 Hello with the next protocol version and is closed with "wrong protocol version". Another sends two
@@ -467,6 +472,45 @@ run. Leave the PC alone for about 2 minutes: Ctrl+I goes to the client only whil
 focus. The logs land in `-OutDir`, `%TEMP%\ge5-check-interpolation` by default. On 2026-12-09 every
 pass held 0 frames with 0 resets; bad wifi read delay 3.8 and 6 guessed.
 
+## Checking the network under lag
+
+`scripts/check-lag.ps1` is E8's lag test. It runs a real server and one real client in three passes,
+reading the `[Net]`, `[Input]` and `[Replicas]` lines, then runs `NetBench`. Build x64 first, the
+`NetBench` target included.
+
+```powershell
+.\scripts\check-lag.ps1
+.\scripts\check-lag.ps1 -Passes clean, loss -Seconds 10 -SkipBench
+```
+
+Each pass waits `-WarmSeconds` (6) and reads `-Seconds` (15), then takes the last `-Seconds` lines of
+each kind. GNS reads loss as unknown until its first 5 s window ends, so the `[Net]` lines start about
+5 s after connecting, and the warm-up must stay above 5. The passes:
+
+| pass | server flag | client flag | pass rule |
+|---|---|---|---|
+| clean | none | none | ping at most 5 ms, loss in 0.0% on both sides, held 0, resets 0, longest miss run under 4 |
+| loss | `0,0,0,5` | `0,0,0,5` | loss in 2 to 8% on both sides, held at most `-HeldPercent` (1%), resets 0, longest run under 4, missed per second above clean's |
+| homeloss | `0,0,0,5` | `30,5,30,5` | ping 25 to 45 ms above clean's, held at most 1%, resets 0, longest run under 4 |
+
+Every pass also needs `[Net]` lines on both sides, both processes to exit 0 with 0 leaked blocks, and
+no `[WARNING]`. `NetBench` must exit 0 with 0 leaked blocks. The script sends no keys, so a client
+window that takes focus does no harm. It takes about 105 s. The logs land in `-OutDir`,
+`%TEMP%\ge5-check-lag` by default.
+
+The miss-run limit is 4, not 3: at 5% loss, 3 in a row show up from chance in about 1 read in 9, and 4
+in about 1 in 180. PLAN.md's E8.5 has the numbers. The homeloss pass reads a ping of about 30 ms and loss
+of about 4 to 5%, with 0 held frames.
+
+`NetBench` runs one server World and 8 client Worlds in one process, over loopback on port 27099, at
+real time. The server runs `BossFightScene`'s server systems, with a boss and 23 plain entities for the
+scenery's slots; each client runs the client Update systems with the clock. Every client walks a 2 s
+circle and aims outward, so every gun fires. It measures the last 300 of 600 ticks after all 8 join. It
+passes when each client's out rate is under 256 KB/s, the server's and client 1's peak slots are under
+256, client 1 held 0 frames with 0 resets, and the leak report shows 0 leaked blocks. On 2026-12-10 in
+Debug: snapshots up to 2,671 bytes in 3 packets, 150.0 KB/s per client and 1,199.7 KB/s in total, peaks
+of 103 on the server and 73 on client 1.
+
 ## Checking the doc tags
 
 `scripts/check-doc-tags.ps1` checks the tags in doc comments against WORKFLOW.md rule 13. Every
@@ -503,7 +547,7 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
   x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
-  leaving, input and snapshots over loopback, and the input rules with a filled inbox.
+  leaving, input, snapshots, shooting and connection stats over loopback, and the input rules with a filled inbox.
 - `tests/ReplicationTests.cpp`: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history
   sampling, the interpolation clock, the four client systems and `--fake-network`, on a client World
   with no GNS.
@@ -513,6 +557,7 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 - `scripts/check-input.ps1`: a real server and two clients, one moving from its keys.
 - `scripts/check-snapshot.ps1`: a real server and two clients, one moving and firing, with
   screenshots of what the clients draw.
+- `scripts/check-lag.ps1` and `bench/NetBench.cpp`: E8's lag test, three networks and an 8-client run.
 - `scripts/check-interpolation.ps1`: a real server and one client on three networks, with snapshot
   interpolation on and then off.
 - `scripts/check-includes.ps1`: the include rules.

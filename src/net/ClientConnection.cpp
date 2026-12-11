@@ -24,6 +24,19 @@ NET::ClientConnection::~ClientConnection()
     SteamNetworkingSockets()->CloseConnection(serverGNSConnectionHandle, 0, nullptr, false);
 }
 
+std::optional<NET::ConnectionStats> NET::ClientConnection::GetConnectionStats() const
+{
+    SteamNetConnectionRealTimeStatus_t status{};
+    const EResult result = SteamNetworkingSockets()->GetConnectionRealTimeStatus(serverGNSConnectionHandle, &status, 0, nullptr);
+    if (result != k_EResultOK) return std::nullopt;
+    return NET::ConnectionStats{
+        .pingMs = status.m_nPing,
+        .deliveredLocal = status.m_flConnectionQualityLocal,
+        .inBytesPerSecond = status.m_flInBytesPerSec,
+        .outBytesPerSecond = status.m_flOutBytesPerSec
+    };
+}
+
 bool NET::ClientConnection::Send(const std::span<const std::byte> bytes, const NetSendMode netSendMode)
 {
     const EResult result = SteamNetworkingSockets()->SendMessageToConnection(

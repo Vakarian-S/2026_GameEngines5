@@ -5,7 +5,9 @@
 #include <span>
 #include <string>
 #include <vector>
+#include <optional>
 
+#include "net/ConnectionStats.h"
 #include "net/NetMessages.h"
 
 namespace NET
@@ -36,6 +38,12 @@ namespace NET
 
         /** @return Handle of the connected server's GNS Connection */
         [[nodiscard]] std::uint32_t GetServerConnectionHandle() const { return serverGNSConnectionHandle; }
+        
+        /**
+         * Asks for the real time connection status of this connection with the server
+         * @return @c ConnectionStats object with all the data requested or nothing if GNS fails
+         */
+        std::optional<NET::ConnectionStats> GetConnectionStats() const;
 
         /**
          * Sends a message to the connected server's GNS Connection Handle with the given send mode.

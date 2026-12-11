@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+#include <optional>
 
+#include "net/ConnectionStats.h"
 #include "net/NetMessages.h"
 
 namespace NET
@@ -80,6 +82,13 @@ namespace NET
          * @return the bytes that fit in one packet, or 0 when GNS cannot tell
          */
         std::int32_t GetMaxUnfragmentedBytes(std::uint32_t gnsConnectionHandle) const;
+
+        /**
+         * Asks for the real time connection status of a given GNS connection
+         * @param gnsConnectionHandle the connection to ask about
+         * @return @c ConnectionStats object with all the data requested or nothing if GNS fails
+         */
+        std::optional<NET::ConnectionStats> GetConnectionStats(std::uint32_t gnsConnectionHandle) const;
 
         /**
          * Takes the current Poll group of connection and retrieves all of its messages, storing it on our own vector of

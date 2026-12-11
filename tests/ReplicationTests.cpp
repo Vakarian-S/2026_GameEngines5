@@ -1054,7 +1054,7 @@ int main()
         Check("one snapshot a frame shows no frozen or skipped frame", client.Count("| raw frozen 0 skipped 0\n") == 1);
     }
 
-    std::cout << "\nTEST CASE: ReadNetworkSettings reads --fake-network for a client only\n";
+    std::cout << "\nTEST CASE: ReadNetworkSettings reads --fake-network for a client or a server\n";
     {
         const ParsedArguments plain = ParseArguments({"--connect", "127.0.0.1"});
         Check("a client with no flag has no fake network", plain.settings && !plain.settings->fakeNetwork);
@@ -1077,7 +1077,14 @@ int main()
         const ParsedArguments full = ParseArguments({"--connect", "127.0.0.1", "--fake-network", "0,0,0,100"});
         Check("all zeros and a loss of exactly 100 are allowed", full.settings && full.settings->fakeNetwork);
 
-        Check("the flag on a server is rejected", Rejects({"--server", "--fake-network", "30,5,30,0"}));
+        const ParsedArguments lossy = ParseArguments({"--server", "--fake-network", "0,0,0,5"});
+        const std::optional<FakeNetworkSettings> lossyNetwork = lossy.settings ? lossy.settings->fakeNetwork : std::nullopt;
+        Check("a server takes the flag: 0,0,0,5 reads no lag and loss 5%",
+              lossy.settings && lossy.settings->role == NetworkRole::Server && lossyNetwork &&
+              lossyNetwork->lagMs == 0 && Near(lossyNetwork->lossPercent, 5.0f));
+        const ParsedArguments plainServer = ParseArguments({"--server"});
+        Check("a server with no flag has no fake network", plainServer.settings && !plainServer.settings->fakeNetwork);
+        Check("the flag on a server still checks its values", Rejects({"--server", "--fake-network", "30,5,30,101"}));
         Check("the flag with no role is rejected", Rejects({"--fake-network", "30,5,30,0"}));
         Check("the flag with no value is rejected", Rejects({"--connect", "127.0.0.1", "--fake-network"}));
         Check("two numbers are rejected", Rejects({"--connect", "127.0.0.1", "--fake-network", "30,5"}));

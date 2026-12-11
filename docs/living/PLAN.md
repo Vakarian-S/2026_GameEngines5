@@ -1,6 +1,6 @@
 # Plan
 
-**Last updated:** 2026-12-09.
+**Last updated:** 2026-12-10.
 
 This initiative builds the Boss Fight Scene: a headless server runs a small boss fight, and clients
 connect to it through Valve's GameNetworkingSockets (GNS). Joins and leaves go as reliable messages,
@@ -23,8 +23,8 @@ Networking, in the same edit.
 | E4 | Input as unreliable messages: WASD on a client moves its player on the server | The server logs each player moving from its own client's keys | done (d83a51f) |
 | E5 | Snapshots as unreliable messages, mirrored on the client through a `ServerEntity` lookup and drawn raw | Both clients show the boss and both players, with visible jitter | done (ca7f211) |
 | E6 | Interpolation from a `ServerTransformHistoryComponent` on each replica, drawn about 83 ms in the past, and local entities drawn between fixed steps | The jitter from E5 is gone: on loopback, `check-interpolation.ps1` counts 0 held frames and 0 resets with snapshot interpolation on, and frozen or skipped frames with it off | done (2942b10) |
-| E7 | Shooting: fire goes up as input, and the projectile comes back in a snapshot | A client fires, and both clients see the projectile | designed |
-| E8 | A lag test: a stats line (ping, loss, snapshot age, KB/s in and out) and GNS's fake loss at 5% | Under 5% loss both ways, snapshot interpolation holds at most 1% of frames with 0 resets, no input miss run reaches 3, and `NetBench`'s 8 clients stay under 256 KB/s each with peaks under 256 entities | designed |
+| E7 | Shooting: fire goes up as input, and the projectile comes back in a snapshot | A client fires, and both clients see the projectile | done (92f59ad) |
+| E8 | A lag test: a stats line (ping, loss, snapshot age, KB/s in and out) and GNS's fake loss at 5% | Under 5% loss both ways, snapshot interpolation holds at most 1% of frames with 0 resets, no input miss run reaches 4, and `NetBench`'s 8 clients stay under 256 KB/s each with peaks under 256 entities | done (b46ab7b) |
 
 | stage | meaning |
 |---|---|
@@ -2446,10 +2446,14 @@ delay, since no reliable message needs speed yet.
 
 **Settled, 2026-12-10.**
 - `include/net/ConnectionStats.h`, with no GNS header: `ConnectionStats { int32 pingMs; float
-  deliveredLocal; float deliveredRemote; float inBytesPerSecond; float outBytesPerSecond; }`. Each field
-  has a reader: ping for E8.2 and E8.3, the two delivered rates for E8.3's loss in and out and for E8.5,
-  and the byte rates for E8.3 and the triggers of rows 2, 6 and 12. GNS's pending reliable bytes left with
+  deliveredLocal; float inBytesPerSecond; float outBytesPerSecond; }`. Each field has a reader: ping for
+  E8.2 and E8.3, `deliveredLocal` for E8.3's loss in, and the byte rates for E8.3 and the triggers of rows 2, 6 and 12. GNS's pending reliable bytes left with
   the cut of reliable snapshots.
+- **Chose dropping GNS's `deliveredRemote` over carrying it, 2026-12-10,** because the peer reports it
+  only every 20 to 30 s (`k_usecLinkStatsInstantaneousReportInterval`, `steamnetworking_statsutils.h:46`),
+  so a 1-second line reads -1 for the first 20 s or more. It also repeats a number the other end already
+  measures: the server's loss in on a connection is that client's loss out. A client-side "you are
+  dropping packets" warning would bring it back. Vakarian agreed on 2026-12-10.
 - `ServerSocket::GetStats(handle)` and `ClientConnection::GetStats()` return
   `std::optional<ConnectionStats>` from `GetConnectionRealTimeStatus(handle, &status, 0, nullptr)`
   (`steamnetworkingtypes.h`, lines 736 on), and nothing when it fails.
@@ -2498,14 +2502,20 @@ delay, since no reliable message needs speed yet.
 
 **Settled, 2026-12-10.** Merges the note of 2026-12-02, which asked for one line per client on the
 server and one on each client.
+- **The lines start 5 s after the connection, Vakarian's call (2026-12-10).** GNS computes
+  `deliveredLocal` once per 5 s window of received packets (`k_usecSteamDatagramLinkStatsDefaultInterval`,
+  `steamnetworking_statsutils.h:31`, a constant, not a config value), and reads -1 before the first one
+  ends. After that, the loss figure changes once every 5 s, so five lines in a row repeat it. A
+  `deliveredLocal` below 0 still skips the line, as a failed `GetStats` does.
 - `ClientPrintConnectionStatsSystem`, client, Update: once a second by its own `secondsSincePrint` and
   `DeltaTime`, as `ClientInterpolateReplicasSystem` times its line, it prints
-  `[Net] ping 34 ms | loss in 0.0% out 0.0% | in 43.1 KB/s out 0.4 KB/s | dropped old 0`. Loss in is
-  `1 - deliveredLocal`, loss out `1 - deliveredRemote`. `dropped old` comes from
+  `[Net] ping 34 ms | loss in 0.0% | in 43.1 KB/s out 0.4 KB/s | dropped old 0`. Loss in is
+  `1 - deliveredLocal`: the snapshots lost on the way to this client. `dropped old` comes from
   `MaxSnapshotTick::droppedOld` (E5.9), reset after each line, so every count on the line is per second.
 - `ServerPrintConnectionStatsSystem`, server, Fixed, after `ServerSendSnapshotSystem`: every 60 ticks,
   one line per `ConnectionComponent` with `AuthorizedConnectionTag`,
-  `[Net] connection 9:1 | ping 34 ms | loss in 0.0% out 0.0% | in 0.4 KB/s out 43.1 KB/s`,
+  `[Net] connection 9:1 | ping 34 ms | loss in 0.0% | in 0.4 KB/s out 43.1 KB/s`, where loss in is the
+  inputs lost on the way from that client,
   then `[Net] all clients | out 86.2 KB/s`. The total's reader is ROADMAP.md, Networking row 2: a home
   host's upload decides whether a listen server works.
 - bevy_replicon 0.45.11's `ClientDiagnosticsPlugin` writes its numbers "every second"
@@ -2556,9 +2566,12 @@ either lost, dropped by GNS, or bunched: two inputs in one server tick, where E4
   input sent once a tick, and it sizes input repeats: repeats that carry the last N inputs cover any run
   shorter than N. A late-key-change count fits only held keys: it misses a lost one-tick press, such as a
   jump or the survival game's bat swing, and a gamepad stick would count nearly every gap.
-- **E4.10's trigger for input repeats becomes a run of 3 or more missed ticks in a 60-second run at 5%
-  server loss.** Three random losses in a row at 5% are about 1 in 8,000, so it should not fire. A guess
-  until E8.7's first runs.
+- **E4.10's trigger for input repeats becomes a run of 4 or more missed ticks in a read at 5% server
+  loss, changed from 3 on 2026-12-10 after E8.7's first run.** Four losses in a row at 5% are about 1 in
+  160,000 per tick, so a 15 s read of 900 ticks shows one about once in 180 reads (900 × 0.05⁴), and a
+  failure points at a real problem. Rejected: keeping 3. Three in a row are 1 in 8,000 per tick, but over
+  900 ticks that is about once in 9 reads, and inputs bunched by a stalled client frame make runs longer,
+  so the first run failed on chance alone with 0 held frames on screen. Vakarian agreed on 2026-12-10.
 - Missed ticks are never 0 on loopback: a client frame that runs two fixed steps bunches its inputs, and a
   stalled client loop, such as a dragged window, bunches several. E8.7 compares a lossy pass with a clean
   one. With 5% server loss, `missed` should rise by about 3 a second.
@@ -2600,23 +2613,23 @@ packets and KB/s), and real runs used at most 3 clients.
 **Settled, 2026-12-10.** The old "done when" said unreliable snapshots skip a frame and reliable ones
 freeze then jump. E6's buffer made the first half false, and the second half left with the cut.
 - **The new "done when":** under 5% loss both ways, snapshot interpolation holds at most 1% of frames
-  with 0 resets, no input miss run reaches 3, and `NetBench`'s 8 clients stay under 256 KB/s each with
+  with 0 resets, no input miss run reaches 4, and `NetBench`'s 8 clients stay under 256 KB/s each with
   peaks under 256 entities.
-- **`scripts/check-lag.ps1`:** a server and one client per pass, no keys sent, 10 s read after a 4 s
-  warm-up, then `NetBench` with its own rule (E8.6). Every pass needs `[Net]` lines on both sides, exit 0,
+- **`scripts/check-lag.ps1`:** a server and one client per pass, no keys sent, 15 s read after a 6 s
+  warm-up, so the read holds three of GNS's 5 s loss windows (E8.3), then `NetBench` with its own rule (E8.6). Every pass needs `[Net]` lines on both sides, exit 0,
   0 leaked blocks and no `[WARNING]`.
 
   | pass | server flag | client flag | pass rule |
   |---|---|---|---|
-  | clean | none | none | ping at most 5 ms, loss 0.0% both ways, held 0, resets 0, longest run under 3 |
-  | loss | `0,0,0,5` | `0,0,0,5` | client and server loss in 2 to 8%, held at most 1%, resets 0, longest run under 3, missed per second above clean's |
-  | home and loss | `0,0,0,5` | `30,5,30,5` | ping 25 to 45 ms above clean's, held at most 1%, resets 0, longest run under 3 |
+  | clean | none | none | ping at most 5 ms, loss in 0.0% on both sides, held 0, resets 0, longest run under 4 |
+  | loss | `0,0,0,5` | `0,0,0,5` | client and server loss in 2 to 8%, held at most 1%, resets 0, longest run under 4, missed per second above clean's |
+  | home and loss | `0,0,0,5` | `30,5,30,5` | ping 25 to 45 ms above clean's, held at most 1%, resets 0, longest run under 4 |
 
 - **Chose a new script over extending `check-interpolation.ps1`,** because that script tests the blend
   and presses Ctrl+I, while E8 reads only printed lines and needs no keys. Merging them would double the
   run to about 4 minutes. `check-interpolation.ps1` stays E6's check and must still pass.
-- The 2 to 8% range is a guess at about three standard deviations: 60 packets a second for 10 s at 5% is
-  about 30 lost, give or take 5. GNS draws its random numbers on real time, so counts change from run to
+- The 2 to 8% range is a guess at about three standard deviations: 60 packets a second for one 5 s window
+  at 5% is about 15 lost, give or take 4. GNS draws its random numbers on real time, so counts change from run to
   run (E6.8), and the first runs may narrow it.
 - GNS delays a jittered packet so it never passes the one before it (`steamnetworkingsockets_socketthread.cpp`,
   next to line 2528), so "delivered in order" measures loss here, not reordering.
@@ -2625,3 +2638,85 @@ freeze then jump. E6's buffer made the first half false, and the second half lef
 - The client still opens a window, which may take focus, so Claude asks before each run.
 - E8 is the initiative's last epic. After it is built, recapped and committed, WORKFLOW.md's archive stage
   turns each epic into a dev-note.
+
+### What was built
+
+- **E8.1.** `include/net/ConnectionStats.h` holds `ConnectionStats`. `ServerSocket::GetConnectionStats(handle)`
+  and `ClientConnection::GetConnectionStats()` return `std::optional<ConnectionStats>` from
+  `GetConnectionRealTimeStatus`, and nothing when it fails. Named `GetConnectionStats`, not E8.1's
+  `GetStats`. `ConnectionStats` has no `deliveredRemote` (E8.1's decision of 2026-12-10). `ConnectionStats.h` joins `check-includes.ps1`'s GNS-free list and STATE.md rule 2.
+- **E8.2.** `Application::Run`'s once-a-second block appends ` | ping N ms` to the title and the console
+  line when the current World holds a `NET::ClientConnection`, read with `TryGet`. An empty optional or a
+  ping below 0 prints ` | ping --`.
+- **E8.3.** `ClientPrintConnectionStatsSystem` (client, Update, after `ClientDestroyGoneReplicasSystem`) and
+  `ServerPrintConnectionStatsSystem` (server, Fixed, after `ServerSendSnapshotSystem`), added in
+  `BossFightScene::OnCreate`. Both skip a line while `deliveredLocal` is below 0, which is the 5 s start.
+  The client resets `droppedOld` every second, printed or not. The `NetTests` target builds both files.
+  The "nothing before Connected" check moved from `ReplicationTests` to `NetTests`, because
+  `ReplicationTests` links no GNS and builds on Win32.
+- **E8.4.** `ReadNetworkSettings` parses `--fake-network` once and gives it to a server or a client. With
+  neither role it throws "--fake-network needs --server or --connect". `ServerApplication`'s constructor
+  calls `SetFakeNetwork` right after `PrintNetworkSettings`, before the scene opens its socket.
+- **E8.5.** `InputTickComponent` gains `missedTicks` and `longestMissRun`. `ServerApplyInputSystem` adds
+  `newest - lastAppliedTick - 1` to both, with unsigned wrap math, and skips the count while
+  `lastAppliedTick` is 0. `ServerPrintConnectionStatsSystem` became `ServerPrintNetStatsSystem`: after its
+  `[Net]` lines it prints `[Input] player 26:1 | missed 3 | longest run 2` per player and resets both.
+- **E8.6.** `bench/NetBench.cpp`, target `NetBench` (x64, not in `run-tests.bat`). One server World with
+  BossFightScene's server systems, a boss with 1,000,000 health so 8 guns do not kill it inside the run,
+  and 23 plain entities for the scenery's slots. 8 client Worlds with the client Update systems and the
+  clock. Each client walks a 2 s circle of the 8 directions and aims outward. It measures the last 300 of
+  600 ticks after all 8 join. A split snapshot prints as information, not a failure, since E7.4 expects 3
+  packets. It links `MemoryMonitor.cpp` and prints the leak report at exit, as `Main.cpp` does.
+- **E8.7.** `scripts/check-lag.ps1`, as E8.7 set it: 6 s warm-up, 15 s read, the last 15 lines of each
+  kind, then NetBench. Ping and loss are the means of the read's lines.
+
+### What was checked
+
+- **E8.1, 2026-12-10.** x64 Debug builds, and `check-includes.ps1` passes 248 files. `NetTests` passes
+  85 of 85, and its new case waits until GNS fills every field while A sends an input every frame.
+  `deliveredLocal` was known after 3.7 s on both ends. Before dropping it, `deliveredRemote` took about
+  14 s. On loopback, ping reads 0 ms from the start, not -1. A handle GNS never gave out and A's closed
+  handle both return nothing. `NetTests` takes 5.4 s (`ctest --preset x64-Debug`).
+- **E8.2, 2026-12-10.** x64 Debug builds. `check-snapshot.ps1` passes 17 of 17, and every frame line of
+  A and B ends with `| ping 0 ms` on loopback, with no `ping --` line. A client with `--fake-network
+  30,5,30,0` reads 30 or 31 ms on every line, so GNS's fake lag shows in the ping, as E8.2 said. Offline,
+  the title has no ping part. Every run exits 0, with 0 leaked blocks and no `[WARNING]`.
+- **E8.3, 2026-12-10.** `NetTests` passes 89 of 89: client A prints `[Net] ping` with loss 0.0% and
+  `dropped old 0`, the server prints a line for A's connection and the `all clients` total, and a client
+  that never connects prints nothing in three one-second windows. All 8 x64 Debug programs pass,
+  `check-includes.ps1` passes 252 files, and `check-doc-tags.ps1` reports 0 warnings. A server and one
+  client on loopback for 15 s: the client printed 8 lines, from about 7 s in, reading `ping 0 ms | loss
+  in 0.0% | in 6.9 KB/s out 2.6 KB/s`. The server's out for that connection read 6.9 KB/s, the same as
+  the client's in. GNS's byte rates also moved only every 5 lines, so they update on the same 5 s
+  window as the loss. Both exit 0, with 0 leaked blocks.
+- **E8.4, 2026-12-10.** `ReplicationTests` passes 167 of 167: a server takes `0,0,0,5` with loss 5%, a
+  server with no flag has no fake network, a server's flag still checks its values, and the flag with no
+  role throws. All 8 x64 Debug programs pass. A server with `--fake-network 0,0,0,5` and a clean client
+  for 20 s: the server's `[Net]` line read `loss in 6.3%`, then 6.0%, and the client's read 0.0%, so the
+  server's flag drops only the inputs. Both exit 0, with 0 leaked blocks.
+- **E8.5, 2026-12-10.** `NetTests` passes 96 of 96. The filled-inbox case checks that the first input
+  after spawn counts nothing, that 5 then 6 counts 0, that 7 bunched with 8 counts 1, that 9 then 12
+  counts 2 in a run of 2, that 12 then 14 adds 1 and keeps the run at 2, and that the gap across the wrap
+  counts 1. Over GNS, the server prints an `[Input]` line for A's player. `scripts\run-tests.bat` passes in
+  all four configurations (exit 0), `check-includes.ps1` passes 252 files, `check-doc-tags.ps1` reports 0
+  warnings, and `run-game.ps1 -Server -Scene 4 -Ticks 600` exits 0 with 0 leaked blocks. Not run yet: a
+  lossy server with a real client, which opens a window.
+- **E8.6, 2026-12-10.** `NetBench`, Debug: all 8 joined. Largest snapshot 2,671 bytes, about 72 entities, in
+  3 packets of 1,200 bytes (E7.4 guessed 2,708 and 73). Server out 150.0 KB/s for the busiest client and
+  1,199.7 KB/s to all 8 (guessed 162 and 1,300). Peak slots: server 103, client 1 73 (E7.2 guessed about
+  104). Client 1 held 0, resets 0. 0 leaked blocks. So 128 slots would have held, with 25 to spare.
+- **E8.7, 2026-12-10.** `check-lag.ps1`: 42 of 43 checks pass.
+  | pass | ping | loss in, client / server | missed per s | longest run | held | resets |
+  |---|---|---|---|---|---|---|
+  | clean | 0.0 ms | 0.0% / 0.0% | 0.0 | 0 | 0 | 0 |
+  | loss | 0.0 ms | 5.0% / 6.3% | 3.7 | 2 | 0 | 0 |
+  | home and loss | 30.6 ms | 4.1% / 4.5% | 4.7 | **3** | 0 | 0 |
+  The one failure was the home-and-loss pass's longest miss run of 3, under the old rule of 3. E8.5's
+  rule then moved to 4.
+  In that pass, one second missed 14 ticks against the 3 that 5% loss explains: bunched inputs from a
+  stalled client frame.
+- **E8.7, second run, 2026-12-10, with the limit at 4.** `check-lag.ps1` passes 43 of 43. Clean: ping 0 ms,
+  loss 0.0% on both sides, missed 1.1 a second, longest run 1. Loss: loss in 5.6% on the client and 4.9% on
+  the server, missed 3.1 a second, longest run 2. Home and loss: ping 30.6 ms, loss 4.5% on both, missed
+  6.7 a second, longest run 2. Every pass held 0 frames with 0 resets. NetBench: 2,671 bytes in 3 packets,
+  150.4 KB/s per client, 1,203.2 KB/s in total, peaks 103 and 73.

@@ -80,6 +80,19 @@ std::int32_t NET::ServerSocket::GetMaxUnfragmentedBytes(const std::uint32_t gnsC
     return result > 0 ? value : 0;
 }
 
+std::optional<NET::ConnectionStats> NET::ServerSocket::GetConnectionStats(std::uint32_t gnsConnectionHandle) const
+{
+    SteamNetConnectionRealTimeStatus_t status{};
+    const EResult result = SteamNetworkingSockets()->GetConnectionRealTimeStatus(gnsConnectionHandle, &status, 0, nullptr);
+    if (result != k_EResultOK) return std::nullopt;
+    return NET::ConnectionStats{
+        .pingMs = status.m_nPing,
+        .deliveredLocal = status.m_flConnectionQualityLocal,
+        .inBytesPerSecond = status.m_flInBytesPerSec,
+        .outBytesPerSecond = status.m_flOutBytesPerSec
+    };
+}
+
 std::size_t NET::ServerSocket::Receive(std::vector<ReceivedNetMessage>& out) const
 {
     std::size_t added = 0;

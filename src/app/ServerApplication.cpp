@@ -85,6 +85,8 @@ ServerApplication::ServerApplication(int argc, char* argv[]) :
     sceneManager(Scenes(), assetLoader, networkSettings)
 {
     PrintNetworkSettings(networkSettings);
+    if (const auto& fake = networkSettings.fakeNetwork)
+        networkLibrary.SetFakeNetwork(fake->lagMs, fake->jitterAverageMs, fake->jitterMaxMs, fake->lossPercent);
     tickLifespan = GetTickLifespan(argc, argv);
     frameCap.SetFramesPerSecond(kTicksPerSecond);
     const std::size_t sceneIndex = PickScene(argc, argv);
@@ -158,7 +160,7 @@ void ServerApplication::CloseClients()
             server->Close(connectionsComponents[i].gnsConnectionHandle, "Server shutting down");
         }
     });
-    
+
     /* GNS sends on its own thread, so give it time before GNS stops */
     const auto end = std::chrono::steady_clock::now() + kCloseWait;
     while (std::chrono::steady_clock::now() < end)
