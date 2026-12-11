@@ -499,7 +499,7 @@ window that takes focus does no harm. It takes about 105 s. The logs land in `-O
 `%TEMP%\ge5-check-lag` by default.
 
 The miss-run limit is 4, not 3: at 5% loss, 3 in a row show up from chance in about 1 read in 9, and 4
-in about 1 in 180. PLAN.md's E8.5 has the numbers. The homeloss pass reads a ping of about 30 ms and loss
+in about 1 in 180. dev-notes/lag-test.md, E8.5, has the numbers. The homeloss pass reads a ping of about 30 ms and loss
 of about 4 to 5%, with 0 held frames.
 
 `NetBench` runs one server World and 8 client Worlds in one process, over loopback on port 27099, at
