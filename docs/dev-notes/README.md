@@ -27,11 +27,36 @@ One note per finished feature: what was decided, why, and what it measured. Nobo
 | non-uniform-scale.md | `Transform.scale` as a `Vec3`, the cofactor `NormalMatrix`, per-axis picking and box inertia, and why round colliders stay uniform | 2026-11-14 |
 | skybox.md | the sky pipeline, `skybox.vert` and `skybox.frag` with one screen triangle, `CubeMap`, set 0 binding 3, the sky pass, the z flip, the face sheets, and `Scene::GetSky()` with one sky per Scene1 scheme | 2026-11-17 |
 | resources.md | the asset rename, the `Resources` store on each World (`Insert`, `Set`, `Get`), `DeltaTime`, the draw list and debug line targets, and `SystemContext` trimmed to the World and the command buffer | 2026-11-19 |
+| headless-mode.md | networking E1: one exe started with `--server`, `NullAssetLoader`, the Fixed-only server loop, `--ticks` and `--scene`, Ctrl+Q | 2026-11-20 |
+| boss-fight-scene.md | networking E2: the Boss Fight Scene offline, `PlayerCommandComponent`, `FixedTickCount`, the figure-eight boss, shooting, hits and the restart | 2026-11-24 |
+| join-and-leave.md | networking E3: GNS through FetchContent and vcpkg, the `net` module, one `NetworkLibrary` per program, connection events, joining and leaving | 2026-11-26 |
+| input-messages.md | networking E4: connection entities, the command buffer's real handles, unreliable sends, the `InputNetMessage`, and lost inputs | 2026-12-02 |
+| snapshots.md | networking E5: the snapshot layout, `ReplicatedComponent`, `ServerEntityMap` and its 1.6 to 1.8 times speedup over a map, and old snapshots | 2026-12-04 |
+| snapshot-interpolation.md | networking E6: `Lerp`, `Slerp` and render interpolation between fixed steps, `ServerTransformHistoryComponent`, the interpolation clock, spawns and despawns in the delayed view | 2026-12-09 |
+| networked-shooting.md | networking E7: the server's gun, projectiles on the replica path, the 256 slot cap, snapshot size with 8 shooters, and hits on the server | 2026-12-10 |
+| lag-test.md | networking E8: `ConnectionStats` from GNS and its 5 s windows, the ping in the title, the `[Net]` and `[Input]` lines, fake loss on the server, `NetBench` and `check-lag.ps1` | 2026-12-10 |
 | tools/ | the long original manuals of the Memory Monitor and the Profiler | 2026-10-20 |
 
 ## Plan steps
 
 Other docs name the steps of a plan ("step 3", "4b"). These tables say where each one is written up.
+
+**The networking plan, ended 2026-12-10.** It built the Boss Fight Scene: a headless server runs a small
+boss fight, and up to 8 clients connect through Valve's GameNetworkingSockets. Joins and leaves go as
+reliable messages, inputs and snapshots as unreliable ones, and clients draw the snapshots with
+interpolation. The server decides everything, with no prediction. Its tasks are named "E5.8": task 8
+of epic 5. Each note holds one epic's whole plan section.
+
+| epic | feature | note |
+|---|---|---|
+| E1 | headless mode | headless-mode.md |
+| E2 | the Boss Fight Scene offline | boss-fight-scene.md |
+| E3 | join and leave over GNS | join-and-leave.md |
+| E4 | input as unreliable messages | input-messages.md |
+| E5 | snapshots as unreliable messages | snapshots.md |
+| E6 | snapshot interpolation | snapshot-interpolation.md |
+| E7 | shooting over the network | networked-shooting.md |
+| E8 | the lag test | lag-test.md |
 
 **The resources plan, ended 2026-11-19.** It came from ROADMAP.md, ECS, Hardening row 5. All three
 steps are in one note, which holds each step's whole plan section.

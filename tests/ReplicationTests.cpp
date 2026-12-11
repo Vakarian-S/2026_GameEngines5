@@ -647,7 +647,7 @@ int main()
     std::cout << "\nTEST CASE: ClientApplySnapshotSystem keeps applying across the server tick's wrap\n";
     {
         Client client;
-        /* Seeded close to the wrap: from 0, a first tick of 2^31 or more would read as old (see PLAN.md, E5.9) */
+        /* Seeded close to the wrap: from 0, a first tick of 2^31 or more would read as old (see dev-notes/snapshots.md, E5.9) */
         client.world.GetResources().Get<NET::MaxSnapshotTick>().maxServerTick = 0xFFFFFFF0u;
         client.Frame({{.tick = 0xFFFFFFFFu, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 1.0f, 0.0f, 0.0f)}}});
         /* Tick 0 is skipped as if lost: a sample of tick 0 reads as an empty slot (E6.3) */
