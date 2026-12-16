@@ -1,11 +1,13 @@
 # Roadmap
 
-**Last updated:** 2026-12-10.
+**Last updated:** 2026-12-16.
 
 ## Contents
 
 - [ECS](#ecs)
   - [Hardening](#hardening)
+  - [Relationships](#relationships)
+  - [Change ticks](#change-ticks)
   - [Worth weighing](#worth-weighing)
   - [Concurrency](#concurrency)
 - [Physics](#physics)
@@ -45,14 +47,15 @@ physics scenes hold a few hundred entities, created once.
 
 | # | builds | why |
 |---|---|---|
-| 6 | Run conditions: `Add` takes an optional function that reads world data and answers run or skip. `RunPhase` asks it before each run. The C and M toggles become a `DebugView { showWires, showMeshes }` in the World's `Resources` (dev-notes/resources.md), written by an ordinary system in Update | Step 4a switches systems with a flag on `System` that only `SystemRegistry::SetEnabled` flips. That works for two toggles, but the on/off state hides in the registry. As data in the world, it can be printed, saved and shown like any component, and one condition (a `GamePaused`, say) can gate many systems at once. Bevy's `run_if` and Unity's `RequireForUpdate` work this way. The flag's `continue` in `RunPhase` stays; only the question changes. The store's mask can answer "are all of this system's resources there" with one AND |
-| 8 | Stable type identity: identify a type by a hash of its compile-time name, keep the dense id for runtime, and register in the exe only | `IdOf<T>` is a header static, so each DLL gets its own counter, and the same mask means different things across the boundary. Needed by the first DLL, save or network packet |
+| 6 | Run conditions: `Add` takes an optional function that reads world data and answers run or skip. `RunPhase` asks it before each run. The C and M toggles become a `DebugView { showWires, showMeshes }` in the World's `Resources` (dev-notes/resources.md), written by an ordinary system in Update | Step 4a switches systems with a flag on `System` that only `SystemRegistry::SetEnabled` flips. That works for two toggles, but the on/off state hides in the registry. As data in the world, it can be printed, saved and shown like any component, and one condition (a `GamePaused`, say) can gate many systems at once. Bevy's `run_if` and Unity's `RequireForUpdate` work this way. The flag's `continue` in `RunPhase` stays; only the question changes. The store's mask can answer "are all of this system's resources there" with one AND. First user: the pause menu (Game UI row 4), with one `GamePaused` condition in place of the scene switching the game's systems off |
+| 8 | Stable type identity: identify a type by a hash of its compile-time name, keep the dense id for runtime, and register in the exe only | `IdOf<T>` is a header static, so each DLL gets its own counter, and the same mask means different things across the boundary. Needed by the first save. Networking row 7 gives the wire its own ids, and no row plans DLLs |
 | 9 | Faster migrations: a column lookup table per archetype (`FindColumn` becomes an array read), walking only the shared bits of the two masks in `MoveEntity`, and an archetype edge cache (the archetype reached by adding component X) | Only when the counters show migration cost. Measured 2026-09-30 with `EcsBench`: 0.114 to 0.124 microseconds per migration from 1,000 to 100,000 entities, and 24,000 migrations fit in a 4.2 ms frame. Missing 60 fps would take about 130,000 migrations in one frame (dev-notes/profiling.md) |
 | 10 | Enableable components: one bit per entity per component, toggled with no structural change, honoured by queries | The answer if archetype churn ever dominates. Adding a tag is a full row copy here, against a push into one pool in EnTT. The counters say when |
 | 11 | Writes to other entities sorted by target first | A damage system that reads a contact and writes `Health` on another entity chases a pointer per write. Sorting the events by target is the usual answer. Only once it shows in a profile |
 | 13 | A chunk size per archetype, overriding the World's `chunkBytes` | Only once the 4, 16 and 64 KB benchmark (dev-notes/ecs-chunks.md) shows that different archetypes want different sizes: a wide row fits few entities in a small chunk, and a tiny row wastes a large one. Unreal Mass has this as `ChunkMemorySize` in `FMassArchetypeCreationParams`, where 0 means the default |
 | 14 | `Query::single()`: runs the query and checks for exactly one match | For one-of-a-kind entities that share behaviour with others, such as the player. Shorter than a loop that runs once, and it fails at once if a spawn bug makes zero or two |
 | 15 | Declared resource access: a `System` lists the resources it reads and writes, as it lists components, and `SystemContext` gains a read-only `Get` | Today any system can call `Get<T>()` and change any resource, the input and the camera included. On one thread that is harmless. Once systems run in parallel, the scheduler must know who writes what, or two threads write one resource at once. Bevy splits `Res` from `ResMut` for this. Comes with the threading work |
+| 16 | A wider `ComponentMask`: a small bitset type of four `uint64_t` (256 bits) with `Set`, `Test`, `&`, `\|` and an any-bit check, sized by `kMaxComponents` alone. The five places that shift `ComponentMask{1} << id` call `Test` instead. `ResourceMask` has the same 64 limit and could take the same type | The mask holds 64 component types. Main has 33, the UI prototypes took the count to 51 (prototype 3, 2026-12-16), and inventory, crafting and AI would pass 64. Only the mask caps it: the archetype key (`KeyId`) already holds a 31-bit id. Four words over two, so the wall moves once and the width stays one constant. The speed cost is close to nothing: queries cache their matches and rebuild only when a new archetype appears, and the per-frame users test one bit. Bevy 0.20 stores access in growable `FixedBitSet`s, because its types can register at run time; ours are known when the engine compiles. Bevy also keeps an index from each component to the archetypes that hold it, so a query checks only the archetypes of its rarest component. That is a separate step, worth it once archetypes multiply. Overturn: a profile that shows query matching or the system conflict check in the hot path |
 
 **Row 9, a further option: power-of-two rows per chunk.** Round `rowsPerChunk` down with
 `std::bit_floor`, and the row-to-chunk lookup becomes `row >> rowShift` and `row & rowMask` instead of a
@@ -67,11 +70,31 @@ suggests it for per-frame markers and short status effects; here that means `Pic
 
 **Row 8 and networking.** A packet needs stable type ids only if it carries component ids. The
 networking scene sends snapshots in a fixed, hand-written layout (network ID, position,
-orientation), so row 8 can wait for saves or DLLs.
+orientation), so row 8 can wait for saves.
 
 Rows 1, 2, 4, 7 and 12 were built by the ECS hardening plan that ended on 2026-11-05, and row 5 by
 the resources plan that ended on 2026-11-19 (dev-notes/README.md, "Plan steps"); the numbers of the rows left keep their
 old values, so references to them still hold.
+
+### Relationships
+
+From the relationships prototype (prototype 2, 2026-12-14) and the UI-on-entities prototype
+(prototype 3, 2026-12-16). Both built these in worktrees, and main has none of them. Each row holds
+a feature with a user: a part with no user of its own sits inside the row that needs it.
+
+| # | builds | why |
+|---|---|---|
+| 1 | The `parent+depth` hierarchy, with the hooks and the archetype key it needs. **Hierarchy:** a non-fragmenting `ParentComponent` (8 bytes), ordered child lists inside the World (`ChildLists`), a `(ParentDepthTag, n)` pair, a destroy that takes the whole subtree, and depth-ordered queries (Flecs' `cascade`), sorted when the match list rebuilds. The command buffer records `CreateChild(parent, components...)`, which reads the parent's depth at playback, and `AddPair` and `RemovePair`. **Hooks:** `OnAdd`, `OnRemove` and `OnReplace` per component type per World, run inside the structural calls, so systems see them at command buffer playback. They keep each parent's child list right when a child is added or destroyed. **Key:** the archetype key becomes a sorted list of 64-bit IDs (`KeyId`), where an ID is a component or a pair `(relation, target)`. A hash map finds archetypes. Each archetype keeps a mask built from its key, so queries still match by mask, and a query on a relation matches every target. `World::AddPair`, `RemovePair`, `HasPair` and `ChangeKeyIds` change pairs | It has the fastest pass for many NPCs with a few parts each, memory within 14% of the smallest design in every scene, and the child order that UI needs. It is the design Flecs ships. Opening an 11-node menu through the command buffer costs about 2 µs. Users: Game UI row 4 and Rendering, Frustum culling row 2. Rejected: a fragmenting `ChildOf` pair (one archetype per parent: 49 MB for 1,000 NPCs, and the archetype limit near 22,000 NPCs) and a linked list in the rows (36 more bytes per entity, up to 7 writes per reparent). Overturn: a scene that reparents deep subtrees every frame, at about 270 ns per moved node. **The key** exists for the depth pair: the mask cannot hold a value, the key can. It costs about 20 ns more per create in a World with few archetypes, because the create sorts and hashes the IDs. Loops pay nothing. If spawn cost ever shows, a cache from the last key to its archetype, or Flecs' add edges (Hardening row 9), removes the sort and the hash. **Hooks** cost one AND per structural change when the type has no hook. They are not Worth weighing row 1, which is about constructors and destructors. Scanning stays the default way to react to data (ECS.md rule 7). A hook fits a value that changes rarely and has few readers, such as a boss health bar, and only when its writer goes through `AddComponent`. Prototype 3 measured a hook at 2.1 times a scan's cost when every enemy takes damage every step |
+| 2 | O(1) child removal: store each child's place in its parent's list (4 bytes per child, and every shift patches the moved children), or remove runs of neighbours in one shift, as Flecs does | Removing one child from a parent's list shifts the rest. At 10,000 items in one container a removal costs 2.1 µs, so a frame that removes 100 items pays 0.21 ms. Build it before loot containers grow to thousands of items. Measure both fixes in the real build |
+
+### Change ticks
+
+Prototype 3 (UI on entities, 2026-12-16) built this in a worktree. Main has none of it. It has its
+own heading because it has nothing to do with parents and children.
+
+| # | builds | why |
+|---|---|---|
+| 1 | Per-column change ticks, as Bevy 0.20's `summary_tick`: every row add, row remove and mutable access stamps the column. `Read` and `ReadComponent` read without stamping. `SetIfChanged` and `SetComponentIfChanged` stamp only on a real change. `Query::ChangedSince(mask, tick)` answers whether any matched column changed. Built with Game UI row 4, its only reader | A system can skip its work when nothing it reads changed: an idle menu costs almost nothing, and the UI draw copies cached quads. Game UI row 4 is the only reader so far. Structural changes cost the same as without ticks, within run-to-run spread (prototype 3, `HierarchyBench [Plain]`). The ticks need a discipline: read with `Read`, write with `SetIfChanged`, or a reader sees a change every frame. A mover still dirties its whole column every step, so this does not help the transform build (Rendering, Frustum culling row 1's rejected options) |
 
 ### Worth weighing
 
@@ -81,6 +104,7 @@ building. Until that sign shows, the row only reminds.
 | # | builds | why |
 |---|---|---|
 | 1 | Lifecycle hooks: a ctor, dtor and move function per component type, stored by `Register<T>()` and called by migrations, swap-remove, `Clear`, chunk returns and new rows. Trivially copyable types keep the `memcpy` path | Rule 4 keeps every component plain bytes, so no component can own a socket, a vector or a map. Flecs lifts that limit with hooks, and Bevy 0.19 then stores resources as components on entities. The command buffer is the expensive part: it stores components as raw bytes and must move values in and out instead. The risk is what hooks allow: a vector in a hot component keeps its elements off the chunk, and iteration loses its cache benefit. Rule 4 forbids that today; with hooks, only discipline does. The sign: an observer, a hook, an entity inspector or saving starts needing its own version for resources, which live in a separate store, `Resources` (dev-notes/resources.md) |
+| 2 | Templates for entity trees: a tree of entities tagged `Prefab` that queries skip, an `IsA` link from each instance, and a tree spawner that caches the archetypes the children go into. One system for UI screens and scene trees, such as an NPC with its weapon. Instances copy every component at spawn; nothing is shared (cut 2026-12-16) | Prototype 4, postponed on 2026-12-16 so the UI work starts in main (docs/findings/2026-12-ui-prototypes-brief.md). Until then, each screen's build code is one function that takes a parent and returns the ids of the nodes it made, a template in code as in Bevy's BSN. A spawner calls the same create paths (`CreateChild`, the screen tags), so adding templates later costs a new spawner, not a rewrite. The sign: the UI holds many copies of one tree (40 inventory slots, a player list) and the spawn code grows long and repetitive. Open then: whether `IsA` is a pair or a plain component, how code finds a node in a new instance, how a spawn sets per-instance values, whether one Instantiate command in the command buffer replaces the per-node records, and how the server sends a template id plus changed values. Read Flecs' `IsA` and `src/addons/prefab/tree_spawner.c` first |
 
 ### Concurrency
 
@@ -122,9 +146,11 @@ From step 3's design of `FixedStep`. Each comes when something needs it.
 | # | builds | why |
 |---|---|---|
 | 1 | Pause and single step: freeze physics and advance one step per key press | For debugging physics frame by frame |
-| 2 | A step counter | For networking, replays, or comparing two runs |
 | 3 | A time scale, for slow motion | If it must also slow Update, pause and time scale may need a third class between `Timer` and `FixedStep`, as Bevy's `Time<Virtual>` |
 | 4 | The step size as a setting | If constraints need 120 Hz |
+
+Row 2, a step counter, is built: `FixedTickCount` in `core/time/FixedStep.h`, from the Boss Fight
+Scene work. The other rows keep their numbers.
 
 Glenn Fiedler's "Fix Your Timestep!" is the standard write-up.
 
@@ -133,7 +159,8 @@ Glenn Fiedler's "Fix Your Timestep!" is the standard write-up.
 ### Owning the math library
 
 Decided 2026-10-28: Humber's math library is ours now. It has been edited many times (`kPi`, the
-trivially copyable types, `kVerySmall`), and 4b deleted parts of it.
+trivially copyable types, `kVerySmall`), and 4b deleted parts of it. Row 5, the macros turned into
+constants, is done (`kVerySmall` and `kVeryCloseToOne`, checked 2026-12-16).
 
 | # | builds | why |
 |---|---|---|
@@ -141,7 +168,6 @@ trivially copyable types, `kVerySmall`), and 4b deleted parts of it.
 | 2 | Restructure it, and drop what nothing uses | The `MATHEX` dual quaternion and 2D sets may be unused. Check before deleting |
 | 3 | Move general math into `MATH`: `PHYSICS::SolveQuadratic`, and maybe `PHYSICS::Ray` | They are not physics. Until the move they stay in `PHYSICS`, so each name matches its folder |
 | 4 | Add license files for `external/MathLibrary` and `external/glm` | Neither came with one. Needed before the repository goes public |
-| 5 | Turn `VERY_SMALL` and `VERY_CLOSE_TO_ONE` into constants | They are still macros in `ConstantsConversions.h`, where `kPi` already became a constant |
 
 ### Smooth following
 
@@ -159,33 +185,35 @@ reaches systems: it is a resource, read with `context.Get<Camera>()`.
 | # | builds | why |
 |---|---|---|
 | 1 | `StaticMatrix`, a matrix component built once at load. Holding it means the entity never moves, so the TRS build skips it with the query's `none` mask and the draw system reads it straight | Culling is its second reader. To weigh: a 64-byte matrix in the same archetype as gameplay data halves the rows per block, which raises the copy cost of every structural change. Unity stores `LocalToWorld` and Bevy `GlobalTransform`, both derived, both written by one system, both documented as stale for part of the frame. Cache only what never moves: a mover pays the build either way, and 4,001 of them cost 0.124 ms |
-| 2 | Parent and child transforms | Scene3's turrets copy their parent's transform by hand. Parents must update before children, and archetypes group by which components an entity has, not by a value such as depth (house rule 10). The candidates: sort blocks by depth, make depth part of archetype identity as DOTS does, or rebuild a per-depth index. Needs 1 |
-| 3 | Shared fragments, and one instanced draw per archetype | Scene3 drew 2,944 items one draw at a time. A shared value splits archetypes, so it needs ECS hardening step 1 |
+| 2 | Parent and child transforms, on the `parent+depth` hierarchy (ECS, Relationships row 1): a depth-ordered query builds each parent's world matrix before its children's. A child reads its parent's world matrix, so every parent stores one: a world-matrix component rebuilt every step, as Bevy's `GlobalTransform` | Scene3's turrets copy their parent's transform by hand. Parents must update before children, and archetypes group by which components an entity has, not by a value such as depth (house rule 10). Prototype 2 (2026-12-14) settled how: depth is a `(ParentDepthTag, n)` pair in the archetype key, so it is part of archetype identity as in DOTS, and the query walks shallow archetypes first. Needs the hierarchy, not row 1: `StaticMatrix` is for things that never move, and a weapon on a walking NPC moves every step |
+| 3 | Shared fragments, and one instanced draw per archetype | Scene3 drew 2,944 items one draw at a time. A survival map holds many trees and rocks of one mesh, so the instanced draw matters for the game. It sits next to "After ray query shadows" row 2, the GPU scene buffer: weigh the two together. The shared fragments are the component sharing cut from templates on 2026-12-16 (ECS, Worth weighing row 2) |
 | 4 | Frustum culling | Effort medium (a guess from 2026-09-27). Does not change the ECS: it is a system |
 
 Rejected 2026-10-26 for row 1, after reading how Unity, Bevy and Legion do this. **A per-frame dirty
 tag:** adding and removing a component is a structural change at about 8 migrations per entity, so
 marking 4,000 movers would cost thousands of migrations a frame to save 0.124 ms. No shipping ECS
 marks dirtiness by adding a component. **A write version per column:** nearly free to track, but an
-archetype holds every row in one run, so one drifting rock dirties all 4,000 beside it. Worth
-revisiting once ECS hardening step 1 splits the columns into blocks.
+archetype holds every row in one run, so one drifting rock dirties all 4,000 beside it. Prototype 3
+built this as change ticks (ECS, Change ticks row 1), and the answer held: a mover marks its whole
+column every step, so the ticks do not help the transform build.
 
 A camera **entity** is not planned. The trigger for it is the engine having to loop over cameras:
 split screen, a shadow or minimap view, a camera rendering to a texture. One view is a field; several
-views are a column. Unity keeps the camera out of the ECS for this reason, and Bevy puts `Camera`,
+views are a column. A Warcraft III-style minimap draws unit dots and the map in 2D, so it is not a
+second view and does not fire this trigger. Unity keeps the camera out of the ECS for this reason, and Bevy puts `Camera`,
 `Frustum` and `VisibleEntities` on one entity so that N views are N entities. Follow cameras, shake
 and splines do not need it, and `FlyCameraController` already shows that.
 
 ### Basic shapes
 
 From physics step 4a's design, 2026-10-27. Generated meshes for the basic shapes, beside the existing
-`CreateCube()`, each taking its size the way the matching collider does. Wanted for level blockouts,
+`CreateCube()`. Wanted for level blockouts,
 placeholders, prototypes and test scenes; all three prototype games were built from cubes. Not needed
 for step 4: the physics scene reuses Mario and the cube.
 
 | # | builds | why |
 |---|---|---|
-| 1 | `CreateSphere()`, `CreateBox(halfExtents)`, `CreateCylinder(radius, halfHeight)`, `CreateCapsule(radius, halfHeight)` on `AssetLoader`, generated in code and cached per size | `TransformComponent.scale` is uniform, so it cannot change a shape's proportions: a 1 m cube mesh can never become a 2 x 1 x 4 box. A mesh generated at the collider's sizes matches it at any proportions, and scale still multiplies both. The sizes follow the collider convention, half sizes measured from the centre. A ball has one size, so one unit sphere and `scale` cover every ball. Godot builds its primitives this way (`CapsuleMesh` has `radius`, `height`, `radial_segments`, `rings`); Unity's `CreatePrimitive` uses fixed built-in meshes |
+| 1 | `CreateSphere()`, `CreateCylinder()` and `CreateCapsule(radius, halfHeight)` on `AssetLoader`, generated in code. The sphere and the cylinder are unit meshes; the capsule is cached per size | `TransformComponent.scale` is a `Vec3` since the non-uniform scale work, so a unit cube scaled to 2 x 1 x 4 is already the box, and a unit cylinder takes any radius and height the same way. A capsule cannot: scaling it stretches its round caps, so it is generated at the collider's sizes. The sizes follow the collider convention, half sizes measured from the centre. Godot builds its primitives this way (`CapsuleMesh` has `radius`, `height`, `radial_segments`, `rings`); Unity's `CreatePrimitive` uses fixed built-in meshes |
 
 **Decided against: a spawn helper** that creates the mesh, the entity and the matching collider in one
 call, as Unity's `CreatePrimitive` does. Creating a mesh and creating a collider are separate actions:
@@ -229,11 +257,12 @@ means a step of that plan.
 ### After the skybox
 
 From what the skybox plan found (ended 2026-11-17, dev-notes/skybox.md). "Step N" means a step of
-that plan.
+that plan. The target game's high top-down camera barely shows the sky, so rows 2 and 3 wait for a
+scene that does.
 
 | # | builds | why |
 |---|---|---|
-| 1 | Mipmaps for `Texture` and `CubeMap`: a level chain built with `vkCmdBlitImage` after the upload, one chain per cube face, and `maxLod` raised to match | Both create `mipLevels = 1`, and their samplers set `maxLod = 0`. When a texel is smaller than a pixel, the GPU picks one texel and skips its neighbours, so fine detail shimmers as the camera turns. Vakarian found the skies low quality; the faces are 2048, about one texel per screen pixel, so missing mipmaps are the likeliest cause, not the size (a guess, not measured). Anisotropy is on but does little without levels |
+| 1 | Mipmaps for `Texture` and `CubeMap`: a level chain built with `vkCmdBlitImage` after the upload, one chain per cube face, and `maxLod` raised to match | Both create `mipLevels = 1`, and their samplers set `maxLod = 0`. When a texel is smaller than a pixel, the GPU picks one texel and skips its neighbours, so fine detail shimmers as the camera turns. For the top-down game the ground matters more than the sky: a steep view of a ground texture is where shimmer shows most. Vakarian found the skies low quality; the faces are 2048, about one texel per screen pixel, so missing mipmaps are the likeliest cause, not the size (a guess, not measured). Anisotropy is on but does little without levels |
 | 2 | Compressed sky faces: BC7 for colour skies, or BC6H for HDR ones, converted when a sky is added | Each 2048 sky takes 6 × 16 MB = 96 MB as `R8G8B8A8_SRGB`, and Scene1 loads three (arithmetic, not a measurement). BC7 holds a texel in 1 byte, a quarter of that. BC6H also removes the banding of 8-bit gradients, such as the sunset haze |
 | 3 | The sky facing check by script: `run-game.ps1` turns the camera along +X, -X, +Z, -Z, up and down over the marked test sky, and takes a screenshot each time | Step 6, decision b planned it, and it never ran: Vakarian checked the facing by eye. A swapped face or a sign change in `skybox.frag` would then show without anyone looking. `assets/skyboxes/test/` already holds the marked faces |
 | 4 | Sky source sheets and the test sky out of `assets/` | CMake copies everything under `assets/` next to the executable on each build. `night/` and `red_skies/` each still hold their 6144 × 4096 source sheet, `sky1.png`, which nothing loads, and `test/` loads nowhere in the game |
@@ -242,7 +271,7 @@ that plan.
 
 | # | builds | why |
 |---|---|---|
-| 1 | Dear ImGui debug panels over the game, with its official `imgui_impl_vulkan` and `imgui_impl_sdl3` backends | Stats, toggles and tuning values on screen, without a key for each one. Comes before the game UI below, so the panels can tune it |
+| 1 | Dear ImGui debug panels over the game, with its official `imgui_impl_vulkan` and `imgui_impl_sdl3` backends | Stats, toggles and tuning values on screen, without a key for each one. Useful for tuning the game UI below. The UI prototypes worked without it, so it no longer has to come first |
 | 2 | Later: an own renderer in place of `imgui_impl_vulkan`, on the game UI's 2D pipeline | For the learning. No speed gain at this scale |
 
 From the same prototype, 2026-11-14. It used Dear ImGui 1.92.0, drew a panel in Scene1, took a click
@@ -285,29 +314,28 @@ can be the game UI's vertex, so one 2D pipeline draws both.
 
 ### Game UI
 
+Rewritten on 2026-12-16 from the three UI prototypes (docs/findings: `2026-12-ui-clay-prototype.md`,
+`2026-12-relations-prototype.md`, `2026-12-ui-entities-prototype.md`). The old rows map to the new:
+1 to 1, 3 to 2, 4 to 5, 2 to 6, 5 to 7. Each row holds a feature with a user: a part with no user of
+its own sits inside the row that needs it.
+
 | # | builds | why |
 |---|---|---|
-| 1 | A HUD: textured, coloured quads on screen, anchored to a screen corner or the centre | Players see health icons and counters, and the HUD follows a resize |
-| 2 | Sprite atlases: one texture holding many HUD pieces, picked by UV rectangle | One texture means fewer binds. `Texture` already loads PNGs, so no new image parsing |
-| 3 | Text from a font atlas baked with `stb_truetype` | Counters and labels as text, one quad per letter, drawn by the HUD's pipeline |
-| 4 | Menus: a state machine of screens and a selected button, fed by `InputState` | A controller and a keyboard work the same way |
-| 5 | Animation: flipbooks (frames over time change the UV rectangle) and tweens (a value from A to B with an easing curve) | A health icon breaking is a flipbook; one popping in is a tween |
+| 1 | The 2D quad pipeline: a `UiDrawList` of plain vertices in `ImDrawVert`'s layout, one draw per run of quads that share a texture and a clip rectangle, texture 0 a white pixel. The UI pass draws last, with no depth test and with alpha blending | Every row below draws through it. Using `ImDrawVert`'s layout lets ImGui row 2 share the pipeline. Game code fills the list as it fills the `DrawList`, and no Vulkan type reaches game code |
+| 2 | Text from a font atlas baked with `stb_truetype`: ASCII at 14, 18, 24 and 32 px in one 512×512 texture, and `MeasureUiText` for sizes | Counters and labels, one quad per letter. Clay needs the measure function |
+| 3 | Direct health bars: a world anchor projects each unit's head to the screen (points behind the camera skipped), and two `AddUiRect` calls draw the bar, before the laid-out UI so menus cover it. Fog of war decides which units get a bar, and filters (damaged only, selected, hold Alt) pick among them. A smooth drain eases a shown value toward the real one with `MATH::SmoothNudge` (Math, Smooth following row 1), in Update | Settled 2026-12-13: fixed-size bars drawn over everything suit the high top-down camera. 500 bars cost 0.036 ms. Clay bars cost 0.45 ms at 455, so bars stay out of Clay and off the UI node tree. Rejected: billboards with the depth test off. They look the same and cost 0.005 ms, but need the bar pass after the sky and more shader work. Overturn: direct bars past about 0.2 ms in Release at the game's largest NPC count |
+| 4 | UI nodes as entities, laid out by Clay. **Clay bridge:** a World resource that owns Clay's memory and context. Only `.cpp` files in the `ui` module include `clay.h`, and only the bridge reads Clay's draw commands. **Nodes:** `UiNodeComponent` (sizing, padding, gap, direction, alignment, `hidden`) and components for floating, background, border, text and opacity, with `UiRectComponent` as the result. Children use the `parent+depth` hierarchy. `LayOutUiNodes` walks each tree through the child lists, declares it to Clay and writes each box back. `DrawUiNodes` turns boxes into quads in tree order. Both skip on change ticks. Menus spawn and despawn through the command buffer. Each screen's build code is one function that takes a parent and returns the ids of the nodes it made. Every node carries its screen's tag. Hiding a subtree marks its root only. Game systems write plain data (`AbilityCooldowns`, `HealthComponent`) and UI systems read it, so game code never names the UI. First screens: the ability bar and the pause menu. Needs ECS, Relationships row 1, and comes with ECS, Change ticks row 1 | For screens that change rarely: menus, HUD frames, inventories. An idle screen costs almost nothing, opening a menu is a 2 µs spawn, and removing the root clears the whole screen. Clay lays out the ability bar and the pause menu in about 0.02 ms together, and a layout change took one or two lines. Clay stays over Taffy or Yoga: row 8 gets per-screen skipping without a layout library that keeps its own tree. Bars scan by default; a hook fits a rare change with few readers, such as a boss bar. The build function keeps the door open for templates (ECS, Worth weighing row 2). Bevy 0.20 also keeps UI nodes as entities, laid out by Taffy |
+| 5 | Menus: a state machine of screens and a selected button, fed by `InputState`. The mouse hovers and clicks buttons, tested against each node's `UiRectComponent` | A Warcraft III-style game runs on the mouse, so the mouse comes first. A keyboard and a controller move the same selection. Prototype 1's pause menu moved it with Up and Down and wrapped |
+| 6 | Sprite atlases: one texture holding many HUD pieces, picked by UV rectangle | One texture means fewer binds. `Texture` already loads PNGs, so no new image parsing |
+| 7 | Animation: flipbooks (frames over time change the UV rectangle) and tweens (a value from A to B with an easing curve) | A health icon breaking is a flipbook; one popping in is a tween. Both only feed quad fields, so the renderer does not change |
+| 8 | One Clay context per screen. Each screen lays out only when its own nodes change. Lower each context's element count to fit its screen: a context holds 6.1 MB at Clay's default of 8,192 elements | Without it, a changing menu clock re-lays out every screen. Prototype 3's stage 3f cut a menu clock from 0.557 to 0.047 ms per frame, but the saving came from the 500 bars that stay out of Clay in the game. Build it once the UI passes about 200 nodes, or a full layout passes 0.1 ms. A tag per screen works for a few screens; many screens need a `(UiScreen, n)` pair and a query term for pairs |
+| 9 | The node layout reads node columns per chunk, in place of 4 to 6 `GetComponent` calls per node | The next cost to cut if UI on entities grows. A frame that lays out 500 bars' worth of nodes costs 27% more than prototype 1's direct Clay calls |
+| 10 | A radial fill: a triangle fan in `UiDrawList` that covers a slot by a fraction, for cooldown clocks. Comes with row 4's ability bar, its first user | A new draw shape, not a new system. The cooldown stores the tick it ends on, and the UI turns the time left into the fraction each frame |
 
-From the UI talk after the prototype, 2026-11-14. The UI players see, as in the Hollow Knight-like
-prototype. Built in house, not with middleware. Estimate, a guess: 4 to 8 sessions for a usable HUD
-and menus. Needs the ImGui block first, for tuning. Rows 2 to 5 each build on row 1.
-
-Outline considerations:
-
-- Row 1 needs a 2D pipeline with an orthographic projection, drawn in the UI command buffer before
-  ImGui, so ImGui stays on top. Using `ImDrawVert`'s layout lets ImGui row 2 share it.
-- The game fills a UI quad list each frame, as it fills the `DrawList`: texture, position, size, UV
-  rectangle, colour. No Vulkan type in game code.
-- Flipbooks and tweens only feed quad fields, so animation needs no renderer change.
-
-Open for the design talk: whether UI elements become ECS entities with `UIQuad`, `Flipbook` and
-`Tween` components and systems that advance them; where layouts live (code first, a data file later);
-and RmlUi (HTML and CSS-like, MIT as recalled) as the fallback if menus grow large.
+Profile Clay if a real screen's layout passes 0.1 ms. Prototype 2 measured Clay 19% slower at 500
+bars after its archetype key change, which touches no Clay code. Nobody profiled it. The cause may
+be code and memory placement, which no code change controls. At the 0.02 ms the real screens cost,
+19% is about 0.004 ms.
 
 ## Debug tools
 
@@ -351,7 +379,7 @@ desktop and plays the same frames every time.
 | 1 | Prediction for the client's own movement, with reconciliation | The Boss Fight Scene moves the local player only after a round trip to the server. Prediction moves it at once, and reconciliation corrects it when the server disagrees |
 | 2 | A listen server: a server World and a client World in one process | One player hosts with no second program. Per-World resources (STATE.md rule 12) already allow two Worlds |
 | 3 | Client authority over its own movement | Needs no reconciliation, but trusts the client, which is fine for co-op |
-| 4 | Delta snapshots, in bevy_replicon 0.45.9's shape: spawns, despawns and component adds and removes go in one reliable message per tick, and only changed values go unreliably. The client sends an ack (a small message that says "I received the snapshot of tick N"), and the server sends each value again until the client's ack covers it ([ServerChannel](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/backend/channels/enum.ServerChannel.html)) | E5 sends every entity's full state in each snapshot: 37 bytes an entity, about 222 KB/s per client at 100 entities and 60 Hz, near GNS's 256 KB/s cap. A survival map is mostly still things (trees, buildings, items on the ground), which cost bytes only once with delta. Needs a way to find what changed: compare with the snapshot the client acked (Source's way), or a change version per chunk in the ECS (Unity's way, from memory). Settle it with a benchmark. Also replaces E5.7's "missing from the snapshot means gone" with explicit despawns. Split the changes into messages of one packet each, as replicon does: one entity's data never spans two messages, and the client applies each message on its own, so a lost packet loses only its own entities. E5 sends one message, and GNS drops all of it when any of its packets is lost (dev-notes/snapshots.md, E5.4). Also decide which copies carry E6's `ServerTransformHistoryComponent`: in E6 every copy does, 256 bytes each, but still things (trees, buildings, items) never blend. Give it only to kinds that move, or add it when a copy first moves |
+| 4 | Delta snapshots, in bevy_replicon 0.45.9's shape: spawns, despawns and component adds and removes go in one reliable message per tick, and only changed values go unreliably. The client sends an ack (a small message that says "I received the snapshot of tick N"), and the server sends each value again until the client's ack covers it ([ServerChannel](https://docs.rs/bevy_replicon/latest/bevy_replicon/shared/backend/channels/enum.ServerChannel.html)) | E5 sends every entity's full state in each snapshot: 37 bytes an entity, about 222 KB/s per client at 100 entities and 60 Hz, near GNS's 256 KB/s cap. A survival map is mostly still things (trees, buildings, items on the ground), which cost bytes only once with delta. Needs a way to find what changed: compare with the snapshot the client acked (Source's way), or a change version per chunk in the ECS (Unity's way, from memory). ECS, Change ticks row 1 is the start of the second: it stamps whole columns, so networking would need a finer stamp, per chunk or per row. Settle it with a benchmark. Also replaces E5.7's "missing from the snapshot means gone" with explicit despawns. Split the changes into messages of one packet each, as replicon does: one entity's data never spans two messages, and the client applies each message on its own, so a lost packet loses only its own entities. E5 sends one message, and GNS drops all of it when any of its packets is lost (dev-notes/snapshots.md, E5.4). Also decide which copies carry E6's `ServerTransformHistoryComponent`: in E6 every copy does, 256 bytes each, but still things (trees, buildings, items) never blend. Give it only to kinds that move, or add it when a copy first moves |
 | 5 | A hash map for the `ServerEntity` lookup | E5.8 chose an array indexed by server index, 1.6 to 1.8 times faster than a map. With interest filtering, a client sees few of the server's entities, and the array wastes memory sized to the server's highest index. Switch when the server's peak entity count is about 10 times what one client sees. `ServerEntityMap` keeps the switch to one file (dev-notes/snapshots.md, E5.8) |
 | 6 | A lower snapshot send rate, 30 or 20 Hz | E5.2 sends a snapshot every 60 Hz tick. Battle royales send at 20 to 30 Hz (Apex 20 Hz, Fortnite about 30). Lower it when more players or entities push E8's KB/s line or the server time per client over budget. `NET::kSnapshotIntervalTicks` is the one line to change |
 | 7 | Replicated components instead of a kind byte, in bevy_replicon 0.45.9's shape. Both sides call one shared registration list, and a component's place in that list is its ID on the wire ([docs](https://docs.rs/bevy_replicon/latest/bevy_replicon/)). Each snapshot entry lists the registered components the entity has, as ID plus data. A client system per marker adds the visuals, such as "a copy with `WolfTag` and no `RenderableComponent` gets the wolf mesh", by scanning as house rule 7 prefers, where replicon uses an observer. Components that hold an entity map it through `ServerEntityMap` on arrival | E5.5 sends a `ReplicatedKind` byte, and the client turns it into a mesh, a material and a scale. A kind says what a thing is, fixed at spawn. State that changes, such as a door's open flag or a wolf's health, would need extra fields per kind and a `switch` on the kind in both the writer and the reader. Move when the first kind needs data beyond its transform. The registration order replaces hashed type IDs for this, so it does not need ECS Hardening row 8. One-time happenings such as "player 5 opened the door" go as separate server messages, because a late joiner needs the state, not the history |
@@ -361,14 +389,14 @@ desktop and plays the same frames every time.
 | 11 | An interpolation delay that adapts to measured jitter, as Unity Netcode for Entities does (`InterpolationDelayJitterScale`, 1.25 times the jitter, with the change per frame capped by `InterpolationDelayMaxDeltaTicksFraction`). The client measures how much snapshot arrival times spread, and sets E6.4's delay to cover it plus a loss margin. The delay changes slowly, through the same speed correction, so time never runs backward. E6.3's history must hold the largest delay allowed | E6.4 fixes the delay at 5 ticks (83 ms). In the prototype (branch `proto/e6-render-clock`, `findings.md`) under GNS's fake jitter capped at 80 ms, 1 to 3 frames a second starved, because the jitter matched the delay. A fixed delay is either too short for a bad line or too long for a good one, and the survival game's 8 players will each have their own line. Build when E8's stats line shows starved frames on real connections |
 | 12 | Projectiles sent as a spawn event: `{ serverEntity, tick, position, velocity, kind }` once, reliably, and the client moves the projectile itself. A despawn event ends it early, on a hit | E7 sends each projectile's full state every tick, 37 bytes for 90 ticks, about 3.3 KB per shot, though it flies in a straight line at a fixed speed. At 8 players, 64 live projectiles push a snapshot to about 2.7 KB, 3 packets, about 162 KB/s per client and 1.3 MB/s of server upload, estimates from E5.3's layout (dev-notes/networked-shooting.md, E7.4). Needs the client to simulate projectiles, which the Boss Fight Scene's client never does. Build when E8's KB/s line passes about 200 KB/s per client, or loss from split snapshots shows on screen, after row 6's lower send rate |
 | 13 | Headless bot clients for load tests: `--connect host --bot` runs the client with no window and no renderer, and sends scripted input (move in a circle, hold an aim) in place of the keyboard. Many can run on one PC or spread over several. Bots are fake players for testing only: enemy AI runs on the server as entities and systems, as the boss does, and reaches clients through snapshots | The networking plan's `NetBench` (dev-notes/lag-test.md, E8.6) puts 8 client Worlds in one process, which shares GNS's global fake settings and skips the real `Application` path. Bots test the real program, each with its own fake network, at player counts past 8. Build when a soak test (hours of play) or more than 8 players needs it |
-| 14 | Entity references inside replicated components: rewrite each server entity into the local handle as a packet loads, as EnTT's `continuous_loader` does, or keep the `NET::ServerEntity` in the component and look it up on each access, as Unreal sends `FNetworkGUID`s | A replicated component that points at another entity, such as a target or a parent, holds a slot index that means nothing on the client: each World numbers its entities in its own creation order. The networking plan's snapshots carry only transforms, so nothing needed it (dev-notes/snapshots.md, "Snapshots"). Row 7's replicated components bring the first one |
+| 14 | Entity references inside replicated components: rewrite each server entity into the local handle as a packet loads, as EnTT's `continuous_loader` does, or keep the `NET::ServerEntity` in the component and look it up on each access, as Unreal sends `FNetworkGUID`s | A replicated component that points at another entity, such as a target or a parent, holds a slot index that means nothing on the client: each World numbers its entities in its own creation order. The networking plan's snapshots carry only transforms, so nothing needed it (dev-notes/snapshots.md, "Snapshots"). Row 7's replicated components bring the first one. `ParentComponent` (ECS, Relationships row 1) is a likely first case: an NPC sent with its weapon as a child |
 | 15 | Input repeats: each input message also carries the last 3 inputs, so the server fills a gap from the next message that arrives | E4.10's trigger, set by E8.5 and moved by E8.7's first run: a longest miss run of 4 or more in a `check-lag.ps1` read at 5% server loss. At 5%, chance alone gives 4 in a row about once in 180 reads. The first runs read 2 and 3, with 0 held frames (dev-notes/lag-test.md). A one-tick press, such as a jump or a bat swing, is lost whole today when its input is lost |
 
 ## Input
 
 | # | builds | why |
 |---|---|---|
-| 1 | Controller support | Effort small (a guess from 2026-09-27). Does not change the ECS |
+| 1 | Controller support | Effort small (a guess from 2026-09-27). Does not change the ECS. Low for the target game: a Warcraft III-style game runs on the mouse, and the UI's mouse input sits in Game UI row 5 |
 
 `PlayerCommandComponent` already holds the game commands (move, aim), written once per frame by
 `ApplyLocalInputSystem` from `InputState` (dev-notes/boss-fight-scene.md, E2.3, and dev-notes/input-messages.md, E4.8). A controller writes the same component, so
@@ -385,7 +413,8 @@ no Fixed system changes. dev-notes/physics-scene.md has the input design it buil
 | # | builds | why |
 |---|---|---|
 | 1 | File I/O | Effort small to medium (a guess from 2026-09-27). Does not change the ECS |
-| 2 | DLLs | Effort small (a guess from 2026-09-27). Does not change the ECS |
+
+Row 2, DLLs, was dropped on 2026-12-16: nothing in the plan needs them.
 
 ## Miscellaneous
 
@@ -401,18 +430,16 @@ Small changes that can land between any two steps.
 
 ## Code cleanup
 
-Known leftovers in the code, moved from STATE.md on 2026-11-03.
+Known leftovers in the code, moved from STATE.md on 2026-11-03. Rows 4 (the mesh count print), 6 (the
+long `?:` in `Scene1`) and 8 (the spaces before `#version`) are gone from the code, checked 2026-12-16. The other rows keep their numbers.
 
 | # | builds | why |
 |---|---|---|
 | 1 | Automated tests for `PickBodiesSystem`, `DrawPickRaySystem` and the dangle systems | Nothing runs them automatically. Vakarian checked them by hand on 2026-10-30, 2026-11-02 and 2026-11-03; `PhysicsTests` covers only the math they call |
 | 2 | A check that a system's query asks for the components it reads: an assert in `Column`, or a check in the registry | The read mask is only a label. In 4c, a query copied from another system matched archetypes without `PickedComponent`, so `Column<PickedComponent>()` returned null and crashed. It happened again with `AngularVelocityComponent` missing from `ApplyForcesSystem`'s query |
 | 3 | Measure what `PhysicsScene`'s world arena needs | `kWorldArenaBytes` went from 16 KB to 256 KB in 4c without a measurement |
-| 4 | Remove `AssetStore::CreateMesh`'s `std::cout` mesh counts | Leftover debug print |
 | 5 | One `EcsTests` check through a `const World&` | The const `World::GetComponent` has no caller, so no build compiles its body. A scratch compile on 2026-10-27 showed it works |
-| 6 | A named local per cube orientation in `Scene1` | It builds both in one long `?:` inside the initializer |
 | 7 | A forward declaration instead of `Buffer.h` in `MaterialDescriptors.h` | The include is not needed |
-| 8 | Remove the four spaces before `#version` in `phong.vert` | Tidiness |
 | 9 | Narrow MemoryMonitor's logging to entity creation | Logging covers a scene's first `OnCreate`, asset loads included, so the OBJ parse floods the log with about 19,900 lines |
 | 10 | Rename `fragWorldColor` to `fragColor` in `debug.vert` and `debug.frag`, and comment their inputs and outputs | The colour is not in world space, and `phong.vert` comments each one |
 | 11 | A `reserve` in `LoadObjFile` | It grows its vectors and map one item at a time. Not measured; the load runs once per program because of the cache |
