@@ -54,7 +54,7 @@ Application::Application(const int argc, char* argv[]) :
      * and slot lives inside it, so the lines printed here are the slab and whatever the
      * scene itself allocates outside the World.
      */
-    MemoryMonitor::SetLogging(false);
+    MemoryMonitor::SetLogging(true);
     std::cout << "present modes:";
     for (const PresentMode mode : {
              PresentMode::Fifo, PresentMode::FifoRelaxed, PresentMode::Mailbox, PresentMode::Immediate

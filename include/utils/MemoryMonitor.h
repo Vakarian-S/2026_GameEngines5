@@ -224,3 +224,30 @@ public:
      */
     static AllocationSite GetAllocationSite(const void* block);
 };
+
+/** RAII class meant to pause logging for certain scopes, for example loader functions that flood the monitor */
+class MemoryMonitorPause
+{
+public:
+    MemoryMonitorPause()
+    {
+        wasLogging = MemoryMonitor::IsLogging();
+        MemoryMonitor::SetLogging(false);
+    }
+
+    ~MemoryMonitorPause()
+    {
+        MemoryMonitor::SetLogging(wasLogging);
+    }
+
+    MemoryMonitorPause(const MemoryMonitorPause&) = delete;
+    MemoryMonitorPause& operator=(const MemoryMonitorPause&) = delete;
+    MemoryMonitorPause(MemoryMonitorPause&&) = delete;
+    MemoryMonitorPause& operator=(MemoryMonitorPause&&) = delete;
+
+private:
+    bool wasLogging;
+};
+
+/** Pauses the memory monitor logging for the current scope */
+#define MEMMON_PAUSE_LOGGING() const MemoryMonitorPause memmonPause

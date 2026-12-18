@@ -1,11 +1,12 @@
 ﻿#pragma once
 #include <vulkan/vulkan_core.h>
 
-#include "Buffer.h"
 #include "GPUContext.h"
+#include "Vector.h"
 
 class GPUContext;
 class Texture;
+class Buffer;
 
 /** The most materials the pool has room for. */
 static constexpr uint32_t kMaxMaterials = 64;
@@ -16,15 +17,16 @@ static constexpr uint32_t kMaxMaterials = 64;
  */
 struct MaterialUniform
 {
+    /** The color tint of the texture */
+    MATH::Vec4 color;
     /** How tight the highlight is. Higher values make a smaller, sharper highlight. */
     float shininess;
     /** How bright the highlight is, from 0 for none to 1 for the light's full colour. */
     float specularStrength;
-    /** Fills the struct to 16 bytes, the size the uniform buffer rules give the shader's block. */
+    /** Fills the struct to 32 bytes, the size the uniform buffer rules give the shader's block. */
     float padding[2];
 };
-
-static_assert(sizeof(MaterialUniform) == 16);
+static_assert(sizeof(MaterialUniform) == 32);
 
 
 /**

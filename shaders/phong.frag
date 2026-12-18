@@ -31,6 +31,7 @@ layout (set = 0, binding = 1) uniform Lighting {
 
 /* Material of the current object. The fields match MaterialUniform */
 layout (set = 1, binding = 1) uniform Material {
+    vec4 color;
     float shininess;
     float specularStrength;
 } material;
@@ -73,7 +74,7 @@ void main()
 {
     vec3 normal = normalize(fragNormal);
     vec3 toCamera = normalize(camera.position.xyz - fragWorldPosition);
-    vec3 surfaceColor = texture(albedo, fragUV).rgb;
+    vec3 surfaceColor = texture(albedo, fragUV).rgb * material.color.rgb; 
 
 /* Ambient is added once, however many lights there are */
     vec3 color = lighting.ambient.rgb * surfaceColor;

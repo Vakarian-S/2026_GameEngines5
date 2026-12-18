@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <iostream>
+#include <numeric>
 #include <stdexcept>
 #include <tiny_obj_loader.h>
 #include <unordered_map>
@@ -47,23 +48,34 @@ MeshData LoadObjFile(const std::string& path)
     std::vector<tinyobj::material_t> materials;
     std::string warning;
     std::string error;
-    
+
     /* Faces with more than three corners are split into triangles. The .mtl file, if any, is ignored */
     if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, path.c_str()))
     {
         throw std::runtime_error("failed to load mesh " + path + ": " + warning + error);
     }
-    
+
     /* A warning does not stop the load, so print it rather than drop it */
     if (!warning.empty())
     {
         std::cerr << "warning while loading mesh " << path << ": " << warning << std::endl;
     }
-    
+
     MeshData meshData;
     /* Each corner number the file uses maps to its position in meshData.vertices */
     std::unordered_map<Vertex, uint32_t, VertexHash, VertexEqual> uniqueVertices;
     
+    /* Reserve data, total index data comes from the sum of all the shapes indices */
+    std::size_t totalIndexCount = std::accumulate(shapes.begin(), shapes.end(), std::size_t{0},
+                                                 [](const std::size_t sum, const tinyobj::shape_t& shape)
+                                                 {
+                                                     return sum + shape.mesh.indices.size();
+                                                 });
+    meshData.indices.reserve(totalIndexCount);
+    meshData.vertices.reserve(attrib.vertices.size() / 3);
+    uniqueVertices.reserve(attrib.vertices.size() / 3);
+
+
     for (const tinyobj::shape_t& shape : shapes)
     {
         for (const auto& [vertex_index, normal_index, texcoord_index] : shape.mesh.indices)

@@ -159,7 +159,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     const TextureHandle floorTexture = assetLoader.CreateTexture("assets/textures/floor_grey.png");
     const MeshHandle cubeMesh = assetLoader.CreateCube();
     const MaterialHandle floorMaterial = assetLoader.CreateMaterial({
-        .albedo = floorTexture, .shininess = 4.0f, .specularStrength = 0.1f
+        .albedo = floorTexture, .shininess = 4.0f, .specularStrength = 0.1f, .color = MATH::Vec3(0.5f, 0.1f, 0.5f)
     });
     floorRenderable = {cubeMesh, floorMaterial};
     const MaterialHandle wallMaterial = assetLoader.CreateMaterial({

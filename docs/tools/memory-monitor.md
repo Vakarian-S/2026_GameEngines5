@@ -59,7 +59,9 @@ MemoryMonitor::ReportLeaks(start);    /* lists kept, with its file and line */
 ## Files
 
 - `include/utils/MemoryMonitor.h`, `src/utils/MemoryMonitor.cpp`: the whole tool. It needs nothing
-  else, not even the math library, so these two files can be copied into another project.
+  else, not even the math library, so these two files can be copied into another project. The
+  header also holds `MemoryMonitorPause` and `MEMMON_PAUSE_LOGGING()`.
+- `src/vulkan/AssetStore.cpp`: pauses logging during asset loads.
 - `tests/MemoryMonitorTests.cpp`: the checks. `demo/MemoryMonitorDemo.cpp`: every path it watches.
 - `scripts/capture-output.sh`: saves the demo's output before and after a change, so a refactor of
   the monitor can be shown to change nothing.
@@ -111,9 +113,14 @@ Windows with MSVC, because it uses `_aligned_malloc` and a Windows lock.
 
 ### Does it slow the program down?
 
-Every call takes the lock and prints a line while logging is on. Turn logging off with
-`MemoryMonitor::SetLogging(false)` around busy code; the counts keep running. Measure performance
-with logging off, or you measure the console.
+Every call takes the lock and prints a line while logging is on. To silence busy code, put
+`MEMMON_PAUSE_LOGGING();` at the top of its scope. The macro declares a `MemoryMonitorPause`, which
+turns logging off and puts back the earlier state when the scope ends. The counts keep running.
+Measure performance with logging off, or you measure the console.
+
+The engine turns logging on only while a scene starts, in `Application`'s constructor. `AssetStore`
+pauses it in `CreateMesh`, `CreateTexture` and `CreateCubemap`, so the log shows the scene's own
+allocations and not the file loads. Before the pause, one OBJ parse printed about 19,900 lines.
 
 ## More detail
 

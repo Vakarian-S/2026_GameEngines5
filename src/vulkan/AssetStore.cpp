@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Vector.h"
+#include "utils/MemoryMonitor.h"
 
 Mesh::Mesh(
     const GPUContext& gpuContext,
@@ -55,7 +56,7 @@ Material::Material(const GPUContext& gpuContext, const TemporaryCommandBuffers& 
 }
 
 AssetStore::AssetStore(const GPUContext& gpuContext_, const TemporaryCommandBuffers& temporaryCommandBuffers_,
-                             const MaterialDescriptors& materialDescriptors_) :
+                       const MaterialDescriptors& materialDescriptors_) :
     gpuContext(gpuContext_),
     temporaryCommandBuffers(temporaryCommandBuffers_),
     materialDescriptors(materialDescriptors_)
@@ -199,6 +200,7 @@ MeshHandle AssetStore::CreateCube()
 MeshHandle AssetStore::CreateMesh(const std::string& path)
 {
     if (const auto it = meshCache.find(path); it != meshCache.end()) return it->second;
+    MEMMON_PAUSE_LOGGING();
     /* The CPU copy lives only until the GPU copy exists */
     const auto [vertices, indices] = LoadObjFile(path);
     const MeshHandle handle{static_cast<uint32_t>(meshList.size())};
@@ -224,6 +226,7 @@ const CubeMap* AssetStore::GetCubemap(const CubeMapHandle cubemap) const
 TextureHandle AssetStore::CreateTexture(const std::string& path)
 {
     if (const auto it = textureCache.find(path); it != textureCache.end()) return it->second;
+    MEMMON_PAUSE_LOGGING();
     /* The new texture's handle is its position in the list, so read the size before adding it */
     const TextureHandle handle{static_cast<uint32_t>(textureList.size())};
     textureList.push_back(std::make_unique<Texture>(gpuContext, temporaryCommandBuffers, path));
@@ -235,9 +238,14 @@ MaterialHandle AssetStore::CreateMaterial(const MaterialDesc& desc)
 {
     for (const auto& [materialDescription, materialHandle] : materialCache)
     {
-        if (materialDescription.shininess == desc.shininess &&
+        if (
+            materialDescription.shininess == desc.shininess &&
             materialDescription.specularStrength == desc.specularStrength &&
-            materialDescription.albedo.index == desc.albedo.index)
+            materialDescription.albedo.index == desc.albedo.index &&
+            materialDescription.color.x == desc.color.x &&
+            materialDescription.color.y == desc.color.y &&
+            materialDescription.color.z == desc.color.z
+        )
         {
             return materialHandle;
         }
@@ -251,7 +259,11 @@ MaterialHandle AssetStore::CreateMaterial(const MaterialDesc& desc)
     }
     assert(desc.albedo.index < textureList.size());
 
-    const MaterialUniform values{.shininess = desc.shininess, .specularStrength = desc.specularStrength};
+    const MaterialUniform values{
+        .color = MATH::Vec4(desc.color, 1.0f),
+        .shininess = desc.shininess,
+        .specularStrength = desc.specularStrength
+    };
     /* The new material's handle is its position in the list, so read the size before adding it */
     const MaterialHandle handle{static_cast<uint32_t>(materialList.size())};
     materialList.push_back(std::make_unique<Material>(gpuContext, temporaryCommandBuffers, materialDescriptors,
@@ -263,6 +275,7 @@ MaterialHandle AssetStore::CreateMaterial(const MaterialDesc& desc)
 CubeMapHandle AssetStore::CreateCubemap(const std::string& folderPath)
 {
     if (const auto it = cubeMapCache.find(folderPath); it != cubeMapCache.end()) return it->second;
+    MEMMON_PAUSE_LOGGING();
     /* The new texture's handle is its position in the list, so read the size before adding it */
     const CubeMapHandle handle{static_cast<uint32_t>(cubeMapList.size())};
     cubeMapList.push_back(std::make_unique<CubeMap>(gpuContext, temporaryCommandBuffers, folderPath));
