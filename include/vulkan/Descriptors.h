@@ -20,7 +20,7 @@ struct CameraUniform
 };
 
 /** The most lights a frame can hold. MAX_LIGHTS in phong.frag must match. */
-static constexpr uint32_t kMaxLights = 4;
+static constexpr uint32_t kMaxLights = 64;
 
 /**
  * One light as the fragment shader reads it. Both fields are vec4, because the uniform buffer
@@ -47,7 +47,7 @@ struct LightUniform
 };
 
 /* 4 lights of 32 bytes, then ambient at byte 128, then count at byte 144, padded to 160 */
-static_assert(sizeof(LightUniform) == 160);
+static_assert(sizeof(LightUniform) == 2080);
 
 /**
  * A shader cannot read a buffer directly. It reads through a descriptor, which is a pointer to

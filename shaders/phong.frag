@@ -5,7 +5,7 @@ layout (set = 0, binding = 2) uniform accelerationStructureEXT topLevelAccelerat
 #endif 
 
 /* Must match kMaxLights in Descriptors.h */
-#define MAX_LIGHTS 4
+#define MAX_LIGHTS 64
 /* Offset for the shadow rays in world units along the normal */
 const float kShadowRayOffset = 0.01;
 
