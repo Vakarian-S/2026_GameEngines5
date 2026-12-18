@@ -67,7 +67,7 @@ private:
     static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.1f, 0.1f, 0.12f);
     /** The pacing scene's one light, in front and above */
     static constexpr std::array<Light, 1> kLights{
-        {{.position = MATH::Vec3(2.0f, 4.0f, 10.0f), .color = MATH::Vec3(0.9f, 0.9f, 0.85f)}}
+        {{.position = MATH::Vec3(2.0f, 4.0f, 10.0f), .color = MATH::Vec3(0.9f, 0.9f, 0.85f), .range = 30.0f, .intensity = 125.0f}}
     };
 
     World world;

@@ -47,9 +47,9 @@ private:
     /** The boss fight scene's lights: a lavender sky light far off to the right, and a warm light just in front of each torch on the back wall */
     static constexpr std::array<Light, 3> kLights{
         {
-            {.position = MATH::Vec3(22.0f, 8.0f, -8.0f), .color = MATH::Vec3(0.6f, 0.55f, 1.0f)},
-            {.position = MATH::Vec3(-6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f)},
-            {.position = MATH::Vec3(6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f)},
+            {.position = MATH::Vec3(22.0f, 8.0f, -8.0f), .color = MATH::Vec3(0.6f, 0.55f, 1.0f), .range = 60.0f, .intensity = 650.0f},
+            {.position = MATH::Vec3(-6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f), .range = 8.0f, .intensity = 15.0f},
+            {.position = MATH::Vec3(6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f), .range = 8.0f, .intensity = 15.0f},
         }
     };
 

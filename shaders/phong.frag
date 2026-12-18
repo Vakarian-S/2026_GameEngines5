@@ -18,6 +18,7 @@ layout (set = 0, binding = 0) uniform Camera {
 
 /* One light. The fields match GpuLight */
 struct Light {
+/* xyz is position, w is the range */
     vec4 position;
     vec4 color;
 };
@@ -74,31 +75,37 @@ void main()
 {
     vec3 normal = normalize(fragNormal);
     vec3 toCamera = normalize(camera.position.xyz - fragWorldPosition);
-    vec3 surfaceColor = texture(albedo, fragUV).rgb * material.color.rgb; 
+    vec3 surfaceColor = texture(albedo, fragUV).rgb * material.color.rgb;
 
 /* Ambient is added once, however many lights there are */
     vec3 color = lighting.ambient.rgb * surfaceColor;
 
     for (uint i = 0; i < lighting.count; ++i)
     {
-        vec3 toLight = normalize(lighting.lights[i].position.xyz - fragWorldPosition);
+        vec3 toLight = lighting.lights[i].position.xyz - fragWorldPosition;
+        float toLightLength = length(toLight);
+    /* w is range */
+        float lightRange = lighting.lights[i].position.w;
+        if (toLightLength >= lightRange) continue;
+        float attenuationWindow = clamp(1 - pow(toLightLength / lightRange, 4), 0.0, 1.0);
+        float attenuationWindowSquared =  attenuationWindow * attenuationWindow;
+        float attenuation = attenuationWindowSquared / (toLightLength * toLightLength + 1);
+        vec3 toLightNormalized = toLight / toLightLength;
         vec3 lightColor = lighting.lights[i].color.rgb;
 
-
-
     /* Diffuse: brightest where the surface faces the light, zero once it faces away */
-        float diffuse = max(dot(normal, toLight), 0.0);
+        float diffuse = max(dot(normal, toLightNormalized), 0.0);
 
     /* Specular only on the lit side. Blinn-Phong: the halfway vector sits between toLight and toCamera, and the highlight peaks where it lines up with the normal */
         if (diffuse > 0.0)
         {
         /* 0.0 when something blocks this light: its diffuse and specular drop, ambient above stays */
             float shadow = shadowFactor(fragWorldPosition + normalize(fragNormal) * kShadowRayOffset, lighting.lights[i].position.xyz);
-            color += shadow * diffuse * lightColor * surfaceColor;
-            vec3 halfway = normalize(toLight + toCamera);
+            color += shadow * diffuse * attenuation * lightColor * surfaceColor;
+            vec3 halfway = normalize(toLightNormalized + toCamera);
             float specular = pow(max(dot(normal, halfway), 0.0), material.shininess) * material.specularStrength;
         /* The highlight takes the light's colour, not the texture's */
-            color += shadow * specular * lightColor;
+            color += shadow * specular * attenuation * lightColor;
         }
     }
     outColor = vec4(color, 1.0);

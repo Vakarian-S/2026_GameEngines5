@@ -77,13 +77,13 @@ private:
 
     /** A dim light above the middle of the ruin, in every scheme. It lifts the dark corners and casts a soft shadow under her */
     static constexpr Light kCeilingLight{
-        .position = MATH::Vec3(0.0f, 3.9f, 0.0f), .color = MATH::Vec3(0.08f, 0.08f, 0.09f)
+        .position = MATH::Vec3(0.0f, 3.9f, 0.0f), .color = MATH::Vec3(0.08f, 0.08f, 0.09f), .range = 15.0f, .intensity = 16.0f
     };
 
     /**
      * The fixed schemes keys 1 to 4 pick. Every coloured light sits outside the ruin: the side lights
      * shine between the columns, and the back light only through the back window. Light colours add up
-     * and clip at 1. Lights do not fade with distance, but the shadow ray ends at the light.
+     * and clip at 1.
      */
     static constexpr std::array<LightingScheme, 4> kSchemes{
         {
@@ -93,7 +93,7 @@ private:
                 .ambient = MATH::Vec3(0.05f, 0.02f, 0.05f),
                 .lights = {
                     {
-                        {.position = MATH::Vec3(-12.0f, 3.5f, 1.5f), .color = MATH::Vec3(1.0f, 0.42f, 0.08f)},
+                        {.position = MATH::Vec3(-12.0f, 3.5f, 1.5f), .color = MATH::Vec3(1.0f, 0.42f, 0.08f), .range = 40.0f, .intensity = 155.0f},
                         kCeilingLight,
                     }
                 },
@@ -106,7 +106,7 @@ private:
                 .ambient = MATH::Vec3(0.01f, 0.015f, 0.04f),
                 .lights = {
                     {
-                        {.position = MATH::Vec3(12.0f, 3.5f, -4.0f), .color = MATH::Vec3(0.15f, 0.3f, 1.0f)},
+                        {.position = MATH::Vec3(12.0f, 3.5f, -4.0f), .color = MATH::Vec3(0.15f, 0.3f, 1.0f), .range = 40.0f, .intensity = 170.0f},
                         kCeilingLight,
                     }
                 },
@@ -119,7 +119,7 @@ private:
                 .ambient = MATH::Vec3(0.04f, 0.01f, 0.01f),
                 .lights = {
                     {
-                        {.position = MATH::Vec3(0.0f, 3.0f, -14.0f), .color = MATH::Vec3(1.0f, 0.15f, 0.05f)},
+                        {.position = MATH::Vec3(0.0f, 3.0f, -14.0f), .color = MATH::Vec3(1.0f, 0.15f, 0.05f), .range = 40.0f, .intensity = 205.0f},
                         kCeilingLight,
                     }
                 },
@@ -132,9 +132,9 @@ private:
                 .ambient = MATH::Vec3(0.02f, 0.02f, 0.02f),
                 .lights = {
                     {
-                        {.position = MATH::Vec3(-12.0f, 3.5f, 0.0f), .color = MATH::Vec3(1.0f, 0.0f, 0.0f)},
-                        {.position = MATH::Vec3(12.0f, 3.5f, 0.0f), .color = MATH::Vec3(0.0f, 1.0f, 0.0f)},
-                        {.position = MATH::Vec3(0.0f, 3.5f, -14.0f), .color = MATH::Vec3(0.0f, 0.0f, 1.0f)},
+                        {.position = MATH::Vec3(-12.0f, 3.5f, 0.0f), .color = MATH::Vec3(1.0f, 0.0f, 0.0f), .range = 40.0f, .intensity = 155.0f},
+                        {.position = MATH::Vec3(12.0f, 3.5f, 0.0f), .color = MATH::Vec3(0.0f, 1.0f, 0.0f), .range = 40.0f, .intensity = 155.0f},
+                        {.position = MATH::Vec3(0.0f, 3.5f, -14.0f), .color = MATH::Vec3(0.0f, 0.0f, 1.0f), .range = 40.0f, .intensity = 205.0f},
                         kCeilingLight,
                     }
                 },

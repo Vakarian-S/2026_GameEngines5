@@ -28,6 +28,7 @@ static constexpr uint32_t kMaxLights = 4;
  */
 struct GpuLight
 {
+    /** The position of the light, the xyz use the position, and the w is used for the range */
     MATH::Vec4 position;
     MATH::Vec4 color;
 };

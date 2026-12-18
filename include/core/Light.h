@@ -10,6 +10,10 @@ struct Light
     MATH::Vec3 position;
     /** The light's colour and brightness, as red, green, and blue. 1 is full strength. */
     MATH::Vec3 color;
+    /** Attenuation range for the light */
+    float range = 10.f;
+    /** How strong the light is over the range */
+    float intensity = 1.f;
 };
 
 /** Everything that lights a scene this frame. The renderer copies it into a uniform buffer. */

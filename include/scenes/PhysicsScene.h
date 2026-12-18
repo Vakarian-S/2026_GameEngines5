@@ -41,9 +41,9 @@ private:
     /** The three lights of this scene: a warm key light, a cool fill, and a rim light behind */
     static constexpr std::array<Light, 3> kLights{
         {
-            {.position = MATH::Vec3(3.0f, 4.0f, 5.0f), .color = MATH::Vec3(0.9f, 0.85f, 0.75f)},
-            {.position = MATH::Vec3(-4.0f, 1.0f, 3.0f), .color = MATH::Vec3(0.15f, 0.18f, 0.25f)},
-            {.position = MATH::Vec3(0.0f, 3.0f, -5.0f), .color = MATH::Vec3(0.6f, 0.6f, 0.7f)},
+            {.position = MATH::Vec3(3.0f, 4.0f, 5.0f), .color = MATH::Vec3(0.9f, 0.85f, 0.75f), .range = 25.0f, .intensity = 52.0f},
+            {.position = MATH::Vec3(-4.0f, 1.0f, 3.0f), .color = MATH::Vec3(0.15f, 0.18f, 0.25f), .range = 20.0f, .intensity = 27.0f},
+            {.position = MATH::Vec3(0.0f, 3.0f, -5.0f), .color = MATH::Vec3(0.6f, 0.6f, 0.7f), .range = 20.0f, .intensity = 35.0f},
         }
     };
 

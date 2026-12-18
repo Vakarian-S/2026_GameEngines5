@@ -45,7 +45,7 @@ private:
     /** One white light above and in front of the grid, between it and the camera */
     std::array<Light, 1> lights{
         {
-            {.position = MATH::Vec3(0.0f, 20.0f, 30.0f), .color = MATH::Vec3(1.0f, 1.0f, 1.0f)},
+            {.position = MATH::Vec3(0.0f, 20.0f, 30.0f), .color = MATH::Vec3(1.0f, 1.0f, 1.0f), .range = 100.0f, .intensity = 1350.0f},
         }
     };
 

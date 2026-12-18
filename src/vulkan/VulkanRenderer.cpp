@@ -60,7 +60,7 @@ VulkanRenderer::VulkanRenderer(SDL_Window* sdlWindow_, PresentMode startPresentM
     temporaryCommandBuffers(gpuContext),
     swapchain(gpuContext, sdlWindow_, PresentModeToVulkan(startPresentMode)),
     assetStore(gpuContext, temporaryCommandBuffers,
-                  materialDescriptors),
+               materialDescriptors),
     meshPipeline(gpuContext, swapchain.GetImageFormat(),
                  swapchain.GetDepthFormat(),
                  MeshPipelineSettings(
@@ -115,8 +115,8 @@ void VulkanRenderer::DrawFrame(const Camera& camera, const SceneLighting& lighti
     for (std::size_t i = 0; i < lighting.lights.size(); ++i)
     {
         const Light& light = lighting.lights[i];
-        lightUniform.lights[i].position = MATH::Vec4(light.position.x, light.position.y, light.position.z, 1.0f);
-        lightUniform.lights[i].color = MATH::Vec4(light.color.x, light.color.y, light.color.z, 1.0f);
+        lightUniform.lights[i].position = MATH::Vec4(light.position.x, light.position.y, light.position.z, light.range);
+        lightUniform.lights[i].color = MATH::Vec4(light.color.x, light.color.y, light.color.z, 1.0f) * light.intensity;
     }
     lightUniform.ambient = MATH::Vec4(lighting.ambient.x, lighting.ambient.y, lighting.ambient.z, 1.0f);
     lightUniform.count = static_cast<uint32_t>(lighting.lights.size());
