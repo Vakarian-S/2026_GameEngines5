@@ -26,6 +26,7 @@
 #include "ecs/Query.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
+#include "game/Components.h"
 #include "game/KindVisualTable.h"
 #include "game/ClientReplicationStats.h"
 #include "game/ReplicationComponents.h"
@@ -36,6 +37,8 @@
 #include "game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h"
 #include "game/systems/netcode/client/ClientInterpolateReplicasSystem.h"
 #include "game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h"
+#include "game/systems/netcode/client/ClientTagLocalPlayerSystem.h"
+#include "net/LocalPlayerServerEntity.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerEntity.h"
@@ -80,7 +83,7 @@ namespace
     /** The scale the test's visual table gives a projectile, so a check can tell the kinds apart */
     constexpr float kTestProjectileScale = 0.3f;
 
-    /** A client World as BossFightScene builds one, with ClientApplySnapshotSystem and its resources, and no GNS */
+    /** A client World as BossFightScene builds one, with the apply and tag systems and their resources, and no GNS */
     struct Client
     {
         World world{WorldConfig{64, 64 * 1024}};
@@ -97,12 +100,14 @@ namespace
             world.GetResources().Insert<NET::NetMessageInbox<NET::SnapshotNetMessage>>();
             world.GetResources().Insert<ServerEntityMap>();
             world.GetResources().Insert<NET::MaxSnapshotTick>();
+            world.GetResources().Insert<NET::LocalPlayerServerEntity>();
             world.GetResources().Insert<KindVisualTable>(KindVisualTable{.visuals = {{
                 {.renderable = {}, .scale = 1.0f},
                 {.renderable = {}, .scale = 3.0f},
                 {.renderable = {}, .scale = kTestProjectileScale},
             }}});
             systems.Add(Phase::Update, std::make_unique<ClientApplySnapshotSystem>(world));
+            systems.Add(Phase::Update, std::make_unique<ClientTagLocalPlayerSystem>());
             if (!withClock) return;
             world.GetResources().Insert<NET::SnapshotInterpolationClock>();
             world.GetResources().Insert<ClientReplicationStats>();
@@ -140,6 +145,26 @@ namespace
             std::streambuf* console = std::cout.rdbuf(log.rdbuf());
             systems.RunPhase(Phase::Update, 1.0f / 60.0f);
             std::cout.rdbuf(console);
+        }
+
+        /** Stores which server entity is this client's player, as ClientReceiveNetMessagesSystem does on a Welcome */
+        void Welcome(const NET::ServerEntity player)
+        {
+            world.GetResources().Set<NET::LocalPlayerServerEntity>({.serverEntity = player});
+        }
+
+        /** @return true when the client has a copy of the server entity and it holds LocalPlayerTag */
+        bool IsTagged(const NET::ServerEntity serverEntity)
+        {
+            const std::optional<Entity> copy = CopyOf(serverEntity);
+            return copy && world.HasComponent<LocalPlayerTag>(*copy);
+        }
+
+        /** @return how many entities hold LocalPlayerTag */
+        std::uint32_t TagCount()
+        {
+            Query query(world, COMPONENTS::MaskOf<LocalPlayerTag>());
+            return query.Count();
         }
 
         /** @return how many copies of server entities this World holds */
@@ -1052,6 +1077,49 @@ int main()
         Check("a second of frames prints one line that says 'Snapshot Interpolation: off'",
               client.Count("[Replicas] Snapshot Interpolation: off |") == 1);
         Check("one snapshot a frame shows no frozen or skipped frame", client.Count("| raw frozen 0 skipped 0\n") == 1);
+    }
+
+    /* Two players at a tick, for the tag cases. mine has index 0, which is a real entity and not an empty id */
+    constexpr NET::ServerEntity mine{.index = 0, .version = 1};
+    constexpr NET::ServerEntity theirs{.index = 9, .version = 1};
+    const auto twoPlayers = [&mine, &theirs](const std::uint32_t tick) -> NET::SnapshotNetMessage
+    {
+        return {.tick = tick, .entries = {EntryAt(theirs, ReplicatedKind::Player, 1.0f, 0.0f, 0.0f),
+                                          EntryAt(mine, ReplicatedKind::Player, 2.0f, 0.0f, 0.0f)}};
+    };
+
+    std::cout << "\nTEST CASE: ClientTagLocalPlayerSystem tags the player when the Welcome arrives before its replica\n";
+    {
+        Client client;
+        client.Welcome(mine);
+        client.Frame({});
+        Check("with no replica yet, nothing is tagged", client.TagCount() == 0);
+        client.Frame({twoPlayers(1)});
+        client.Frame({twoPlayers(2)});
+        Check("the player's replica is tagged one frame after it is created", client.IsTagged(mine));
+        Check("the other player's replica is not", !client.IsTagged(theirs) && client.TagCount() == 1);
+    }
+
+    std::cout << "\nTEST CASE: ClientTagLocalPlayerSystem tags the player when its replica exists before the Welcome\n";
+    {
+        Client client;
+        client.Frame({twoPlayers(1)});
+        client.Frame({twoPlayers(2)});
+        Check("with no Welcome yet, nothing is tagged", client.CopyCount() == 2 && client.TagCount() == 0);
+        client.Welcome(mine);
+        client.Frame({twoPlayers(3)});
+        Check("the frame after the Welcome tags the player's replica", client.IsTagged(mine));
+        for (std::uint32_t tick = 4; tick <= 10; ++tick) client.Frame({twoPlayers(tick)});
+        Check("it stays the only tagged entity over later frames", client.IsTagged(mine) && client.TagCount() == 1);
+    }
+
+    std::cout << "\nTEST CASE: ClientTagLocalPlayerSystem ignores a replica with the player's index and another version\n";
+    {
+        Client client;
+        client.Welcome({.index = theirs.index, .version = theirs.version + 1});
+        client.Frame({twoPlayers(1)});
+        client.Frame({twoPlayers(2)});
+        Check("nothing is tagged", client.CopyCount() == 2 && client.TagCount() == 0);
     }
 
     std::cout << "\nTEST CASE: ReadNetworkSettings reads --fake-network for a client or a server\n";

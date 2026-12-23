@@ -37,10 +37,12 @@
 #include "game/systems/FollowCameraSystem.h"
 #include "game/systems/netcode/client/ClientPrintConnectionStatsSystem.h"
 #include "game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h"
+#include "game/systems/netcode/client/ClientTagLocalPlayerSystem.h"
 #include "game/systems/netcode/server/ServerPrintNetStatsSystem.h"
 #include "game/systems/netcode/server/ServerSendSnapshotSystem.h"
 #include "net/ClientConnection.h"
 #include "net/ConnectionEvents.h"
+#include "net/LocalPlayerServerEntity.h"
 #include "net/NetMessageInbox.h"
 #include "net/NetMessages.h"
 #include "net/ServerSocket.h"
@@ -211,7 +213,17 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     SpawnEntities();
 
     /* ======== Camera ======== */
-    world.GetResources().Insert<Camera>();
+    /* The view a client sees until its own player appears */
+    world.GetResources().Insert<Camera>(Camera{
+        .view = MATH::MMath::lookAt(MATH::Vec3(0.f, 24.f, 17.f), MATH::Vec3(0.f, 0.f, 0.f),
+                                    MATH::Vec3(0.f, 1.f, 0.f))
+    });
+
+    if (world.GetResources().Get<NetworkSettings>().role == NetworkRole::Client)
+    {
+        world.GetResources().Insert<NET::LocalPlayerServerEntity>();
+    }
+
 
     /* ======== Network ======== */
     /* First in each phase, so a tick's messages reach the systems that act on them in the same tick */
@@ -253,6 +265,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         systems.Add(Phase::Update, std::make_unique<ClientReceiveNetMessagesSystem>());
         /* Right after the sorter, which clears the inbox each frame */
         systems.Add(Phase::Update, std::make_unique<ClientApplySnapshotSystem>(world));
+        systems.Add(Phase::Update, std::make_unique<ClientTagLocalPlayerSystem>());
         systems.Add(Phase::Update, std::make_unique<ClientAdvanceInterpolationClockSystem>());
         systems.Add(Phase::Update, std::make_unique<ClientInterpolateReplicasSystem>(world));
         systems.Add(Phase::Update, std::make_unique<ClientShowSpawnedReplicasSystem>(world));

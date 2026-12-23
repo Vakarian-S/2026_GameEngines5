@@ -13,5 +13,8 @@ public:
     void Run(const SystemContext& context) override;
 
 private:
+    /** Current Local Player for offline mode */
     Query localPlayer;
+    /** Current local player for online clients */
+    Query localClientPlayers;
 };

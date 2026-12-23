@@ -483,6 +483,8 @@ add_executable(ReplicationTests
         include/game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h
         src/game/systems/netcode/client/ClientDestroyGoneReplicasSystem.cpp
         include/game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h
+        src/game/systems/netcode/client/ClientTagLocalPlayerSystem.cpp
+        include/game/systems/netcode/client/ClientTagLocalPlayerSystem.h
         src/app/NetworkArguments.cpp
         include/app/NetworkArguments.h
         ${ECS_SOURCES}

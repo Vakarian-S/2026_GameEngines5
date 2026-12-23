@@ -5,6 +5,7 @@
 
 #include "ecs/SystemContext.h"
 #include "net/ClientConnection.h"
+#include "net/LocalPlayerServerEntity.h"
 #include "net/NetMessageInbox.h"
 
 ClientReceiveNetMessagesSystem::ClientReceiveNetMessagesSystem() :
@@ -40,7 +41,18 @@ void ClientReceiveNetMessagesSystem::Run(const SystemContext& context)
             }
             break;
         case NET::NetMessageType::Welcome:
-            continue;
+            if (std::optional<NET::WelcomeNetMessage> welcomeNetMessage = NET::ReadNetMessage<
+                NET::WelcomeNetMessage>(message.bytes))
+            {
+                context.world.GetResources().Set<NET::LocalPlayerServerEntity>({
+                    .serverEntity = {
+                        .index = welcomeNetMessage->player.index,
+                        .version = welcomeNetMessage->player.version
+                    }
+                });
+                continue;
+            }
+            break;
         case NET::NetMessageType::PlayerJoined:
             continue;
         case NET::NetMessageType::PlayerLeft:
