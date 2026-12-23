@@ -1,12 +1,13 @@
 # Workflow
 
-**Last updated:** 2026-12-08.
+**Last updated:** 2026-12-22.
 
-How work on this engine runs: the stages a feature goes through, the plan file, and the rules for
-code, design and checks.
+How work on this engine runs: how much planning a task needs, the stages a feature goes through,
+the plan file, and the rules for code, design and checks.
 
 ## Contents
 
+- [Sizing a task](#sizing-a-task)
 - [The stages](#the-stages)
 - [Each stage](#each-stage)
 - [Status words](#status-words)
@@ -14,6 +15,26 @@ code, design and checks.
 - [Coding rules](#coding-rules)
 - [Design judgement](#design-judgement)
 - [Checks](#checks)
+
+## Sizing a task
+
+A task outside an initiative does not always need a plan. Before coding, compare the task with both
+columns:
+
+| signal | build it now | plan it first |
+|---|---|---|
+| **Reach and undo** | Adds or changes one system, component or scene. One `git revert` removes it. | Changes who owns some data, a shared interface such as `Scene` or `System`, or a STATE.md rule. Other code starts to depend on it. |
+| **Server and client** | Changes only what one program draws or reads locally. | Changes a network message, a replicated component, a file format, or which side runs the logic. |
+| **Resumability** | Someone could continue tomorrow from the request and the git diff alone. | Someone would need notes to continue: open choices, half-moved code, or steps in a fixed order. |
+| **Ambiguity** | An existing system already shows the pattern to copy. | Nobody can explain one part yet, or the edge cases are unclear, such as a late join or a lost packet. |
+
+Then count the signals that match "plan it first":
+
+| signals | size | what to do |
+|---|---|---|
+| none | **small** | build it, run the checks, commit |
+| one, but not resumability | **medium** | decide in a short talk, put "chose X over Y, because Z" in the commit message, then build |
+| two or more, or resumability | **initiative** | follow the stages below, from the design |
 
 ## The stages
 
@@ -198,6 +219,9 @@ rules use only the ones it shows, as tested on 2026-12-05.
   `#include` follows STATE.md rule 2. The git hook `.githooks/pre-commit` runs it on every commit
   and blocks the commit when an include breaks a rule. tools/build-and-test.md, "Checking the
   include rules", has the details.
+- **The dev-notes are checked** with `scripts\check-legacy-docs.ps1`. The same hook runs it and blocks
+  a commit that changes, deletes, renames or moves a finished dev-note, or adds one without its
+  "Legacy doc" line. The index, `dev-notes/README.md`, may change.
 - **The doc tags are checked** with `scripts\check-doc-tags.ps1`. The git hook
   `.githooks/pre-commit` runs it on every commit, after the include check. Turn the hook on once
   per clone with `git config core.hooksPath .githooks`. The script warns about an `@remarks` tag that is not in

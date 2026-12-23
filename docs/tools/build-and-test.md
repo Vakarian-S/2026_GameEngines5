@@ -541,6 +541,20 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 
 `run-tests.bat` does not call it yet. Run it after a change that adds includes.
 
+## Checking the dev-notes
+
+`scripts/check-legacy-docs.ps1` keeps finished dev-notes unchanged, as WORKFLOW.md's "Archive" rules
+say. It reads the staged files under `docs/dev-notes/`. It exits 1 when a note from the last commit is
+changed, deleted, renamed or moved, or when a new note has no `> **Legacy doc.**` line under its title.
+It skips the index, `dev-notes/README.md`. The git hook `.githooks/pre-commit` runs it on every commit
+and blocks the commit when it fails.
+
+```powershell
+.\scripts\check-legacy-docs.ps1
+```
+
+`git commit --no-verify` skips the whole hook, the include check too.
+
 ## Files
 
 - `scripts/run-tests.bat`: builds and runs the six test programs, and `GpuTests` and `NetTests` on
@@ -561,5 +575,6 @@ follows the rules. The rules sit in tables at the top of the script, so a new ru
 - `scripts/check-interpolation.ps1`: a real server and one client on three networks, with snapshot
   interpolation on and then off.
 - `scripts/check-includes.ps1`: the include rules.
+- `scripts/check-legacy-docs.ps1`: finished dev-notes never change.
 - `scripts/check-doc-tags.ps1` and `include/core/IDEDocs.h`: the doc tags and their dictionary.
 - `vcpkg.json`: the packages vcpkg builds for x64, today only `protobuf`.

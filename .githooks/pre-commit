@@ -1,15 +1,24 @@
 #!/bin/sh
 # Runs before each commit. Turned on once per clone with: git config core.hooksPath .githooks
 # The include check blocks the commit when an include breaks a rule.
+# The legacy doc check blocks the commit when it changes a finished dev-note.
 # The doc-tag check only prints warnings and never blocks the commit.
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-includes.ps1
 includes=$?
 
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-legacy-docs.ps1
+legacy=$?
+
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-doc-tags.ps1
 
+blocked=0
 if [ $includes -ne 0 ]; then
     echo "pre-commit: commit blocked, an include breaks a rule (see above)"
-    exit 1
+    blocked=1
 fi
-exit 0
+if [ $legacy -ne 0 ]; then
+    echo "pre-commit: commit blocked, a dev-note breaks a rule (see above)"
+    blocked=1
+fi
+exit $blocked
