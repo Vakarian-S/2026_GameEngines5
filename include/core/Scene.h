@@ -47,12 +47,7 @@ public:
      * @param sdlEvent Event recognized by SDL
      */
     virtual void HandleEvents(const SDL_Event& sdlEvent) = 0;
-
-    /**
-    * @return The game camera corresponding to this scene
-    */
-    virtual const Camera& GetCamera() const = 0;
-
+    
     /**
      * @return Struct containing the light on the scene, which is ambient and a collection of lights
      */

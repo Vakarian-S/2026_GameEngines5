@@ -221,6 +221,9 @@ bool Scene1::OnCreate(AssetLoader& assetLoader)
             RenderableComponent{cubeMesh, floorMaterial}
         );
     }
+    
+    /* ======== Camera ======== */
+    world.GetResources().Insert<Camera>();
 
     /* In each phase, systems run in the order they are added */
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
@@ -237,7 +240,7 @@ void Scene1::Update(const float deltaTime, const InputState& input)
 {
     world.ResetFrameStats();
     flyCameraController.Update(deltaTime);
-    camera.view = flyCameraController.View();
+    world.GetResources().Get<Camera>().view = flyCameraController.View();
 }
 
 void Scene1::HandleEvents(const SDL_Event& sdlEvent)

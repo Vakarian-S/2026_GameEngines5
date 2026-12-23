@@ -77,6 +77,9 @@ bool Scene0::OnCreate(AssetLoader& assetLoader)
             }
         }
 
+        /* ======== Camera ======== */
+        world.GetResources().Insert<Camera>();
+        
         systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
         systems.Add(Phase::Fixed, std::make_unique<WrapIntoBoxSystem>(world, kBoxHalfWidth));
         systems.Add(Phase::Update, std::make_unique<ToggleHitTagSystem>(world, kDamageEvery));
@@ -95,5 +98,5 @@ void Scene0::Update(const float deltaTime, const InputState& input)
 {
     world.ResetFrameStats();
     flyCameraController.Update(deltaTime);
-    camera.view = flyCameraController.View();
+    world.GetResources().Get<Camera>().view = flyCameraController.View();
 }

@@ -26,9 +26,6 @@ public:
     void Update(float deltaTime, const InputState& input) override;
     void HandleEvents(const SDL_Event& sdlEvent) override;
 
-    /** @return the camera the pacing scene is seen through */
-    const Camera& GetCamera() const override { return camera; }
-
     /** @return the pacing scene's ambient light and its one light */
     SceneLighting GetLighting() const override
     {
@@ -73,8 +70,6 @@ private:
     World world;
     /** Every system the pacing scene runs */
     SystemRegistry systems;
-    /** The pacing scene's camera, set from the fly camera each frame */
-    Camera camera;
     /** Moves the pacing scene's camera with user input */
     FlyCameraController flyCameraController;
     /** The load system, kept so Ctrl+H can change its load. The registry owns it */

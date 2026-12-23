@@ -41,6 +41,9 @@ bool PacingScene::OnCreate(AssetLoader& assetLoader)
         world.CreateEntity(fixedRowTransform, PreviousStepTransformComponent{.transform = fixedRowTransform},
                            RenderableComponent{marioMesh, marioMaterial}, velocity, FixedStepRowTag{});
     }
+    
+    /* ======== Camera ======== */
+    world.GetResources().Insert<Camera>();
 
     systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<SlideRightSystem>(
@@ -66,7 +69,7 @@ void PacingScene::Update(const float deltaTime, const InputState&)
 {
     world.ResetFrameStats();
     flyCameraController.Update(deltaTime);
-    camera.view = flyCameraController.View();
+    world.GetResources().Get<Camera>().view = flyCameraController.View();
 }
 
 void PacingScene::HandleEvents(const SDL_Event& sdlEvent)

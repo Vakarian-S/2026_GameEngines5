@@ -24,9 +24,6 @@ public:
     void OnDestroy() override;
     void HandleEvents(const SDL_Event& sdlEvent) override;
 
-    /** @return the camera the boss fight scene is seen through */
-    const Camera& GetCamera() const override { return camera; }
-
     /** @return the boss fight scene's blue-purple ambient, the sky light and the two torches */
     SceneLighting GetLighting() const override
     {
@@ -56,8 +53,6 @@ private:
     World world;
     /** Every system this scene runs */
     SystemRegistry systems;
-    /** Camera for the scene */
-    Camera camera;
     /** The boss fight scene's night skybox */
     CubeMapHandle sky;
     /** The boss fight scene's collider wires. Off at the start; C turns them on and off */

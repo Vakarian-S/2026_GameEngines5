@@ -40,6 +40,9 @@ bool PhysicsScene::OnCreate(AssetLoader& assetLoader)
         .albedo = skullTexture, .shininess = 4.0f, .specularStrength = 0.1f
     });
     SpawnShapes();
+    
+    /* ======== Camera ======== */
+    world.GetResources().Insert<Camera>();
 
     /* ========== Systems ========== */
     systems.Add(Phase::Update, std::make_unique<PickBodiesSystem>(world));
@@ -66,7 +69,7 @@ void PhysicsScene::Update(const float deltaTime, const InputState& input)
 {
     world.ResetFrameStats();
     flyCameraController.Update(deltaTime);
-    camera.view = flyCameraController.View();
+    world.GetResources().Get<Camera>().view = flyCameraController.View();
     if (input.Pressed(SDL_SCANCODE_C))
     {
         systems.SetEnabled(drawColliders, !systems.IsEnabled(drawColliders));

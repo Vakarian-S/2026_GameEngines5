@@ -34,6 +34,7 @@
 #include "game/systems/netcode/client/ClientSendInputSystem.h"
 #include "game/systems/netcode/server/ServerReceiveNetMessagesSystem.h"
 #include "game/systems/FireGunsSystem.h"
+#include "game/systems/FollowCameraSystem.h"
 #include "game/systems/netcode/client/ClientPrintConnectionStatsSystem.h"
 #include "game/systems/netcode/client/ClientShowSpawnedReplicasSystem.h"
 #include "game/systems/netcode/server/ServerPrintNetStatsSystem.h"
@@ -55,10 +56,6 @@ namespace
     constexpr uint32_t kMaxEntities = 256;
     /** Bytes in the world's slab. Each archetype takes at least one 16 KB chunk.*/
     constexpr std::size_t kWorldArenaBytes = 256 * 1024;
-    /** Starting Camera eye for the scene, high above and behind the arena so the whole floor fits on screen */
-    constexpr MATH::Vec3 kCameraEye = MATH::Vec3(0.f, 24.f, 17.f);
-    /** Starting target of the camera, points at the origin of the scene */
-    constexpr MATH::Vec3 kCameraTarget = MATH::Vec3(0.0f, 0.0f, 0.0f);
     /** Speed of the player character */
     constexpr float kPlayerSpeed = 6.0f;
     /** The bottom of the player's mesh in its own units, so the player's feet touch the floor */
@@ -127,8 +124,6 @@ BossFightScene::BossFightScene() :
     world(WorldConfig{kMaxEntities, kWorldArenaBytes}),
     systems(world)
 {
-    camera.view = MATH::MMath::lookAt(kCameraEye, kCameraTarget, MATH::Vec3(0.0f, 1.0f, 0.0f));
-    camera.farPlane = 100.f;
 }
 
 void BossFightScene::Update(float deltaTime, const InputState& input)
@@ -213,8 +208,10 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         .albedo = bossTexture, .shininess = 32.0f, .specularStrength = 0.5f
     });
     bossRenderable = {bossMesh, bossMaterial};
-
     SpawnEntities();
+
+    /* ======== Camera ======== */
+    world.GetResources().Insert<Camera>();
 
     /* ======== Network ======== */
     /* First in each phase, so a tick's messages reach the systems that act on them in the same tick */
@@ -289,6 +286,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     {
         systems.Add(Phase::Update, std::make_unique<ApplyLocalInputSystem>(world));
     }
+    systems.Add(Phase::Update, std::make_unique<FollowCameraSystem>(world));
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
     drawColliders = systems.Add(Phase::Extract, std::make_unique<DrawCollidersSystem>(world));
     systems.SetEnabled(drawColliders, false);

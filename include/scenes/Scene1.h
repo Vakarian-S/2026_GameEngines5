@@ -26,9 +26,6 @@ public:
     void Update(float deltaTime, const InputState& input) override;
     void HandleEvents(const SDL_Event& sdlEvent) override;
 
-    /** @return the camera this scene is seen through */
-    const Camera& GetCamera() const override { return camera; }
-
     /** @return the ambient light and the lights of the scheme the number keys picked */
     SceneLighting GetLighting() const override
     {
@@ -57,8 +54,6 @@ private:
     World world;
     /** Every system this scene runs */
     SystemRegistry systems;
-    /** In front of the ruin, looking at Eirene's middle */
-    Camera camera;
 
     /** One lighting setup. The number keys switch between them. */
     struct LightingScheme

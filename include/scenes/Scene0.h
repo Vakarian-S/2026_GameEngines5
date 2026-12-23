@@ -21,10 +21,7 @@ public:
 
     /** @return this scene's world, so Main can read its counters */
     World& GetWorld() override { return world; }
-
-    /** @return the camera this scene is seen through */
-    const Camera& GetCamera() const override { return camera; }
-
+    
     /** @return the ambient light and this scene's one light */
     SceneLighting GetLighting() const override { return {.ambient = ambient, .lights = lights}; }
 
@@ -36,10 +33,6 @@ private:
     
     /** Every system this scene runs */
     SystemRegistry systems;
-
-    /** Where the scene is seen from. It looks at the centre of the grid from far enough back to see all of it */
-    Camera camera;
-
     /** Light that reaches every surface, so the sides facing away from the light are not black */
     MATH::Vec3 ambient{0.05f, 0.05f, 0.2f};
     /** One white light above and in front of the grid, between it and the camera */

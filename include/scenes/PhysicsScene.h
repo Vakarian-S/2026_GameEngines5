@@ -19,9 +19,6 @@ public:
     void Update(float deltaTime, const InputState& input) override;
     void HandleEvents(const SDL_Event& sdlEvent) override;
 
-    /** @return the camera this scene is seen through */
-    const Camera& GetCamera() const override { return camera; }
-
     /** @return the ambient light and the lights of the current scene */
     SceneLighting GetLighting() const override
     {
@@ -55,8 +52,6 @@ private:
     World world;
     /** Every system this scene runs */
     SystemRegistry systems;
-    /** Camera for the scene */
-    Camera camera;
 
     /** Controller to move the camera with user input */
     FlyCameraController flyCameraController;

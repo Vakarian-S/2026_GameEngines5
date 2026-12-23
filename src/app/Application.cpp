@@ -169,8 +169,6 @@ void Application::Run()
             PROFILE_SCOPE("Scene::Update");
             sceneManager.GetCurrentScene().Update(timer.GetDeltaTime(), inputState);
             sceneManager.GetCurrentScene().GetWorld().GetResources().Set<InputState>(inputState);
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<Camera>(
-                sceneManager.GetCurrentScene().GetCamera());
             fixedStep.Add(timer.GetDeltaTime());
             while (fixedStep.TakeStep())
             {
@@ -213,7 +211,7 @@ void Application::Run()
         {
             PROFILE_SCOPE("Render");
             renderer.DrawFrame(
-                sceneManager.GetCurrentScene().GetCamera(),
+                sceneManager.GetCurrentScene().GetWorld().GetResources().Get<Camera>(),
                 sceneManager.GetCurrentScene().GetLighting(), drawList, debugLines,
                 sceneManager.GetCurrentScene().GetSky()
             );
