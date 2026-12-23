@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "ecs/debug/DebugWatch.h"
@@ -39,6 +40,9 @@ public:
             }
         }
     }
+
+    /** @return Returns the first archetype chunk that matches the query */
+    std::optional<ChunkView> Any();
 
 private:
     World* world;

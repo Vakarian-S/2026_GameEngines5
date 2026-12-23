@@ -26,3 +26,15 @@ std::uint32_t Query::Count()
     }
     return totalCount;
 }
+
+std::optional<ChunkView> Query::Any()
+{
+    for (Archetype* archetype : Matches())
+    {
+        for (Chunk& chunk : archetype->Chunks())
+        {
+            return ChunkView{archetype, &chunk};
+        }
+    }
+    return std::nullopt;
+}

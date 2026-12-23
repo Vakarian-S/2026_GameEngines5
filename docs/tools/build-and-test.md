@@ -146,8 +146,8 @@ Each test starts with a `TEST CASE:` header and one plain line saying what it ch
 
 `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and `ReplicationTests` are their own
 programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs
-all six, and `ctest --preset x64-Debug` runs those six, `GpuTests` and `NetTests`. `EcsTests` runs 406 checks in
-every configuration (2026-11-28). Some cover core code that needs nothing else: 5 for `FixedStep`,
+all six, and `ctest --preset x64-Debug` runs those six, `GpuTests` and `NetTests`. `EcsTests` runs 427 checks in
+every configuration (2026-12-23). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
 `AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
@@ -194,7 +194,7 @@ helper builds a client World the way `BossFightScene` does: the snapshot inbox, 
 adds `ClientAdvanceInterpolationClockSystem`, `ClientInterpolateReplicasSystem`, `ClientShowSpawnedReplicasSystem` and
 `ClientDestroyGoneReplicasSystem` in the scene's order. Each `Frame` puts snapshots in the inbox by hand and
 runs Update with its playback at 1/60 s. A `ClockRun` runs the clock alone, frame by frame, against a
-fixed-seed schedule of latency and loss. It runs 189 checks in every configuration (2026-12-23):
+fixed-seed schedule of latency and loss. It runs 191 checks in every configuration (2026-12-23):
 - `IsNewerTick`, both ways across the `u32` wrap
 - `ServerEntityMap`: find, a wrong version, an index past the end, growth to index 200, `Remove` with
   an old version keeping the new copy's slot, a destroyed copy not found, and a reserved copy found
@@ -212,7 +212,8 @@ fixed-seed schedule of latency and loss. It runs 189 checks in every configurati
   its tick and destroyed one tick later when its snapshot arrives alone
 - the local player tag: `Welcome` before the snapshot and after it, and never on another player's replica
 - the follow camera, offline and on a client: no glide on the first frame, a partial move after a jump, the
-  same move at two frame rates, rest over the player, and no movement with no player
+  same move at two frame rates, rest over the player, a player who changes archetype, and no movement with
+  no player
 - snapshot interpolation off: the newest sample drawn raw, and the frozen and skipped counts
 - `ReadNetworkSettings` and `--fake-network`: the values, and each rejected form
 

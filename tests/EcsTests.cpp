@@ -16,6 +16,7 @@
 #include <memory>
 #include <memory_resource>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -494,6 +495,32 @@ int main()
     countCommands.DestroyEntity(countVictim);
     countCommands.Playback();
     Check("a count drops by one after a destroy plays back", countQuery.Count() == 4);
+
+    std::cout << "\n-- query, any --\n";
+
+    World anyWorld;
+    /* Built before any archetype exists, so Any must refresh the stale match list */
+    Query anyQuery(anyWorld, COMPONENTS::MaskOf<Position>(), COMPONENTS::MaskOf<Dead>());
+    Check("an empty World gives nothing", !anyQuery.Any());
+
+    const Entity excluded = anyWorld.CreateEntity(Position{9.0f, 0.0f, 0.0f}, Dead{});
+    Check("an entity the query excludes gives nothing", !anyQuery.Any());
+
+    const Entity only = anyWorld.CreateEntity(Position{1.0f, 0.0f, 0.0f});
+    std::optional<ChunkView> found = anyQuery.Any();
+    Check("one match gives a view of its chunk", found && found->Count() == 1 && found->Entities()[0].index == only.index);
+    Check("the view reads the World's own row, not a copy",
+          found && found->Column<Position>() == anyWorld.GetComponent<Position>(only));
+
+    /* A new component moves the entity to a second archetype. The first still matches, and is empty */
+    anyWorld.AddComponent<Velocity>(only, {0.0f, 0.0f, 0.0f});
+    found = anyQuery.Any();
+    Check("an empty first archetype is passed over for the next one", anyQuery.Matches().size() == 2 && found &&
+          found->Entities()[0].index == only.index && found->Column<Position>()[0].x == 1.0f);
+
+    anyWorld.DestroyEntity(only);
+    Check("matching archetypes that are all empty give nothing", anyQuery.Matches().size() == 2 && !anyQuery.Any());
+    Check("the excluded entity is still there", anyWorld.DoesEntityExist(excluded));
 
     /*
      * World and archetypes together. A fresh world, so the row numbers are predictable.

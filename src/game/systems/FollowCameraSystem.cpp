@@ -30,36 +30,31 @@ FollowCameraSystem::FollowCameraSystem(World& world) :
 void FollowCameraSystem::Run(const SystemContext& context)
 {
     auto& cameraResource = context.Get<Camera>();
-    auto& fixedStepAlpha = context.Get<FixedStepAlpha>();
-    auto& deltaTime = context.Get<DeltaTime>().seconds;
+    const auto& fixedStepAlpha = context.Get<FixedStepAlpha>();
+    const auto& deltaTime = context.Get<DeltaTime>().seconds;
     std::optional<MATH::Vec3> playerPosition;
-    localPlayer.ForEachChunk([&fixedStepAlpha, &playerPosition](ChunkView chunk)
+
+    if (auto chunk = localPlayer.Any())
     {
-        /* We assume we only have a local player */
-        const TransformComponent& transform = chunk.Column<TransformComponent>()[0];
-        const PreviousStepTransformComponent& previousStepTransform = chunk.Column<PreviousStepTransformComponent>()[0];
-        playerPosition = MATH::Lerp(previousStepTransform.transform.position, transform.position,
-                                    fixedStepAlpha.alpha);
-    });
-    localClientPlayers.ForEachChunk([&playerPosition](ChunkView chunk)
-        {
-            const TransformComponent& transform = chunk.Column<TransformComponent>()[0];
-            playerPosition = transform.position;
-        }
-    );
-    if (!playerPosition.has_value()) return;
-    if (!smoothedTarget.has_value())
-    {
-        smoothedTarget = playerPosition.value();
+        const auto& transform = chunk->Column<TransformComponent>()[0];
+        const auto& previous = chunk->Column<PreviousStepTransformComponent>()[0];
+        playerPosition = MATH::Lerp(previous.transform.position, transform.position, fixedStepAlpha.alpha);
     }
+    if (auto chunk = localClientPlayers.Any())
+    {
+        playerPosition = chunk->Column<TransformComponent>()[0].position;
+    }
+    
+    if (!playerPosition) return;
+    if (!smoothedTarget) smoothedTarget = *playerPosition;
     else
     {
         smoothedTarget = MATH::ExponentialDecay(
-            smoothedTarget.value(),
-            playerPosition.value(),
+            *smoothedTarget,
+            *playerPosition,
             kDecayRate,
             deltaTime);
     }
-    cameraResource.view = MATH::MMath::lookAt(smoothedTarget.value() + kCameraOffset, smoothedTarget.value(),
+    cameraResource.view = MATH::MMath::lookAt(*smoothedTarget + kCameraOffset, *smoothedTarget,
                                               MATH::Vec3(0.f, 1.f, 0.f));
 }

@@ -1203,6 +1203,13 @@ int main()
         Check("the camera comes to rest 10 m along, over the player",
               NearPoint(rested, MATH::Vec3(firstEye.x + 10.0f, firstEye.y, firstEye.z)));
 
+        /* A new component moves the player to another archetype, as showing a replica does */
+        run.world.AddComponent<CopyMarkerComponent>(run.player, {1});
+        run.MovePlayer(start);
+        Check("the camera still follows after the player changes archetype", run.Frame(0.1f).x < rested.x - 0.1f);
+        run.MovePlayer(moved);
+        for (int frame = 0; frame < 100; ++frame) run.Frame(0.1f);
+
         run.world.DestroyEntity(run.player);
         Check("with no player, the camera stays where it is", NearPoint(run.Frame(0.1f), rested));
     }
