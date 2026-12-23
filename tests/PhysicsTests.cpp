@@ -1,6 +1,6 @@
 ﻿/*
  * Tests for the physics math: the ray, the quadratic solver and, later, the ray-shape tests.
- * Also the engine's own Lerp, Slerp and BlendTransforms, until a MathTests target exists.
+ * Also the engine's own Lerp, Slerp, ExponentialDecay and BlendTransforms, until a MathTests target exists.
  *
  * Nothing here touches SDL, Vulkan or the ECS, so this target builds on Win32 as well as x64.
  *
@@ -1385,6 +1385,35 @@ int main()
               Near(MATH::QMath::magnitude(MATH::Slerp(identity, turned1, 0.5f)), 1.0f));
         Check("the lerp branch at t = 0.5 is 0.5 degrees",
               SameRotation(MATH::Slerp(identity, turned1, 0.5f), MATH::QMath::angleAxisRotation(0.5f, up)));
+    }
+
+    std::cout << "\nTEST CASE: ExponentialDecay closes the same part of the gap in the same time at any frame rate\n";
+    {
+        const float tenthPerSecond = std::log(10.0f);
+        const MATH::Vec3 start(10.0f, -20.0f, 4.0f);
+        const MATH::Vec3 end(0.0f, 0.0f, 0.0f);
+
+        Check("Vec3: dt = 0 returns current", Near(MATH::ExponentialDecay(start, end, 3.0f, 0.0f), start));
+        Check("Vec3: a rate of ln(10) leaves a tenth of the gap after 1 s",
+              Near(MATH::ExponentialDecay(start, end, tenthPerSecond, 1.0f), MATH::Vec3(1.0f, -2.0f, 0.4f)));
+        const MATH::Vec3 halfStep = MATH::ExponentialDecay(start, end, 3.0f, 0.05f);
+        Check("Vec3: two steps of dt / 2 land where one step of dt does",
+              Near(MATH::ExponentialDecay(halfStep, end, 3.0f, 0.05f), MATH::ExponentialDecay(start, end, 3.0f, 0.1f)));
+        Check("Vec3: a very long frame lands on the target and does not pass it",
+              Near(MATH::ExponentialDecay(start, end, 3.0f, 100.0f), end));
+
+        const MATH::Vec3 up(0.0f, 1.0f, 0.0f);
+        const MATH::Quaternion identity;
+        const MATH::Quaternion turned40 = MATH::QMath::angleAxisRotation(40.0f, up);
+        Check("Quaternion: dt = 0 returns current",
+              SameRotation(MATH::ExponentialDecay(identity, turned40, 3.0f, 0.0f), identity));
+        Check("Quaternion: a rate of ln(10) leaves 4 of the 40 degrees after 1 s",
+              SameRotation(MATH::ExponentialDecay(identity, turned40, tenthPerSecond, 1.0f),
+                           MATH::QMath::angleAxisRotation(36.0f, up)));
+        const MATH::Quaternion halfTurn = MATH::ExponentialDecay(identity, turned40, 3.0f, 0.05f);
+        Check("Quaternion: two steps of dt / 2 land where one step of dt does",
+              SameRotation(MATH::ExponentialDecay(halfTurn, turned40, 3.0f, 0.05f),
+                           MATH::ExponentialDecay(identity, turned40, 3.0f, 0.1f)));
     }
 
     std::cout << "\nTEST CASE: BlendTransforms lerps position and scale, and slerps orientation\n";

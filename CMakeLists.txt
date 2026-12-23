@@ -462,7 +462,8 @@ ge5_apply_common_settings(MessageTests)
 # ============================== ReplicationTests ==============================
 #
 # The client side of replication: ServerEntityMap, the snapshot apply, the interpolation clock
-# and its systems, and the --fake-network flag that check-interpolation.ps1 passes to a client.
+# and its systems, the follow camera, and the --fake-network flag that check-interpolation.ps1
+# passes to a client.
 # The ECS and the net messages with no GNS, so this builds for both platforms.
 
 add_executable(ReplicationTests
@@ -485,6 +486,8 @@ add_executable(ReplicationTests
         include/game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h
         src/game/systems/netcode/client/ClientTagLocalPlayerSystem.cpp
         include/game/systems/netcode/client/ClientTagLocalPlayerSystem.h
+        src/game/systems/FollowCameraSystem.cpp
+        include/game/systems/FollowCameraSystem.h
         src/app/NetworkArguments.cpp
         include/app/NetworkArguments.h
         ${ECS_SOURCES}

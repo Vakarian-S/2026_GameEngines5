@@ -16,10 +16,10 @@ Eleven programs and one library.
 | `MemoryMonitorTests` | program | `tests/MemoryMonitorTests.cpp`, the monitor's checks |
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
-| `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, and the per-axis scale math. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
+| `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
-| `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
+| `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
@@ -155,7 +155,7 @@ the `0xDD` fill only exists in Debug.
 `PhysicsTests` compiles the `PHYSICS` math files, plus `game/FigureEightPath.cpp` and
 `game/PlayerCommand.cpp`, and links `MathLibrary`, with no ECS systems, SDL or Vulkan, so it builds
 for Win32 too. A `game` function that needs `InputState`, such as `HeldActionsFromInput`, stays out,
-because `InputState.h` includes SDL. It runs 218 checks in every configuration (2026-11-14): the ray,
+because `InputState.h` includes SDL. It runs 279 checks in every configuration (2026-12-23): the ray,
 `SolveQuadratic` (including a touching root that float rounding pushes below 0), ray against
 sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the forces, drag, position,
 orientation, inertia per shape, grip, the spin limit and `MouseConstraint`, and from the non-uniform
@@ -185,8 +185,8 @@ configuration (2026-12-04):
 - `PeekMessageType` knowing types 1 to 6
 
 `ReplicationTests` compiles the ECS, `ServerEntityMap`, `ClientApplySnapshotSystem`,
-`ServerTransformHistory`, `SnapshotInterpolationClock`, `ClientTagLocalPlayerSystem`, the four client systems and
-`NetworkArguments.cpp`, and links `MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client`
+`ServerTransformHistory`, `SnapshotInterpolationClock`, `ClientTagLocalPlayerSystem`, the four client systems,
+`FollowCameraSystem` and `NetworkArguments.cpp`, and links `MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client`
 helper builds a client World the way `BossFightScene` does: the snapshot inbox, `ServerEntityMap`,
 `MaxSnapshotTick`, `LocalPlayerServerEntity`, a `KindVisualTable` with empty renderables, and
 `ClientApplySnapshotSystem` and `ClientTagLocalPlayerSystem` in Update.
@@ -194,7 +194,7 @@ helper builds a client World the way `BossFightScene` does: the snapshot inbox, 
 adds `ClientAdvanceInterpolationClockSystem`, `ClientInterpolateReplicasSystem`, `ClientShowSpawnedReplicasSystem` and
 `ClientDestroyGoneReplicasSystem` in the scene's order. Each `Frame` puts snapshots in the inbox by hand and
 runs Update with its playback at 1/60 s. A `ClockRun` runs the clock alone, frame by frame, against a
-fixed-seed schedule of latency and loss. It runs 158 checks in every configuration (2026-12-09):
+fixed-seed schedule of latency and loss. It runs 189 checks in every configuration (2026-12-23):
 - `IsNewerTick`, both ways across the `u32` wrap
 - `ServerEntityMap`: find, a wrong version, an index past the end, growth to index 200, `Remove` with
   an old version keeping the new copy's slot, a destroyed copy not found, and a reserved copy found
@@ -210,6 +210,9 @@ fixed-seed schedule of latency and loss. It runs 158 checks in every configurati
 - show and destroy on the frame the clock reaches the replica's first tick or `goneTick`
 - a one-tick projectile: never created when its only snapshot arrives with the next one, and shown at
   its tick and destroyed one tick later when its snapshot arrives alone
+- the local player tag: `Welcome` before the snapshot and after it, and never on another player's replica
+- the follow camera, offline and on a client: no glide on the first frame, a partial move after a jump, the
+  same move at two frame rates, rest over the player, and no movement with no player
 - snapshot interpolation off: the newest sample drawn raw, and the frozen and skipped counts
 - `ReadNetworkSettings` and `--fake-network`: the values, and each rejected form
 
@@ -564,8 +567,8 @@ and blocks the commit when it fails.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
   leaving, input, snapshots, shooting and connection stats over loopback, and the input rules with a filled inbox.
 - `tests/ReplicationTests.cpp`: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history
-  sampling, the interpolation clock, the local player tag, the four client systems and `--fake-network`, on a client World
-  with no GNS.
+  sampling, the interpolation clock, the local player tag, the four client systems, the
+  follow camera and `--fake-network`, on a client World with no GNS.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.

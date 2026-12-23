@@ -1,6 +1,7 @@
 /*
  * Tests for the client side of replication: ServerEntityMap now, and IsNewerTick and
- * ClientApplySnapshotSystem as E5 adds them. Built as their own program.
+ * ClientApplySnapshotSystem as E5 adds them. Also FollowCameraSystem, which follows a replica on a client and the
+ * local player offline. Built as their own program.
  *
  * They use the ECS and the net messages but no GNS, so this target builds on Win32 as well as x64.
  * EcsTests stays about the ECS itself.
@@ -18,8 +19,12 @@
 #include <utility>
 #include <vector>
 
+#include "MMath.h"
+#include "Vector.h"
 #include "app/NetworkArguments.h"
+#include "core/Camera.h"
 #include "core/Components.h"
+#include "core/time/FixedStep.h"
 #include "ecs/CommandBuffer.h"
 #include "ecs/Entity.h"
 #include "ecs/Phase.h"
@@ -32,6 +37,7 @@
 #include "game/ReplicationComponents.h"
 #include "game/ServerEntityMap.h"
 #include "game/ServerTransformHistory.h"
+#include "game/systems/FollowCameraSystem.h"
 #include "game/systems/netcode/client/ClientAdvanceInterpolationClockSystem.h"
 #include "game/systems/netcode/client/ClientApplySnapshotSystem.h"
 #include "game/systems/netcode/client/ClientDestroyGoneReplicasSystem.h"
@@ -250,6 +256,49 @@ namespace
     {
         return {.serverEntity = serverEntity, .kind = static_cast<std::uint8_t>(kind), .position = {x, y, z},
                 .orientation = {0.0f, 0.0f, 0.0f, 1.0f}};
+    }
+
+    /** A World with a camera, one player and FollowCameraSystem */
+    struct CameraRun
+    {
+        World world{WorldConfig{64, 64 * 1024}};
+        SystemRegistry systems{world};
+        Entity player{};
+
+        /** @param online true gives the player no PreviousStepTransformComponent, as a client's replica has none */
+        CameraRun(const bool online, const MATH::Vec3& position)
+        {
+            world.GetResources().Insert<Camera>();
+            world.GetResources().Insert<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.0f});
+            systems.Add(Phase::Update, std::make_unique<FollowCameraSystem>(world));
+            const TransformComponent transform{.position = position};
+            player = online
+                         ? world.CreateEntity(transform, LocalPlayerTag{})
+                         : world.CreateEntity(transform, PreviousStepTransformComponent{transform}, LocalPlayerTag{});
+        }
+
+        /** Puts the player at a position with no motion between its last two steps */
+        void MovePlayer(const MATH::Vec3& position)
+        {
+            world.GetComponent<TransformComponent>(player)->position = position;
+            if (auto* previous = world.GetComponent<PreviousStepTransformComponent>(player))
+                previous->transform.position = position;
+        }
+
+        /** Runs Update once. @return where the camera is after it */
+        MATH::Vec3 Frame(const float seconds, const float alpha = 0.0f)
+        {
+            world.GetResources().Set<FixedStepAlpha>({.alpha = alpha});
+            systems.RunPhase(Phase::Update, seconds);
+            const MATH::Matrix4 cameraToWorld = MATH::MMath::inverse(world.GetResources().Get<Camera>().view);
+            return {cameraToWorld[12], cameraToWorld[13], cameraToWorld[14]};
+        }
+    };
+
+    /** @return true when a and b differ by less than a millimetre on every axis. The camera goes through an inverse */
+    bool NearPoint(const MATH::Vec3& a, const MATH::Vec3& b)
+    {
+        return std::fabs(a.x - b.x) < 1e-3f && std::fabs(a.y - b.y) < 1e-3f && std::fabs(a.z - b.z) < 1e-3f;
     }
 
     /** What ReadNetworkSettings gave for a command line: the settings, or the text of the error it threw */
@@ -1120,6 +1169,52 @@ int main()
         client.Frame({twoPlayers(1)});
         client.Frame({twoPlayers(2)});
         Check("nothing is tagged", client.CopyCount() == 2 && client.TagCount() == 0);
+    }
+
+    for (const bool online : {false, true})
+    {
+        std::cout << "\nTEST CASE: FollowCameraSystem trails " << (online ? "a client's replica" : "the offline player") << "\n";
+        const MATH::Vec3 start(50.0f, 0.0f, -30.0f);
+        const MATH::Vec3 moved(60.0f, 0.0f, -30.0f);
+
+        CameraRun run(online, start);
+        const MATH::Vec3 firstEye = run.Frame(0.1f);
+        const MATH::Vec3 seen = run.world.GetResources().Get<Camera>().view * start;
+        Check("the first frame looks straight at the player, with no glide from the origin",
+              std::fabs(seen.x) < 1e-3f && std::fabs(seen.y) < 1e-3f && seen.z < 0.0f);
+        Check("a player who stands still leaves the camera still", NearPoint(run.Frame(0.1f), firstEye));
+
+        run.MovePlayer(moved);
+        const MATH::Vec3 oneFrame = run.Frame(0.1f);
+        const float travelled = oneFrame.x - firstEye.x;
+        Check("after the player moves 10 m, one frame covers only part of it", travelled > 0.1f && travelled < 9.9f);
+        Check("the camera slides without changing height or depth",
+              NearPoint(oneFrame, MATH::Vec3(oneFrame.x, firstEye.y, firstEye.z)));
+
+        CameraRun faster(online, start);
+        faster.Frame(0.1f);
+        faster.MovePlayer(moved);
+        faster.Frame(0.05f, 0.25f);
+        Check("two frames of 0.05 s cover the same as one of 0.1 s, at any FixedStepAlpha",
+              NearPoint(faster.Frame(0.05f, 0.75f), oneFrame));
+
+        for (int frame = 0; frame < 100; ++frame) run.Frame(0.1f);
+        const MATH::Vec3 rested = run.Frame(0.1f);
+        Check("the camera comes to rest 10 m along, over the player",
+              NearPoint(rested, MATH::Vec3(firstEye.x + 10.0f, firstEye.y, firstEye.z)));
+
+        run.world.DestroyEntity(run.player);
+        Check("with no player, the camera stays where it is", NearPoint(run.Frame(0.1f), rested));
+    }
+
+    std::cout << "\nTEST CASE: FollowCameraSystem follows the offline player between two fixed steps\n";
+    {
+        CameraRun atStart(false, MATH::Vec3(0.0f, 0.0f, 0.0f));
+        CameraRun between(false, MATH::Vec3(0.0f, 0.0f, 0.0f));
+        between.world.GetComponent<TransformComponent>(between.player)->position = MATH::Vec3(4.0f, 0.0f, 0.0f);
+        const MATH::Vec3 eye = atStart.Frame(0.1f);
+        Check("an alpha of 0.25 puts the target a quarter of the way through the step",
+              NearPoint(between.Frame(0.1f, 0.25f), MATH::Vec3(eye.x + 1.0f, eye.y, eye.z)));
     }
 
     std::cout << "\nTEST CASE: ReadNetworkSettings reads --fake-network for a client or a server\n";

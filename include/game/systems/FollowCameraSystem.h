@@ -1,4 +1,7 @@
 ﻿#pragma once
+#include <optional>
+
+#include "Vector.h"
 #include "ecs/Query.h"
 #include "ecs/System.h"
 
@@ -17,4 +20,6 @@ private:
     Query localPlayer;
     /** Current local player for online clients */
     Query localClientPlayers;
+    /** Contains the camera target position after an exponential decay.*/
+    std::optional<MATH::Vec3> smoothedTarget = std::nullopt;
 };
