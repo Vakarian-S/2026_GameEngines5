@@ -9,9 +9,9 @@ namespace
 {
     /* =============== Constants =============== */
     /** Most entities, living or reserved that the scene can have */
-    constexpr uint32_t kMaxEntities = 256;
+    constexpr uint32_t kMaxEntities = 512;
     /** Bytes in the world's slab. Each archetype takes at least one 16 KB chunk.*/
-    constexpr std::size_t kWorldArenaBytes = 256 * 1024;
+    constexpr std::size_t kWorldArenaBytes = 512 * 1024;
 }
 
 TutorialIslandScene::TutorialIslandScene() :
@@ -51,11 +51,34 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     const MeshHandle palmBMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/palm_b.obj");
     const MeshHandle palmCMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/palm_c.obj");
     const MeshHandle palmGiantMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/palm_giant.obj");
+    /* =============== Stone =============== */
+    const TextureHandle stoneTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/stone.png");
+    const MaterialHandle stoneMaterial = assetLoader.CreateMaterial({
+        .albedo = stoneTexture, .shininess = 12.f, .specularStrength = 0.08f
+    });
+    /* =============== Stone Prop Meshes =============== */
+    const MeshHandle fernMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/fern.obj");
+    const MeshHandle rockMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/rock.obj");
+    const MeshHandle columnMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/column.obj");
+    const MeshHandle columnStumpMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/column_stump.obj");
+    const MeshHandle brazierMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/brazier.obj");
+    const MeshHandle columnDrumMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/column_drum.obj");
+    const MeshHandle obeliskMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/obelisk.obj");
+    const MeshHandle gateMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/gate.obj");
+
     propRenderables = {
         RenderableComponent{palmAMesh, foliageMaterial},
         RenderableComponent{palmBMesh, foliageMaterial},
         RenderableComponent{palmCMesh, foliageMaterial},
         RenderableComponent{palmGiantMesh, foliageMaterial},
+        RenderableComponent{fernMesh, foliageMaterial},
+        RenderableComponent{rockMesh, stoneMaterial},
+        RenderableComponent{columnMesh, stoneMaterial},
+        RenderableComponent{columnStumpMesh, stoneMaterial},
+        RenderableComponent{brazierMesh, stoneMaterial},
+        RenderableComponent{columnDrumMesh, stoneMaterial},
+        RenderableComponent{obeliskMesh, stoneMaterial},
+        RenderableComponent{gateMesh, stoneMaterial},
     };
 }
 
@@ -71,6 +94,7 @@ void TutorialIslandScene::SetupResources()
 
 void TutorialIslandScene::SetupSystems()
 {
+    
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
 }
 
@@ -98,16 +122,16 @@ void TutorialIslandScene::GenerateFloor()
 
 void TutorialIslandScene::GenerateProps()
 {
-    /* =============== Trees =============== */
-    for (const auto& treeProp : kTreeProps)
+    /* =============== Props =============== */
+    for (const auto& prop : kSceneProps)
     {
         world.CreateEntity(
             TransformComponent{
-                .position = treeProp.position,
-                .scale = treeProp.scale,
-                .orientation = treeProp.orientation
+                .position = prop.position,
+                .scale = prop.scale,
+                .orientation = prop.orientation
             },
-            propRenderables[static_cast<size_t>(treeProp.kind)]
+            propRenderables[static_cast<size_t>(prop.kind)]
         );
     }
 }

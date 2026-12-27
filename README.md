@@ -21,15 +21,16 @@ While built for educational purposes, my goal is to keep adding features to the 
 
 ## Scenes
 
-F1 to F5 switch scenes. With no `--scene` flag, the game starts in the Boss Fight Scene.
+F1 to F6 switch scenes. With no `--scene` flag, the game starts in the Tutorial Island Scene.
 
-| key | `--scene` | scene            | what it shows                                                                     |
-|-----|-----------|------------------|-----------------------------------------------------------------------------------|
-| F1  | 0         | Scene0           | 1,000 moving cubes for the ECS benchmark                                          |
-| F2  | 1         | Scene1           | a statue in a ruined temple. Keys 1 to 4 pick a light scheme and a sky            |
-| F3  | 2         | Physics Scene    | pick six shapes with the mouse and swing them. R respawns them                    |
-| F4  | 3         | Pacing Scene     | two rows of sliding Marios. One row moves per frame, and the other per fixed step |
-| F5  | 4         | Boss Fight Scene | WASD moves the player, and the arrow keys aim and shoot                           |
+| key | `--scene` | scene                 | what it shows                                                                     |
+|-----|-----------|-----------------------|-----------------------------------------------------------------------------------|
+| F1  | 0         | Scene0                | 1,000 moving cubes for the ECS benchmark                                          |
+| F2  | 1         | Scene1                | a statue in a ruined temple. Keys 1 to 4 pick a light scheme and a sky            |
+| F3  | 2         | Physics Scene         | pick six shapes with the mouse and swing them. R respawns them                    |
+| F4  | 3         | Pacing Scene          | two rows of sliding Marios. One row moves per frame, and the other per fixed step |
+| F5  | 4         | Boss Fight Scene      | WASD moves the player, and the arrow keys aim and shoot                           |
+| F6  | 5         | Tutorial Island Scene | a jungle island with a lagoon, ruins and palms. It has no player yet              |
 
 Keys in every scene:
 
@@ -56,7 +57,7 @@ Each module has one folder in `include/` and one in `src/`:
 | `physics` | picking, colliders and rigid bodies                                                                    |
 | `net`     | sockets and network messages                                                                           |
 | `game`    | game components and systems. The netcode sits in `game/systems/netcode/`                               |
-| `scenes`  | the five scenes                                                                                        |
+| `scenes`  | the six scenes                                                                                         |
 | `vulkan`  | the renderer                                                                                           |
 | `app`     | the window, the main loop, and the server and client start-up                                          |
 
