@@ -49,12 +49,13 @@ private:
     /** Generates all map/terrain assets on the scene */
     void GenerateMap();
     /** Generates the floor assets and puts them on the scene */
-    void GenerateFloor();
+    void SpawnFloor();
     /** Generates environment props and puts them on the scene */
-    void GenerateProps();
+    void SpawnProps();
 
 private:
     /* =============== Private Renderables =============== */
+    RenderableComponent playerRenderable;
     RenderableComponent floorRenderable;
     RenderableComponent lagoonRenderable;
     std::array<RenderableComponent, static_cast<size_t>(PropKind::Count)> propRenderables;

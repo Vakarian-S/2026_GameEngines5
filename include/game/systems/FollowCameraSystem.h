@@ -7,6 +7,9 @@
 
 class World;
 
+/**
+ * Makes the camera follow a player with the LocalPlayerTag
+ */
 class FollowCameraSystem : public System
 {
 public:

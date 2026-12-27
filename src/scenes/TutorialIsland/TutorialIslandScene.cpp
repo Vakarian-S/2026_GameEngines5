@@ -3,6 +3,13 @@
 #include "MMath.h"
 #include "core/AssetLoader.h"
 #include "core/systems/DrawRenderablesSystem.h"
+#include "core/systems/StorePreviousStepTransformSystem.h"
+#include "game/Components.h"
+#include "game/systems/ApplyLocalInputSystem.h"
+#include "game/systems/FollowCameraSystem.h"
+#include "game/systems/MovePlayersSystem.h"
+#include "physics/Components.h"
+#include "physics/systems/UpdatePositionSystem.h"
 #include "scenes/TutorialIsland/TutorialIslandLayout.h"
 
 namespace
@@ -12,6 +19,10 @@ namespace
     constexpr uint32_t kMaxEntities = 512;
     /** Bytes in the world's slab. Each archetype takes at least one 16 KB chunk.*/
     constexpr std::size_t kWorldArenaBytes = 512 * 1024;
+    /** Position where the players spawn on the arena */
+    constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(0.f, 0.0f, 0.f);
+    /** Speed of the player character */
+    constexpr float kPlayerSpeed = 6.0f;
 }
 
 TutorialIslandScene::TutorialIslandScene() :
@@ -42,6 +53,13 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
         .albedo = lagoonTexture, .shininess = 90.0f, .specularStrength = 0.8f
     });
     lagoonRenderable = {lagoonMesh, lagoonMaterial};
+    /* =============== Player =============== */
+    const TextureHandle playerTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
+    const MeshHandle playerMesh = assetLoader.CreateMesh("assets/meshes/puckbot_full.obj");
+    const MaterialHandle playerMaterial = assetLoader.CreateMaterial({
+        .albedo = playerTexture, .shininess = 32.0f, .specularStrength = 0.5f
+    });
+    playerRenderable = {playerMesh, playerMaterial};
     /* =============== Trees =============== */
     const TextureHandle foliageTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/foliage.png");
     const MaterialHandle foliageMaterial = assetLoader.CreateMaterial({
@@ -94,15 +112,32 @@ void TutorialIslandScene::SetupResources()
 
 void TutorialIslandScene::SetupSystems()
 {
-    
+    /* =============== Fixed =============== */
+    systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
+    systems.Add(Phase::Fixed, std::make_unique<MovePlayersSystem>(world, kPlayerSpeed));
+    systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
+    /* =============== Update =============== */
+    systems.Add(Phase::Update, std::make_unique<ApplyLocalInputSystem>(world));
+    systems.Add(Phase::Update, std::make_unique<FollowCameraSystem>(world));
+    /* =============== Extract =============== */
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
 }
 
 void TutorialIslandScene::SpawnStartingEntities()
 {
+    /* =============== Main Player =============== */
+    const TransformComponent transform{.position = kPlayerSpawn};
+    world.CreateEntity(
+        transform,
+        PreviousStepTransformComponent{.transform = transform},
+        PHYSICS::VelocityComponent{},
+        playerRenderable,
+        PlayerCommandComponent{},
+        LocalPlayerTag{}
+    );
 }
 
-void TutorialIslandScene::GenerateFloor()
+void TutorialIslandScene::SpawnFloor()
 {
     world.CreateEntity(
         TransformComponent{
@@ -120,7 +155,7 @@ void TutorialIslandScene::GenerateFloor()
     );
 }
 
-void TutorialIslandScene::GenerateProps()
+void TutorialIslandScene::SpawnProps()
 {
     /* =============== Props =============== */
     for (const auto& prop : kSceneProps)
@@ -141,8 +176,9 @@ bool TutorialIslandScene::OnCreate(AssetLoader& assetLoader)
     LoadAssets(assetLoader);
     SetupResources();
     SetupSystems();
-    GenerateFloor();
-    GenerateProps();
+    SpawnFloor();
+    SpawnProps();
+    SpawnStartingEntities();
     return true;
 }
 

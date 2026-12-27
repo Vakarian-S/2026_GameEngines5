@@ -5,7 +5,7 @@
 class World;
 
 /** Copies each opted-in entity's TransformComponent into its PreviousStepTransformComponent. Runs first in Fixed
- * @c DOCS::RenderInterpolation
+ * @remarks @c DOCS::RenderInterpolation
  */
 class StorePreviousStepTransformSystem : public System
 {
