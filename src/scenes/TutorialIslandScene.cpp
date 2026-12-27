@@ -2,6 +2,7 @@
 
 #include "MMath.h"
 #include "core/AssetLoader.h"
+#include "core/systems/DrawRenderablesSystem.h"
 
 namespace
 {
@@ -26,6 +27,20 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
 {
     /* =============== Sky =============== */
     sky = assetLoader.CreateCubemap("assets/skyboxes/sunken_ruins/");
+    /* =============== Terrain =============== */
+    const TextureHandle floorTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/ground.png");
+    const MeshHandle floorMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/ground.obj");
+    const MaterialHandle floorMaterial = assetLoader.CreateMaterial({
+        .albedo = floorTexture, .shininess = 8.0f, .specularStrength = 0.03f
+    });
+    floorRenderable = {floorMesh, floorMaterial};
+    /* =============== Player =============== */
+    const TextureHandle lagoonTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/water.png");
+    const MeshHandle lagoonMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/water.obj");
+    const MaterialHandle lagoonMaterial = assetLoader.CreateMaterial({
+        .albedo = lagoonTexture, .shininess = 90.0f, .specularStrength = 0.8f
+    });
+    lagoonRenderable = {lagoonMesh, lagoonMaterial};
 }
 
 void TutorialIslandScene::SetupResources()
@@ -40,16 +55,30 @@ void TutorialIslandScene::SetupResources()
 
 void TutorialIslandScene::SetupSystems()
 {
+    systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
 }
 
 void TutorialIslandScene::SpawnStartingEntities()
 {
 }
 
+void TutorialIslandScene::GenerateFloor()
+{
+    world.CreateEntity(
+        TransformComponent{
+            .position = MATH::Vec3(0.f, 0.f, 0.f),
+            .scale = MATH::Vec3(1.0f, 1.0f, 1.0f)
+        },
+        floorRenderable
+    );
+}
+
 bool TutorialIslandScene::OnCreate(AssetLoader& assetLoader)
 {
     LoadAssets(assetLoader);
     SetupResources();
+    SetupSystems();
+    GenerateFloor();
     return true;
 }
 
@@ -64,5 +93,3 @@ void TutorialIslandScene::OnDestroy()
 void TutorialIslandScene::HandleEvents(const SDL_Event& sdlEvent)
 {
 }
-
-

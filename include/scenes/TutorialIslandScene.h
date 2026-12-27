@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "core/Camera.h"
+#include "core/Components.h"
 #include "core/Scene.h"
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
@@ -23,7 +24,7 @@ public:
     /** @return the boss fight scene's blue-purple ambient, the sky light and the two torches */
     SceneLighting GetLighting() const override
     {
-        return {};
+        return {.ambient = kAmbient, .lights = std::span<const Light>(kLights.data(), kLights.size())};
     }
 
     /** @return the boss fight scene's night skybox */
@@ -36,14 +37,14 @@ public:
 private:
     /* =============== Private Functions =============== */
     /** Loads all the renderables to be used */
-    void LoadAssets(AssetLoader& assetLoader); 
+    void LoadAssets(AssetLoader& assetLoader);
     /** Sets up all these world resources */
-    void SetupResources(); 
+    void SetupResources();
     /** Adds all the system to use in this scene */
-    void SetupSystems(); 
+    void SetupSystems();
     /** Creates all the starting entities */
     void SpawnStartingEntities();
-    
+
     /** Generates all map/terrain assets on the scene */
     void GenerateMap();
     /** Generates the floor assets and puts them on the scene */
@@ -54,26 +55,31 @@ private:
     void GenerateDoodads();
 
 private:
-    /* =============== Private Members =============== */
-    /** Light that reaches every surface in the boss fight scene. A blue-purple close to the sky's flat upper colour (0.15, 0.16, 0.25 linear) */
-    static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.12f, 0.12f, 0.2f);
-    /** The boss fight scene's lights: a lavender sky light far off to the right, and a warm light just in front of each torch on the back wall */
-    static constexpr std::array<Light, 3> kLights{
+    /* =============== Private Renderables =============== */
+    RenderableComponent floorRenderable;
+    RenderableComponent lagoonRenderable;
+
+    /* =============== Private Lights =============== */
+    static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.105f, 0.140f, 0.065f);
+    /** Day lights: a yellow-green sun and a faint green fill light from the other side */
+    static constexpr std::array<Light, 2> kLights{
         {
+            /* Sun */
             {
-                .position = MATH::Vec3(22.0f, 8.0f, -8.0f), .color = MATH::Vec3(0.6f, 0.55f, 1.0f), .range = 60.0f,
-                .intensity = 650.0f
+                .position = MATH::Vec3(-55.0f, 75.0f, 30.0f), .color = MATH::Vec3(0.95f, 1.0f, 0.60f),
+                .range = 1000.0f,
+                .intensity = 7641.0f
             },
+            /* Fill */
             {
-                .position = MATH::Vec3(-6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f), .range = 8.0f,
-                .intensity = 15.0f
-            },
-            {
-                .position = MATH::Vec3(6.0f, 0.6f, -9.6f), .color = MATH::Vec3(0.6f, 0.3f, 0.08f), .range = 8.0f,
-                .intensity = 15.0f
+                .position = MATH::Vec3(70.0f, 60.0f, -60.0f), .color = MATH::Vec3(0.45f, 0.75f, 0.40f),
+                .range = 1000.0f,
+                .intensity = 1936.0f
             },
         }
     };
+
+private:
     World world;
     /** Every system this scene runs */
     SystemRegistry systems;
