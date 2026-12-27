@@ -570,6 +570,30 @@ if (GE5_PLATFORM STREQUAL "x64")
 endif ()
 
 
+# ============================== PhysicsSystemTests ==============================
+#
+# The physics systems on a World, and the real PhysicsScene with a fake asset loader. x64 only,
+# because InputState.h and FlyCameraController.cpp include SDL. It opens no window.
+
+if (GE5_PLATFORM STREQUAL "x64")
+    file(GLOB_RECURSE PHYSICS_SYSTEM_TEST_SOURCES CONFIGURE_DEPENDS "src/physics/*.cpp")
+    add_executable(PhysicsSystemTests
+            tests/PhysicsSystemTests.cpp
+            ${PHYSICS_SYSTEM_TEST_SOURCES}
+            src/core/FlyCameraController.cpp
+            src/core/debug/DebugLines.cpp
+            src/core/systems/DrawRenderablesSystem.cpp
+            src/core/systems/StorePreviousStepTransformSystem.cpp
+            src/scenes/PhysicsScene.cpp
+            ${ECS_SOURCES}
+            ${ECS_HEADERS}
+    )
+    target_include_directories(PhysicsSystemTests PRIVATE include)
+    target_link_libraries(PhysicsSystemTests PRIVATE MathLibrary SDL3::SDL3)
+    ge5_apply_common_settings(PhysicsSystemTests)
+endif ()
+
+
 # ============================== ArenaDemo ==============================
 #
 # The same work on the heap and from an arena, counted by the memory monitor. Built for both
@@ -619,6 +643,10 @@ add_test(NAME ReplicationTests COMMAND ReplicationTests)
 # NetTests exists only where GNS builds, which is x64
 if (TARGET NetTests)
     add_test(NAME NetTests COMMAND NetTests)
+endif ()
+# PhysicsSystemTests exists only where SDL builds, which is x64
+if (TARGET PhysicsSystemTests)
+    add_test(NAME PhysicsSystemTests COMMAND PhysicsSystemTests)
 endif ()
 # GpuTests exists only where the engine builds, which is x64
 if (TARGET GpuTests)

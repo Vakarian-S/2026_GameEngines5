@@ -1,13 +1,13 @@
 # Build and test
 
-**Last updated:** 2026-12-04.
+**Last updated:** 2026-12-27.
 
 How the repository is laid out, how to build it, how to run its checks, and how to run the game from
 a script. Taking MemoryMonitor into another project is in tools/memory-monitor.md.
 
 ## Layout
 
-Eleven programs and one library.
+Fourteen programs and one library.
 
 | Target | Kind | Holds |
 |---|---|---|
@@ -17,6 +17,7 @@ Eleven programs and one library.
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
+| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, and the dangle systems. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. x64 only |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
@@ -115,8 +116,8 @@ From the project root in PowerShell:
 
 This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and
 `ReplicationTests` targets with CMake and runs them through CTest in Debug and Release, for x64 and
-Win32. On x64 it also builds and runs `GpuTests` and `NetTests`. It configures a build tree first if
-there is not one already. CTest prefixes each line of the program's own output with `1:`.
+Win32. On x64 it also builds and runs `GpuTests`, `NetTests` and `PhysicsSystemTests`. It configures
+a build tree first if there is not one already. CTest prefixes each line of the program's own output with `1:`.
 
 The script builds a fixed list of targets, the `TARGETS` line in `run-tests.bat`. A new test program
 must join that list as well as `add_test` in `CMakeLists.txt`. Otherwise CTest runs an old exe, or
@@ -146,8 +147,8 @@ Each test starts with a `TEST CASE:` header and one plain line saying what it ch
 
 `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and `ReplicationTests` are their own
 programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs
-all six, and `ctest --preset x64-Debug` runs those six, `GpuTests` and `NetTests`. `EcsTests` runs 427 checks in
-every configuration (2026-12-23). Some cover core code that needs nothing else: 5 for `FixedStep`,
+all six, and `ctest --preset x64-Debug` runs those six, `GpuTests`, `NetTests` and
+`PhysicsSystemTests`. `EcsTests` runs 430 checks in every configuration (2026-12-27). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
 `AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
@@ -161,6 +162,14 @@ sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the force
 orientation, inertia per shape, grip, the spin limit and `MouseConstraint`, and from the non-uniform
 scale work the per-component math in `math/VectorMath.h`, a box scaled on one axis, per-axis
 inertia and `NormalMatrix`. Floats are compared with `Near`, within `1e-4`.
+
+`PhysicsSystemTests` runs the physics systems through a `SystemRegistry`, with the mouse set by hand in
+`InputState`. It needs SDL's headers, so it is x64 only, but it opens no window. It runs 70 checks in
+both configurations (2026-12-27). Its last case creates the real `PhysicsScene`, picks the six shapes in
+all 720 orders, and prints the arena's peak: 137,312 bytes in Debug and 136,464 in Release. The peak is
+8 chunks of 16 KB plus about 6 KB. The case fails when an allocation falls back to the heap, so it also
+checks `kWorldArenaBytes` after a shape is added to the scene. A new system in `PhysicsScene` must join
+the target's sources in `CMakeLists.txt` when it lives outside `src/physics`.
 
 `GpuTests` needs a GPU and a desktop session, because it opens a hidden SDL window to give
 `GPUContext` its surface. Only the x64 tree builds Vulkan, so it is x64 only. While a check runs, the

@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last updated:** 2026-12-16.
+**Last updated:** 2026-12-27.
 
 ## Contents
 
@@ -34,7 +34,6 @@
 - [Audio](#audio)
 - [Platform](#platform)
 - [Miscellaneous](#miscellaneous)
-- [Code cleanup](#code-cleanup)
 
 ## ECS
 
@@ -413,14 +412,3 @@ Small changes that can land between any two steps.
 | 3 | A way to pass settings to a scene | Scene3 read autoplay from an environment variable |
 | 4 | Settle whether borderless fullscreen tears with Vulkan on this machine | In the Pacing Scene, IMMEDIATE never showed a clear tear, even at cap 100 and cap 30 in fullscreen (dev-notes/live-fps-and-pacing-scene.md, step 7). Windows may still compose the image. If so, the IMMEDIATE and FIFO_RELAXED settings show no tearing, and only exclusive fullscreen or a driver setting would |
 | 5 | An action-mapping layer for the app keys | `Application::HandleEvent` writes every key into `InputState.pressed` before it checks for F1 to F4, G, Ctrl+P, Ctrl+L, Ctrl+K and Alt+Enter, so systems still see app keys. Ctrl+K (shadows) joined them (dev-notes/present-mode-and-fullscreen.md, step 4, decision 5) |
-
-## Code cleanup
-
-Known leftovers in the code, moved from STATE.md on 2026-11-03.
-
-| # | builds | why |
-|---|---|---|
-| 1 | Automated tests for `PickBodiesSystem`, `DrawPickRaySystem` and the dangle systems | Nothing runs them automatically. Vakarian checked them by hand on 2026-10-30, 2026-11-02 and 2026-11-03; `PhysicsTests` covers only the math they call |
-| 2 | A check that a system's query asks for the components it reads: an assert in `Column`, or a check in the registry | The read mask is only a label. In 4c, a query copied from another system matched archetypes without `PickedComponent`, so `Column<PickedComponent>()` returned null and crashed. It happened again with `AngularVelocityComponent` missing from `ApplyForcesSystem`'s query |
-| 3 | Measure what `PhysicsScene`'s world arena needs | `kWorldArenaBytes` went from 16 KB to 256 KB in 4c without a measurement |
-| 5 | One `EcsTests` check through a `const World&` | The const `World::GetComponent` has no caller, so no build compiles its body. A scratch compile on 2026-10-27 showed it works |

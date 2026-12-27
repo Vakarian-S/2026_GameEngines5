@@ -1,6 +1,6 @@
 # ECS
 
-**Last updated:** 2026-11-19.
+**Last updated:** 2026-12-27.
 
 The ECS design: the settled decisions, the invariants, the rules for systems and phases, and the
 house rules. The data model lives on the Miro board, under "The diagram".
@@ -178,6 +178,11 @@ writes wins. "The playback rule" below says what a system sees.
 **The const `Column`.** `ChunkView::Column<T>() const` returns `const T*`. An Extract system's
 lambda takes a `const ChunkView`, so the compiler stops a write. It does not check a system's
 declared reads against its code.
+
+**`Column` and `TryColumn`.** `Column<T>()` asserts in Debug that the query asks for `T`, so a query
+copied from another system stops at the missing component. `TryColumn<T>()` has no assert and returns
+`nullptr` when the archetype has no `T`. Use it for a component that only some matches hold, as
+`SlideRightSystem` does.
 
 **The chunk counters.** `WorldFrameStats` counts `chunksTaken` and `chunksReturned`, which are events,
 so they reset every frame like `migrations`. The pool writes them through a reference to the

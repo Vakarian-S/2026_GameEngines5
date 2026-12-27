@@ -252,7 +252,7 @@ namespace
     /** A view of an archetype's first chunk, for checks on archetypes that hold fewer rows than one chunk. */
     ChunkView FirstChunk(Archetype* archetype)
     {
-        return ChunkView{archetype, &archetype->Chunks().front()};
+        return ChunkView{archetype, &archetype->Chunks().front(), archetype->Mask()};
     }
 }
 
@@ -432,7 +432,7 @@ int main()
     Check("a remove pulls the last row across chunks", pulled.index == perChunk + 2);
     Check("its value came with it", positionAt(5) == static_cast<float>(perChunk + 2));
     Check("the entity came with it",
-          ChunkView(&spanning, &spanning.Chunks()[0]).Entities()[5].index == perChunk + 2);
+          ChunkView(&spanning, &spanning.Chunks()[0], spanning.Mask()).Entities()[5].index == perChunk + 2);
     Check("the last chunk shrank", spanning.Chunks()[1].count == 2);
 
     const uint32_t freeBefore = archetypePool.FreeCount();
@@ -468,6 +468,15 @@ int main()
     Check("the loop reaches every row in every chunk", chunkTotal == 1200.0f);
     Check("GetComponent finds an entity in the last chunk",
           chunkWorld.GetComponent<Position>(chunkEntities.back())->x == 1.0f);
+
+    const World& constWorld = chunkWorld;
+    const Position* constPosition = constWorld.GetComponent<Position>(chunkEntities.back());
+    Check("GetComponent through a const World& finds the same component",
+          constPosition != nullptr && constPosition == chunkWorld.GetComponent<Position>(chunkEntities.back()));
+    Check("GetComponent through a const World& returns nullptr for a component the entity lacks",
+          constWorld.GetComponent<Health>(chunkEntities.back()) == nullptr);
+    Check("GetComponent through a const World& returns nullptr for a handle with no entity",
+          constWorld.GetComponent<Position>(Entity{}) == nullptr);
 
     std::cout << "\n-- query, count --\n";
 
@@ -1407,7 +1416,7 @@ int main()
     Check("a const view hands out the same column",
           readOnly.Column<Position>() == writable.Column<Position>());
     Check("a const column reads the value", readOnly.Column<Position>()[0].y == 2.0f);
-    Check("a const view has no column for a missing component", readOnly.Column<Velocity>() == nullptr);
+    Check("TryColumn on a const view returns nullptr for a missing component", readOnly.TryColumn<Velocity>() == nullptr);
 
     std::cout << "\n-- create with components --\n";
 
@@ -1532,7 +1541,7 @@ int main()
     {
         for (Chunk& chunk : archetype->Chunks())
         {
-            const ChunkView view{archetype, &chunk};
+            const ChunkView view{archetype, &chunk, archetype->Mask()};
             for (uint32_t row = 0; row < view.Count(); ++row)
             {
                 ++queuedRows;
@@ -1651,7 +1660,7 @@ int main()
     {
         for (Chunk& chunk : archetype->Chunks())
         {
-            const ChunkView view{archetype, &chunk};
+            const ChunkView view{archetype, &chunk, archetype->Mask()};
             for (uint32_t row = 0; row < view.Count(); ++row) respawnedSum += view.Column<Position>()[row].x;
         }
     }

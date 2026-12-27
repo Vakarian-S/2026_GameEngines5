@@ -1,7 +1,7 @@
 @echo off
 setlocal
 REM Builds and runs MemoryMonitorTests, EcsTests, ArenaTests, PhysicsTests, MessageTests and
-REM ReplicationTests in every configuration, and GpuTests and NetTests on x64.
+REM ReplicationTests in every configuration, and GpuTests, NetTests and PhysicsSystemTests on x64.
 REM
 REM Each suite is its own program. The monitor's tests make deliberate mistakes (double free,
 REM writing before an allocation) and that output does not belong in the demo. The ECS tests
@@ -52,9 +52,10 @@ REM The preset names are the platform names, and CMakePresets.json holds the gen
 REM toolset and the build directory, so an IDE configures the same way this script does.
 if exist "%TREE%\CMakeCache.txt" goto :configured
 
+REM Never name the exit code variable RC: CMake reads RC as the path of the resource compiler.
 cmake --preset %PLAT%
-set "RC=%errorlevel%"
-if not "%RC%"=="0" (
+set "EXIT_CODE=%errorlevel%"
+if not "%EXIT_CODE%"=="0" (
     echo   CONFIGURE FAILED
     set FAILED=1
     goto :eof
@@ -62,13 +63,13 @@ if not "%RC%"=="0" (
 
 :configured
 
-REM GpuTests needs Vulkan, which only the x64 tree builds
+REM GpuTests needs Vulkan, NetTests GNS and PhysicsSystemTests SDL, which only the x64 tree builds
 set "TARGETS=MemoryMonitorTests EcsTests ArenaTests PhysicsTests MessageTests ReplicationTests"
-if /i "%PLAT%"=="x64" set "TARGETS=%TARGETS% GpuTests NetTests"
+if /i "%PLAT%"=="x64" set "TARGETS=%TARGETS% GpuTests NetTests PhysicsSystemTests"
 
 cmake --build --preset %PLAT%-%CFG% --target %TARGETS%
-set "RC=%errorlevel%"
-if not "%RC%"=="0" (
+set "EXIT_CODE=%errorlevel%"
+if not "%EXIT_CODE%"=="0" (
     echo   BUILD FAILED
     set FAILED=1
     goto :eof
@@ -81,9 +82,9 @@ REM CTest is what makes the exit code safe here. The tests return a large negati
 REM when they crash, and "if errorlevel 1" means "1 or more", so the old hand written check
 REM had to compare against 0 instead. CTest treats a crash as a failure by itself.
 ctest --preset %PLAT%-%CFG%
-set "RC=%errorlevel%"
-if not "%RC%"=="0" (
-    echo   ^<-- %CFG%-%PLAT% did not finish cleanly, exit %RC%
+set "EXIT_CODE=%errorlevel%"
+if not "%EXIT_CODE%"=="0" (
+    echo   ^<-- %CFG%-%PLAT% did not finish cleanly, exit %EXIT_CODE%
     set FAILED=1
 )
 goto :eof
