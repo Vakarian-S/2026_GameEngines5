@@ -33,7 +33,7 @@ void ServerHandleConnectionEventsSystem::Run(const SystemContext& context)
         {
         case NET::ConnectionState::Connecting:
             {
-                /* ========== Check Server Capacity ========== */
+                /* =============== Check Server Capacity =============== */
                 if (connections.Count() + acceptedThisRun >= maxPlayers)
                 {
                     serverSocket.Close(event.gnsConnectionHandle, "Server full");
@@ -45,7 +45,7 @@ void ServerHandleConnectionEventsSystem::Run(const SystemContext& context)
                     serverSocket.Close(event.gnsConnectionHandle, "accept failed");
                     break;
                 }
-                /* ========== Generate Connection Entity ========== */
+                /* =============== Generate Connection Entity =============== */
                 const Entity connectionEntity = context.commands.CreateEntity(ConnectionComponent{
                     event.gnsConnectionHandle
                 });
@@ -78,11 +78,11 @@ void ServerHandleConnectionEventsSystem::Leave(NET::ServerSocket& server, Comman
     server.Close(gnsConnectionHandle, nullptr);
     if (serverEntityAsBits == -1) return;
 
-    /* ========== Destroy Connection Entity ========== */
+    /* =============== Destroy Connection Entity =============== */
     const Entity goneConnectionEntity = FromBits(serverEntityAsBits);
     commands.DestroyEntity(goneConnectionEntity);
 
-    /* ========== Collect player entities that referenced the destroyed connection entity ========== */
+    /* =============== Collect player entities that referenced the destroyed connection entity =============== */
     std::vector<Entity> goneConnectionPlayers;
     ownedByConnection.ForEachChunk([&goneConnectionPlayers, goneConnectionEntity](ChunkView chunk)
     {
@@ -96,11 +96,11 @@ void ServerHandleConnectionEventsSystem::Leave(NET::ServerSocket& server, Comman
         }
     });
     
-    /* ========== Delete Entities that referenced the destroyed Entity ========== */
+    /* =============== Delete Entities that referenced the destroyed Entity =============== */
     for (const Entity player : goneConnectionPlayers)
     {
         commands.DestroyEntity(player);
-        /* ========== Notify Authorized Clients that a Client left ========== */
+        /* =============== Notify Authorized Clients that a Client left =============== */
         const std::vector<std::byte> left = NET::WriteNetMessage(NET::PlayerLeftNetMessage{
             {player.index, player.version}
         });

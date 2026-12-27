@@ -28,7 +28,7 @@
 
 namespace
 {
-    /* ============================== Counters ============================== */
+    /* =============== Counters =============== */
 
     /** constinit sets these before any code runs, so allocations made before main are safe to count */
     constinit MemoryStats stats{};
@@ -57,7 +57,7 @@ namespace
     constinit std::atomic<bool> loggingEnabled{false};
 
 
-    /* ============================== Block layout ============================== */
+    /* =============== Block layout =============== */
 
 #if MEMMON_CHECKED_HEADER
     /** Stamped on every live block. Any other value means the pointer is not ours. */
@@ -154,7 +154,7 @@ namespace
                   "magic must be the last bytes of the header, so a small underrun lands on it");
 #endif
 
-    /* ============================== Utility ============================== */
+    /* =============== Utility =============== */
 
     enum class BlockCheck { Ok, NotOurs, AlreadyFreed };
 
@@ -262,7 +262,7 @@ namespace
 #endif
 
 
-    /* ============================== Printing ============================== */
+    /* =============== Printing =============== */
 
     /**
      * Prints one colored line for a new or a delete.
@@ -470,7 +470,7 @@ namespace
 #endif
 
 
-    /* ============================== Counting ============================== */
+    /* =============== Counting =============== */
 
     /**
      * What CountAllocation hands back
@@ -514,7 +514,7 @@ namespace
     }
 
 
-    /* ============================== Allocate / Free ============================== */
+    /* =============== Allocate / Free =============== */
 
     /**
      * Allocates a block with a header in front, counts it and logs it
@@ -634,7 +634,7 @@ namespace
 }
 
 
-/* ============================== Public API ============================== */
+/* =============== Public API =============== */
 
 MemoryStats MemoryMonitor::GetStats()
 {
@@ -760,7 +760,7 @@ AllocationSite MemoryMonitor::GetAllocationSite([[maybe_unused]] const void* blo
 }
 
 
-/* ============================== Operator replacements: new ============================== */
+/* =============== Operator replacements: new =============== */
 
 void* operator new(std::size_t _Size)
 {
@@ -783,7 +783,7 @@ void* operator new[](std::size_t _Size, std::align_val_t _Al)
 }
 
 
-/* ============================== Operator replacements: delete ============================== */
+/* =============== Operator replacements: delete =============== */
 
 void operator delete(void* _Block) noexcept
 {
@@ -832,7 +832,7 @@ void operator delete[](void* _Block, std::size_t _Size,
          static_cast<std::size_t>(_Al));
 }
 
-/* ============================== File-tagged new / delete (Debug only) ============================== */
+/* =============== File-tagged new / delete (Debug only) =============== */
 
 #if MEMMON_CHECKED_HEADER
 void* operator new(std::size_t _Size, const char* file, int line)
@@ -884,7 +884,7 @@ void operator delete[](void* _Block, std::align_val_t _Al, const char*, int) noe
 #endif
 
 
-/* ============================== Not replaced yet ============================== */
+/* =============== Not replaced yet =============== */
 
 /*
  * TODO: the nothrow overloads. MSVC forwards them to the ones above, other compilers may not.

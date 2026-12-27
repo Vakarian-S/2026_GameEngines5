@@ -155,7 +155,7 @@ int main()
         Check("there are no roots, even though the line has one at x = 2", roots.numSolutions == 0);
     }
 
-    /* ===== Ray against sphere ===== */
+    /* =============== Ray against sphere =============== */
 
     const PHYSICS::SphereColliderComponent unitSphere{1.0f};
 
@@ -235,7 +235,7 @@ int main()
         Check("heading out, it misses", !PHYSICS::Intersect(headingOut, unitSphere).has_value());
     }
 
-    /* ===== Ray against box ===== */
+    /* =============== Ray against box =============== */
 
     /* A different half size per axis, so a mixed up axis shows */
     const PHYSICS::BoxColliderComponent box{MATH::Vec3(1.0f, 0.5f, 2.0f)};
@@ -357,7 +357,7 @@ int main()
               hit && Near(hit->intersectionPosition, MATH::Vec3(-1.0f, -0.5f, -2.0f)));
     }
 
-    /* ===== Ray against can ===== */
+    /* =============== Ray against can =============== */
 
     /* Radius 1, caps at y = -2 and y = 2 */
     const PHYSICS::CylinderColliderComponent can{1.0f, 2.0f};
@@ -525,7 +525,7 @@ int main()
         Check("on the cap, heading in, it misses", !PHYSICS::Intersect(onCap, can).has_value());
     }
 
-    /* ===== Ray against capsule ===== */
+    /* =============== Ray against capsule =============== */
 
     /* Radius 1, sphere caps centred at y = -2 and y = 2, so it runs from y = -3 to y = 3 */
     const PHYSICS::CapsuleColliderComponent capsule{1.0f, 2.0f};
@@ -728,7 +728,7 @@ int main()
         Check("on the sphere cap, it hits at t = 0", capHit && Near(capHit->t, 0.0f));
     }
 
-    /* ===== World ray to local ray ===== */
+    /* =============== World ray to local ray =============== */
 
     const MATH::Vec3 yAxis(0.0f, 1.0f, 0.0f);
     const MATH::Vec3 zAxis(0.0f, 0.0f, 1.0f);
@@ -836,7 +836,7 @@ int main()
         Check("the capsule's t is 2", capsuleHit && Near(capsuleHit->t, 2.0f));
     }
 
-    /* ===== Mouse to world ray ===== */
+    /* =============== Mouse to world ray =============== */
 
     /* At 90 degrees, tan(fov / 2) is 1, so the window's edges sit one unit out per unit forward */
     const MATH::Vec2 window(800.0f, 600.0f);

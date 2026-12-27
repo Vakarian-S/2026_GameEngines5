@@ -41,10 +41,10 @@ bool PhysicsScene::OnCreate(AssetLoader& assetLoader)
     });
     SpawnShapes();
     
-    /* ======== Camera ======== */
+    /* =============== Camera =============== */
     world.GetResources().Insert<Camera>();
 
-    /* ========== Systems ========== */
+    /* =============== Systems =============== */
     systems.Add(Phase::Update, std::make_unique<PickBodiesSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<ApplyForcesSystem>(world));

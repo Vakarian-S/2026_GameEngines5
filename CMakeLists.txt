@@ -61,7 +61,7 @@ else ()
 endif ()
 
 
-# ============================== MemoryMonitor ==============================
+# =============== MemoryMonitor ===============
 #
 # Not a target. The monitor is two files, and each program that wants it compiles them, which
 # is exactly what README.md tells anyone else to do with it: put include/ on the include path
@@ -78,7 +78,7 @@ set(MEMORYMONITOR_SOURCES
 )
 
 
-# ============================== MathLibrary ==============================
+# =============== MathLibrary ===============
 #
 # The headers are split out into their own interface target. MemoryMonitorDemo needs to
 # reach Vector.h but must not link the library, and this says so in one line.
@@ -104,7 +104,7 @@ target_link_libraries(MathLibrary PUBLIC MathLibraryHeaders)
 ge5_apply_common_settings(MathLibrary)
 
 
-# ============================== GameEngines5 ==============================
+# =============== GameEngines5 ===============
 #
 # The engine. Everything under src/ and include/ belongs to it, the memory monitor included.
 #
@@ -291,7 +291,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     add_custom_target(Assets DEPENDS ${ASSET_COPIES} SOURCES ${ASSET_SOURCES})
     add_dependencies(GameEngines5 Assets)
 
-    # ============================== GpuTests ==============================
+    # =============== GpuTests ===============
     #
     # Tests for the Vulkan classes that need a real GPU. A hidden SDL window gives GPUContext
     # its surface. It compiles only the engine files those classes reach, so it builds fast.
@@ -328,7 +328,7 @@ else ()
 endif ()
 
 
-# ============================== MemoryMonitorDemo ==============================
+# =============== MemoryMonitorDemo ===============
 #
 # A walk through every path the monitor watches, and the subject of scripts/capture-output.sh,
 # which is how a change is shown to have moved nothing. It compiles the monitor and reaches the
@@ -343,7 +343,7 @@ target_link_libraries(MemoryMonitorDemo PRIVATE MathLibraryHeaders)
 ge5_apply_common_settings(MemoryMonitorDemo)
 
 
-# ============================== MemoryMonitorTests ==============================
+# =============== MemoryMonitorTests ===============
 #
 # /sdl off, and only here.
 #
@@ -364,7 +364,7 @@ target_include_directories(MemoryMonitorTests PRIVATE include)
 ge5_apply_common_settings(MemoryMonitorTests SDL_CHECK OFF)
 
 
-# ============================== EcsTests ==============================
+# =============== EcsTests ===============
 #
 # The ECS checks, which used to live in Main.cpp and moved out once Main had to become a real
 # program rather than a test runner.
@@ -404,7 +404,7 @@ target_include_directories(EcsTests PRIVATE include)
 target_link_libraries(EcsTests PRIVATE MathLibrary)
 ge5_apply_common_settings(EcsTests)
 
-# ============================== ArenaTests ==============================
+# =============== ArenaTests ===============
 #
 # The arena's checks. Two files and no dependencies, so it builds for both platforms.
 
@@ -418,7 +418,7 @@ add_executable(ArenaTests
 target_include_directories(ArenaTests PRIVATE include)
 ge5_apply_common_settings(ArenaTests)
 
-# ============================== PhysicsTests ==============================
+# =============== PhysicsTests ===============
 #
 # Physics math and functions check.
 
@@ -442,7 +442,7 @@ target_include_directories(PhysicsTests PRIVATE include)
 target_link_libraries(PhysicsTests PRIVATE MathLibrary)
 ge5_apply_common_settings(PhysicsTests)
 
-# ============================== MessageTests ==============================
+# =============== MessageTests ===============
 #
 # ByteWriter, ByteReader and the messages. They include no GNS header, so this builds for both
 # platforms and checks the byte layout on each.
@@ -459,7 +459,7 @@ add_executable(MessageTests
 target_include_directories(MessageTests PRIVATE include)
 ge5_apply_common_settings(MessageTests)
 
-# ============================== ReplicationTests ==============================
+# =============== ReplicationTests ===============
 #
 # The client side of replication: ServerEntityMap, the snapshot apply, the interpolation clock
 # and its systems, the follow camera, and the --fake-network flag that check-interpolation.ps1
@@ -497,7 +497,7 @@ target_include_directories(ReplicationTests PRIVATE include)
 target_link_libraries(ReplicationTests PRIVATE MathLibrary)
 ge5_apply_common_settings(ReplicationTests)
 
-# ============================== NetTests ==============================
+# =============== NetTests ===============
 #
 # A server World and two client Worlds in one program, over loopback. x64 only, because GNS is
 # built only there. It sits here, not in the engine's x64 branch, because it needs ECS_SOURCES.
@@ -570,7 +570,7 @@ if (GE5_PLATFORM STREQUAL "x64")
 endif ()
 
 
-# ============================== PhysicsSystemTests ==============================
+# =============== PhysicsSystemTests ===============
 #
 # The physics systems on a World, and the real PhysicsScene with a fake asset loader. x64 only,
 # because InputState.h and FlyCameraController.cpp include SDL. It opens no window.
@@ -594,7 +594,7 @@ if (GE5_PLATFORM STREQUAL "x64")
 endif ()
 
 
-# ============================== ArenaDemo ==============================
+# =============== ArenaDemo ===============
 #
 # The same work on the heap and from an arena, counted by the memory monitor. Built for both
 # platforms: it compiles the ECS, the arena and the monitor, and nothing else.
@@ -609,7 +609,7 @@ target_include_directories(ArenaDemo PRIVATE include)
 ge5_apply_common_settings(ArenaDemo)
 
 
-# ============================== EcsBench ==============================
+# =============== EcsBench ===============
 #
 # A load for the profiler, and the only program here big enough for a sampling profiler to
 # find anything. Not a test: it takes seconds to run and it measures rather than checks, so

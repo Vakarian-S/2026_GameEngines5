@@ -97,7 +97,7 @@ private:
     std::vector<VkPresentModeKHR> supportedPresentModes;
 
 
-    /* ========== Depth ========== */
+    /* =============== Depth =============== */
     /* Dev Note: We have depth logic in here for convenience, since we can rebuild depth at the same time the swapchain
      * does, but now the "Swapchain" class owns something not related to the swapchain, this is a code smell
      * TODO: if this class gets another non swapchain feature, we have to migrate said feature and depth out of here crumbums */

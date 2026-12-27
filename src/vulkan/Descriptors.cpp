@@ -68,7 +68,7 @@ void Descriptors::WriteCubeMap(const uint32_t frameSlot, const VkImageView view,
                            &writeDescriptorSet, 0, nullptr);
 }
 
-/* ============= 1. Set Layout ============= */
+/* =============== 1. Set Layout =============== */
 /* The shape of a set. It says what sits at each binding number, and holds no data */
 void Descriptors::CreateLayout()
 {
@@ -119,7 +119,7 @@ void Descriptors::CreateLayout()
     }
 }
 
-/* ============= 2. Pool ============= */
+/* =============== 2. Pool =============== */
 /* The memory that sets come from. Its size is fixed here: how many sets, and how many descriptors of each type */
 void Descriptors::CreateDescriptorPool()
 {
@@ -155,7 +155,7 @@ void Descriptors::CreateDescriptorPool()
     }
 }
 
-/* ============= 3. Sets ============= */
+/* =============== 3. Sets =============== */
 /* One set per frame slot, each made from the same layout. After this call they exist and point at nothing */
 void Descriptors::CreateDescriptorSets()
 {
@@ -175,7 +175,7 @@ void Descriptors::CreateDescriptorSets()
     }
 }
 
-/* ============= 4. Buffers ============= */
+/* =============== 4. Buffers =============== */
 /* The data itself. The CPU writes these every frame, so they use memory the CPU can reach */
 void Descriptors::CreateUniformBuffers()
 {
@@ -191,7 +191,7 @@ void Descriptors::CreateUniformBuffers()
     }
 }
 
-/* ============= 5. Buffer Info And Write ============= */
+/* =============== 5. Buffer Info And Write =============== */
 /* Fills each set once: binding N of set i points at binding N's buffer for slot i. The sets never change after this */
 void Descriptors::PointSetsAtBuffers() const
 {

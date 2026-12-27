@@ -1157,7 +1157,7 @@ int main()
     Check("a buffer cleared after World::Clear leaves that newer entity alone",
           reservingWorld.DoesEntityExist(afterWorldClear) && reservingWorld.CheckFreeList());
 
-    /* ===== Counters ===== */
+    /* =============== Counters =============== */
 
     World statsWorld;
     statsWorld.ResetFrameStats();
@@ -1420,7 +1420,7 @@ int main()
 
     std::cout << "\n-- create with components --\n";
 
-    /* ===== World ===== */
+    /* =============== World =============== */
 
     World withWorld;
     withWorld.ResetFrameStats();
@@ -1484,7 +1484,7 @@ int main()
     Check("and not the old ones", !withWorld.HasComponent<Position>(reused));
     Check("the free list holds after a create with components reuses a slot", withWorld.CheckFreeList());
 
-    /* ===== By id ===== */
+    /* =============== By id =============== */
 
     const Position idPosition{7.0f, 8.0f, 9.0f};
     const ComponentValue idValues[] = {
@@ -1502,7 +1502,7 @@ int main()
           withWorld.DoesEntityExist(fromNothing) && !withWorld.HasComponent<Position>(fromNothing) &&
           !withWorld.HasComponent<Dead>(fromNothing));
 
-    /* ===== Command buffer ===== */
+    /* =============== Command buffer =============== */
 
     World bufferedWorld;
     CommandBuffer bufferedSpawns(bufferedWorld);

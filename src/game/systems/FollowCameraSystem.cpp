@@ -12,7 +12,7 @@
 
 namespace
 {
-    /* ======== Constants ======== */
+    /* =============== Constants =============== */
     /** Offset from the camera pointing to the player */
     constexpr MATH::Vec3 kCameraOffset = MATH::Vec3(0.f, 24.f, 17.f);
     /** Decay Rate for the exponential decay */

@@ -9,7 +9,7 @@
 Texture::Texture(const GPUContext& gpuContext_, const TemporaryCommandBuffers& temporaryCommandBuffers_,
                  const std::string& path_) : gpuContext(gpuContext_)
 {
-    /* ============= 1. Load ============= */
+    /* =============== 1. Load =============== */
     /* The last argument asks for 4 channels, so every file arrives as RGBA. fileChannels says what the file held */
     int fileWidth = 0;
     int fileHeight = 0;
@@ -25,14 +25,14 @@ Texture::Texture(const GPUContext& gpuContext_, const TemporaryCommandBuffers& t
     /* 4 bytes per pixel, because 4 channels were asked for, whatever the file held */
     const VkDeviceSize size = static_cast<VkDeviceSize>(width) * height * 4;
 
-    /* ============= 2. Staging ============= */
+    /* =============== 2. Staging =============== */
     /* The CPU writes the pixels here. The CPU copy is freed at once, and the staging buffer lives until this constructor returns */
     const Buffer stagingBuffer(gpuContext, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     stagingBuffer.Write(pixels, size);
     stbi_image_free(pixels);
 
-    /* ============= 3. Image, Upload, View, Sampler ============= */
+    /* =============== 3. Image, Upload, View, Sampler =============== */
     CreateImage();
     UploadPixels(temporaryCommandBuffers_, stagingBuffer);
     CreateImageView();

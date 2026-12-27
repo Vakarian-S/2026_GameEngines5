@@ -1,7 +1,7 @@
 ﻿#pragma once
 #include <cstdint>
 
-/* ============================== Switch ============================== */
+/* =============== Switch =============== */
 
 /* On in Debug and Release. Set to 0 to stop the counting. */
 #ifndef GE5_ECS_STATS

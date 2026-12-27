@@ -60,7 +60,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
      * finished pixel. Each one fills the settings for one step.
      */
 
-    /* ============= 1. Vertex Input ============= */
+    /* =============== 1. Vertex Input =============== */
     /* How the bytes of a vertex buffer are laid out: the size of one vertex, and where each field sits in it */
     VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
     vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -69,7 +69,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     vertexInputInfo.vertexAttributeDescriptionCount = settings.vertexInput.attributeDescriptionCount;
     vertexInputInfo.pVertexAttributeDescriptions = settings.vertexInput.attributeDescriptions.data();
 
-    /* ============= 2. Input Assembly ============= */
+    /* =============== 2. Input Assembly =============== */
     /* How vertices join into shapes. Triangle list means every three vertices make one triangle */
     VkPipelineInputAssemblyStateCreateInfo inputAssemblyStateCreateInfo{};
     inputAssemblyStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -78,7 +78,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     /* primitiveRestartEnable controls whether a special vertex index value is treated as restarting the assembly of primitives. */
     inputAssemblyStateCreateInfo.primitiveRestartEnable = VK_FALSE;
 
-    /* ============= 3. Vertex Shader ============= */
+    /* =============== 3. Vertex Shader =============== */
     /* Runs once per vertex and gives each one its position on screen */
     const std::vector<char> vertShaderCode = ReadFile(settings.vertexShader.file);
     const VkShaderModule vertShaderModule = CreateShaderModule(vertShaderCode);
@@ -91,10 +91,10 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     /* pName is a pointer to a null-terminated UTF-8 string specifying the entry point name of the shader for this stage. */
     vertShaderStageInfo.pName = "main";
 
-    /* ============= 4. Tessellation and Geometry Shaders ============= */
+    /* =============== 4. Tessellation and Geometry Shaders =============== */
     /* Both steps are optional and this pipeline skips them, so they have no settings */
 
-    /* ============= 5. Viewport and Scissor ============= */
+    /* =============== 5. Viewport and Scissor =============== */
     /* One viewport and one scissor. FrameLoop sets their sizes every frame, so no values here */
     VkPipelineViewportStateCreateInfo viewportState{};
     viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
@@ -103,7 +103,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     viewportState.scissorCount = 1;
     viewportState.pScissors = nullptr;
 
-    /* ============= 6. Rasterizer ============= */
+    /* =============== 6. Rasterizer =============== */
     /* How a triangle becomes pixels. Back faces are skipped, and counter clockwise corners mark the front */
     VkPipelineRasterizationStateCreateInfo rasterizerCreateInfo{};
     rasterizerCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
@@ -122,7 +122,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     /* controls whether to bias fragment depth values. */
     rasterizerCreateInfo.depthBiasEnable = VK_FALSE;
 
-    /* ============= 7. Multisample ============= */
+    /* =============== 7. Multisample =============== */
     /* One sample per pixel, which means no anti-aliasing */
     VkPipelineMultisampleStateCreateInfo multisamplingCreateInfo{};
     multisamplingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -130,7 +130,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     /* is a VkSampleCountFlagBits value specifying the number of samples used in rasterization */
     multisamplingCreateInfo.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-    /* ============= 8. Fragment Shader ============= */
+    /* =============== 8. Fragment Shader =============== */
     /* Runs once per pixel the triangle covers and gives each one its color */
     const std::vector<char> fragShaderCode = ReadFile(settings.fragmentShader.file);
     const VkShaderModule fragShaderModule = CreateShaderModule(fragShaderCode);
@@ -141,7 +141,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     fragShaderStageInfo.module = fragShaderModule;
     fragShaderStageInfo.pName = "main";
 
-    /* ============= 9. Depth Test ============= */
+    /* =============== 9. Depth Test =============== */
     /* Keeps a pixel only when it is nearer than the one already stored, then stores its depth */
     VkPipelineDepthStencilStateCreateInfo depthStencilCreateInfo{};
     depthStencilCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -157,7 +157,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     depthStencilCreateInfo.stencilTestEnable = VK_FALSE;
 
 
-    /* ============= 10. Color Blend ============= */
+    /* =============== 10. Color Blend =============== */
     /* The new color replaces the old one in the image. All four channels are written */
     VkPipelineColorBlendAttachmentState colorBlendAttachment{};
     /* is a bitmask of VkColorComponentFlagBits specifying which of the R, G, B, and/or A components are enabled for writing */
@@ -176,7 +176,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     colorBlending.blendConstants[2] = 0.0f;
     colorBlending.blendConstants[3] = 0.0f;
 
-    /* ============= 11. Output Image ============= */
+    /* =============== 11. Output Image =============== */
     /* The format of the image drawn into. This struct takes the place of a render pass */
     VkPipelineRenderingCreateInfo pipelineRenderingCreateInfo{};
     pipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
@@ -187,7 +187,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     /* is a VkFormat value defining the format of the depth attachment used in this pipeline. */
     pipelineRenderingCreateInfo.depthAttachmentFormat = depthFormat;
 
-    /* ============= Dynamic State ============= */
+    /* =============== Dynamic State =============== */
     /* Not a pipeline step. It lists the settings left out of the pipeline, which FrameLoop sets each frame */
     const VkDynamicState dynamicStateEnables[] = {
         VK_DYNAMIC_STATE_VIEWPORT,
@@ -198,7 +198,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     dynamicStateCreateInfo.dynamicStateCount = 2;
     dynamicStateCreateInfo.pDynamicStates = dynamicStateEnables;
 
-    /* ============= Build The Pipeline ============= */
+    /* =============== Build The Pipeline =============== */
     /* Packs every struct above into one create call. The structs must stay alive until that call returns */
     const VkPipelineShaderStageCreateInfo shaderStages[] = {
         vertShaderStageInfo,

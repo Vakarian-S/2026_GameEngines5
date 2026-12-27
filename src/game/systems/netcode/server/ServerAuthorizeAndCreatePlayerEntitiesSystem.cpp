@@ -34,7 +34,7 @@ void ServerAuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& cont
 
     for (const auto& [userData, gnsConnectionHandle, message] : inboxEntries)
     {
-        /* ========== Ignore Duplicate Connections ========== */
+        /* =============== Ignore Duplicate Connections =============== */
         const Entity serverConnectionEntity = FromBits(userData);
         const bool hasAuthorizedConnection = world.HasComponent<AuthorizedConnectionTag>(serverConnectionEntity);
         const bool hasJoinedThisFrame = std::ranges::any_of(joinedThisRun,
@@ -51,7 +51,7 @@ void ServerAuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& cont
             continue;
         }
 
-        /* ========== Ignore Mismatched Protocols ========== */
+        /* =============== Ignore Mismatched Protocols =============== */
         if (message.protocolVersion != NET::kProtocolVersion)
         {
             server.Close(gnsConnectionHandle, "wrong protocol version");
@@ -60,7 +60,7 @@ void ServerAuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& cont
             continue;
         }
 
-        /* ========== Create Client Player Entity ========== */
+        /* =============== Create Client Player Entity =============== */
         const auto [index, version] = context.commands.CreateEntity(
             TransformComponent{.position = playerSpawn},
             PHYSICS::VelocityComponent{},
@@ -72,12 +72,12 @@ void ServerAuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& cont
         );
         context.commands.AddComponent<AuthorizedConnectionTag>(serverConnectionEntity);
 
-        /* ========== Notify client it has Joined ========== */
+        /* =============== Notify client it has Joined =============== */
         const NET::ServerEntity connectedPlayerServerEntity{.index = index, .version = version};
         server.Send(gnsConnectionHandle, NET::WriteNetMessage(NET::WelcomeNetMessage{connectedPlayerServerEntity}),
                     NET::NetSendMode::Reliable);
 
-        /* ========== Notify other clients a new client has joined ========== */
+        /* =============== Notify other clients a new client has joined =============== */
         const std::vector<std::byte> playerJoinedNetMessage = NET::WriteNetMessage(NET::PlayerJoinedNetMessage{
             connectedPlayerServerEntity
         });
@@ -88,7 +88,7 @@ void ServerAuthorizeAndCreatePlayerEntitiesSystem::Run(const SystemContext& cont
                 server.Send(
                     others[row].gnsConnectionHandle, playerJoinedNetMessage, NET::NetSendMode::Reliable);
         });
-        /* ========== Notify clients joining this frame that a new client has joined ========== */
+        /* =============== Notify clients joining this frame that a new client has joined =============== */
         for (const auto& [entity, connection] : joinedThisRun)
             server.Send(
                 connection, playerJoinedNetMessage, NET::NetSendMode::Reliable);

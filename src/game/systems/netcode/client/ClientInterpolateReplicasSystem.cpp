@@ -79,7 +79,7 @@ void ClientInterpolateReplicasSystem::Run(const SystemContext& context)
             }
         }
     });
-    /* ========== Stat Prints ========== */
+    /* =============== Stat Prints =============== */
     replicaStats.delaySum += static_cast<float>(
         static_cast<std::int32_t>(maxSnapshotTick.maxServerTick - clock.interpolatedTick)) - clock.fraction;
     ++replicaStats.frames;

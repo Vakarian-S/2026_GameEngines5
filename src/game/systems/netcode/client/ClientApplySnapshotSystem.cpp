@@ -50,7 +50,7 @@ void ClientApplySnapshotSystem::Run(const SystemContext& context)
     const bool hasMaxTickRisen = NET::IsNewerTick(ordered.back()->tick, maxSnapshotTick.maxServerTick);
     if (hasMaxTickRisen) maxSnapshotTick.maxServerTick = ordered.back()->tick;
 
-    /* ========== Write every snapshot into the histories, oldest first ========== */
+    /* =============== Write every snapshot into the histories, oldest first =============== */
     for (const NET::SnapshotNetMessage* snapshot : ordered)
     {
         /* Older than the history can hold, so its slots already belong to newer ticks */
@@ -61,7 +61,7 @@ void ClientApplySnapshotSystem::Run(const SystemContext& context)
             continue;
         }
 
-        /* ========== Write every entity of the snapshot ========== */
+        /* =============== Write every entity of the snapshot =============== */
         for (const NET::SnapshotEntry& entry : snapshot->entries)
         {
             if (entry.kind >= static_cast<std::uint8_t>(ReplicatedKind::Count))
@@ -119,7 +119,7 @@ void ClientApplySnapshotSystem::Run(const SystemContext& context)
         }
     }
 
-    /* ========== Create each new replica once, hidden until the interpolation tick reaches it ========== */
+    /* =============== Create each new replica once, hidden until the interpolation tick reaches it =============== */
     for (const PendingReplica& replica : pending)
     {
         /* Not in the newest snapshot: it died within this frame, or a late snapshot listed one already gone */
@@ -139,7 +139,7 @@ void ClientApplySnapshotSystem::Run(const SystemContext& context)
         serverEntityMap.Insert(replica.serverEntity, created);
     }
 
-    /* ========== Mark each replica the newest snapshot did not list ========== */
+    /* =============== Mark each replica the newest snapshot did not list =============== */
     if (!hasMaxTickRisen) return;
     const std::uint32_t newestServerTick = maxSnapshotTick.maxServerTick;
     replicas.ForEachChunk([&serverEntityMap, newestServerTick](ChunkView chunk)

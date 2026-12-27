@@ -19,7 +19,7 @@ MaterialDescriptors::~MaterialDescriptors()
     vkDestroyDescriptorSetLayout(gpuContext.GetDevice(), descriptorSetLayout, nullptr);
 }
 
-/* ============= 1. Set Layout ============= */
+/* =============== 1. Set Layout =============== */
 /* Two bindings: the texture with the sampler that reads it, and the uniform buffer with the surface values */
 void MaterialDescriptors::CreateLayout()
 {
@@ -50,7 +50,7 @@ void MaterialDescriptors::CreateLayout()
     }
 }
 
-/* ============= 2. Pool ============= */
+/* =============== 2. Pool =============== */
 /* Room for kMaxMaterials sets. A pool counts descriptors per type, so each type gets its own entry */
 void MaterialDescriptors::CreateDescriptorPool()
 {
@@ -75,7 +75,7 @@ void MaterialDescriptors::CreateDescriptorPool()
     }
 }
 
-/* ============= 3. One Set Per Material ============= */
+/* =============== 3. One Set Per Material =============== */
 /* Allocates the set, then points binding 0 at the texture and binding 1 at the buffer. The set never changes after this */
 VkDescriptorSet MaterialDescriptors::AllocateSet(const Texture& texture, const Buffer& materialBuffer) const
 {

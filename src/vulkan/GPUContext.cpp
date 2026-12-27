@@ -85,7 +85,7 @@ void GPUContext::CreateInstance(const VkDebugUtilsMessengerCreateInfoEXT& debugC
     /** Extensions **/
     uint32_t extensionCount;
     std::vector<const char*> extensions;
-    /* ================== SDL Extension ======================= */
+    /* =============== SDL Extension =============== */
     const char* const* sdlInstanceExtensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
     if (!sdlInstanceExtensions)
     {
@@ -96,7 +96,7 @@ void GPUContext::CreateInstance(const VkDebugUtilsMessengerCreateInfoEXT& debugC
     {
         extensions.push_back(sdlInstanceExtensions[i]);
     }
-    /* ================== Debug Extensions ======================= */
+    /* =============== Debug Extensions =============== */
 
     if (kEnableValidationLayers)
     {
@@ -185,7 +185,7 @@ void GPUContext::PickPhysicalDevice()
         throw std::runtime_error("failed to find a suitable GPU!");
     }
     
-    /* ============ Optional features =========== */
+    /* =============== Optional features =============== */
     /* Does this GPU Support Ray Queries? - Extensions */
     uint32_t extensionCount;
     vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extensionCount, nullptr);
@@ -206,7 +206,7 @@ void GPUContext::PickPhysicalDevice()
         }
     }
     
-    /* ============ Properties =========== */
+    /* =============== Properties =============== */
     /* One call fills the base properties and, with ray query, the acceleration structure properties */
     
     VkPhysicalDeviceAccelerationStructurePropertiesKHR supportedAccelerationStructureProperties{};
@@ -355,7 +355,7 @@ void GPUContext::CreateLogicalDevice()
      * containing the names of extensions to enable for the created device */
     createInfo.ppEnabledExtensionNames = enabledExtensions.data();
 
-    /* ========== This section is deprecated by Vulkan but its in Scotts' code ======= */
+    /* =============== This section is deprecated by Vulkan but its in Scotts' code =============== */
 
     // if (kEnableValidationLayers) {
     //     /* enabledLayerCount is legacy and not used. Implementations must not access this parameter.
@@ -369,7 +369,7 @@ void GPUContext::CreateLogicalDevice()
     // else {
     //     createInfo.enabledLayerCount = 0;
     // }
-    /* ========== END This section is deprecated by Vulkan but its in Scotts' code ======= */
+    /* =============== END This section is deprecated by Vulkan but its in Scotts' code =============== */
 
     if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS)
     {
@@ -463,10 +463,10 @@ VkApplicationInfo GPUContext::GetAppInfo()
 
 bool GPUContext::IsDeviceSuitable(VkPhysicalDevice candidate) const
 {
-    /* ============ 1. Does it have the queue families I need? =========== */
+    /* =============== 1. Does it have the queue families I need? =============== */
     if (QueueFamilyIndices indices = FindQueueFamilies(candidate); !indices.IsComplete()) return false;
 
-    /*  ============ 2. Does it support the swapchain extension? =========== */
+    /* =============== 2. Does it support the swapchain extension? =============== */
     /** Check For Extension Support Overall, right now kDeviceExtensions only has swapchain. **/
     uint32_t extensionCount;
     vkEnumerateDeviceExtensionProperties(candidate, nullptr, &extensionCount, nullptr);
@@ -488,11 +488,11 @@ bool GPUContext::IsDeviceSuitable(VkPhysicalDevice candidate) const
     }
     if (!supportsExtensions) return false;
 
-    /*  ============ 3. Can the surface show anything from it? =========== */
+    /* =============== 3. Can the surface show anything from it? =============== */
     const SwapChainSupportDetails swapChainSupport = QuerySwapChainSupport(candidate);
     if (swapChainSupport.formats.empty() || swapChainSupport.presentModes.empty()) return false;
 
-    /*  ============ 4. Does it have the features I need?  ===========*/
+    /* =============== 4. Does it have the features I need? =============== */
     /* Features added in Vulkan 1.3 live in their own struct, chained onto the first one */
     VkPhysicalDeviceVulkan13Features supportedVulkan13Features{};
     supportedVulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;

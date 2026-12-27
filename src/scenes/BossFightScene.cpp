@@ -149,10 +149,10 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
 {
     std::cout << "BossFightScene::OnCreate" << std::endl;
 
-    /* ======== Sky ======== */
+    /* =============== Sky =============== */
     sky = assetLoader.CreateCubemap("assets/skyboxes/day_clouds_below/");
 
-    /* ======== Floor and walls ======== */
+    /* =============== Floor and walls =============== */
     const TextureHandle floorTexture = assetLoader.CreateTexture("assets/textures/floor_grey.png");
     const MeshHandle cubeMesh = assetLoader.CreateCube();
     const MaterialHandle floorMaterial = assetLoader.CreateMaterial({
@@ -164,7 +164,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     });
     wallRenderable = {cubeMesh, wallMaterial};
 
-    /* ======== Columns ======== */
+    /* =============== Columns =============== */
     const MeshHandle columnMesh = assetLoader.CreateMesh("assets/meshes/ionic_column.obj");
     const MaterialHandle columnMaterial = assetLoader.CreateMaterial({
         .albedo = assetLoader.CreateTexture("assets/textures/ionic_column_albedo.jpg"),
@@ -172,14 +172,14 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     });
     columnRenderable = {columnMesh, columnMaterial};
 
-    /* ======== Torches ======== */
+    /* =============== Torches =============== */
     const MaterialHandle torchMaterial = assetLoader.CreateMaterial({
         .albedo = assetLoader.CreateTexture("assets/textures/mario_main.png"),
         .shininess = 4.0f, .specularStrength = 0.1f
     });
     torchRenderable = {cubeMesh, torchMaterial};
 
-    /* ======== Projectile ======== */
+    /* =============== Projectile =============== */
     const TextureHandle projectileTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
     const MeshHandle projectileMesh = assetLoader.CreateMesh("assets/meshes/puck.obj");
     const MaterialHandle projectileMaterial = assetLoader.CreateMaterial({
@@ -195,7 +195,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         .projectileRenderable = projectileRenderable,
     };
 
-    /* ======== Player ======== */
+    /* =============== Player =============== */
     const TextureHandle playerTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
     const MeshHandle playerMesh = assetLoader.CreateMesh("assets/meshes/puckbot_full.obj");
     const MaterialHandle playerMaterial = assetLoader.CreateMaterial({
@@ -203,7 +203,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     });
     playerRenderable = {playerMesh, playerMaterial};
 
-    /* ======== Boss ======== */
+    /* =============== Boss =============== */
     const TextureHandle bossTexture = assetLoader.CreateTexture("assets/textures/crusher_palette.png");
     const MeshHandle bossMesh = assetLoader.CreateMesh("assets/meshes/crusher_full.obj");
     const MaterialHandle bossMaterial = assetLoader.CreateMaterial({
@@ -212,7 +212,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     bossRenderable = {bossMesh, bossMaterial};
     SpawnEntities();
 
-    /* ======== Camera ======== */
+    /* =============== Camera =============== */
     /* The view a client sees until its own player appears */
     world.GetResources().Insert<Camera>(Camera{
         .view = MATH::MMath::lookAt(MATH::Vec3(0.f, 24.f, 17.f), MATH::Vec3(0.f, 0.f, 0.f),
@@ -225,7 +225,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
     }
 
 
-    /* ======== Network ======== */
+    /* =============== Network =============== */
     /* First in each phase, so a tick's messages reach the systems that act on them in the same tick */
     const NetworkSettings& network = world.GetResources().Get<NetworkSettings>();
     if (network.role == NetworkRole::Server)
@@ -274,7 +274,7 @@ bool BossFightScene::OnCreate(AssetLoader& assetLoader)
         systems.Add(Phase::Fixed, std::make_unique<ClientSendInputSystem>());
     }
 
-    /* ======== Systems ======== */
+    /* =============== Systems =============== */
     if (network.role != NetworkRole::Server)
     {
         systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));

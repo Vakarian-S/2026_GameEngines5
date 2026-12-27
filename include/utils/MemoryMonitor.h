@@ -7,7 +7,7 @@
 #include <string_view>
 
 
-/* ============================== Debug Check ============================== */
+/* =============== Debug Check =============== */
 
 /* Debug headers carry extra fields for checking. Release keeps the header small. */
 #ifdef _DEBUG
@@ -16,7 +16,7 @@
 #define MEMMON_CHECKED_HEADER 0
 #endif
 
-/* ============================== File-tagged new ============================== */
+/* =============== File-tagged new =============== */
 
 #if MEMMON_CHECKED_HEADER
 /*
@@ -59,7 +59,7 @@ void operator delete[](void* block, std::align_val_t alignment, const char* file
 #endif
 
 
-/* ============================== Console colors ============================== */
+/* =============== Console colors =============== */
 
 /**
  * Color Codes for making the terminal easier to read, each Function and Action has its own color
@@ -107,7 +107,7 @@ namespace MEM_COLOR
     inline constexpr std::string_view kCheck = "\x1b[96m";
 }
 
-/* ============================== Public API ============================== */
+/* =============== Public API =============== */
 
 /**
  * A copy of the heap counters at one point in time

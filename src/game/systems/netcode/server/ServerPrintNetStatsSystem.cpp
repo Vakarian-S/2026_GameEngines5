@@ -28,7 +28,7 @@ void ServerPrintNetStatsSystem::Run(const SystemContext& context)
 {
     if (context.Get<FixedTickCount>().ticks % kPrintIntervalTicks != 0) return;
 
-    /* ========== [Net] lines ========== */
+    /* =============== [Net] lines =============== */
     const auto& socket = context.Get<NET::ServerSocket>();
     float totalOutBytesPerSecond = 0.0f;
     bool printedAny = false;
@@ -61,7 +61,7 @@ void ServerPrintNetStatsSystem::Run(const SystemContext& context)
             << std::defaultfloat;
     }
 
-    /* ========== [Input] lines ========== */
+    /* =============== [Input] lines =============== */
     players.ForEachChunk([](ChunkView chunk)
     {
         const Entity* entities = chunk.Entities();

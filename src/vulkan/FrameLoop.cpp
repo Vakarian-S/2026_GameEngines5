@@ -58,7 +58,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
     - Present the swap chain image
     **/
 
-    /* ============= 1. Wait For This Slot ============= */
+    /* =============== 1. Wait For This Slot =============== */
     /* Rebuilds a stale swapchain, then waits until the GPU has finished this slot's last frame */
 
     /* A stale swapchain is rebuilt before anything else. While minimized, the frame is skipped */
@@ -75,7 +75,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
 #endif
 
 
-    /* ============= 2. Write This Slot's Buffers ============= */
+    /* =============== 2. Write This Slot's Buffers =============== */
     /* The fence above proves the GPU finished this slot's last frame, so its buffers are free to overwrite */
     topLevelAccelerationStructures.Fill(currentFrame, drawList, assetStore);
     descriptors.WriteCamera(currentFrame, camera);
@@ -86,7 +86,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
     lineBuffers.Write(currentFrame, debugLines);
 
 
-    /* ============= 3. Acquire An Image ============= */
+    /* =============== 3. Acquire An Image =============== */
     /* Asks the swapchain for an image to draw into, and handles a swapchain that no longer fits the window */
 
     /* Index of the image currently available in our swapchain */
@@ -108,7 +108,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
     /* Suboptimal still works, so this frame is drawn and the rebuild waits for the next one */
     if (result == VK_SUBOPTIMAL_KHR) swapchainNeedsRebuild = true;
 
-    /* ============= 4. Record ============= */
+    /* =============== 4. Record =============== */
     /* Clears this slot's fence and command buffer, then records this frame's commands into it */
 
     /* Reset only now. A reset above the early return would leave the fence unsignalled forever */
@@ -122,7 +122,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
                             static_cast<uint32_t>(debugLines.size()), sky != nullptr);
     }
 
-    /* ============= 5. Submit ============= */
+    /* =============== 5. Submit =============== */
     /* Hands the commands to the graphics queue. The GPU waits for the image, then signals when drawing is done */
 
     /* The wait: color output stalls until the swapchain image is free */
@@ -161,7 +161,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
         throw std::runtime_error("failed to submit draw command buffer!");
     }
 
-    /* ============= 6. Present ============= */
+    /* =============== 6. Present =============== */
     /* Asks the present queue to show the image once drawing is done, then moves on to the next frame slot */
     VkPresentInfoKHR presentInfo{};
     presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -252,7 +252,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
                                     const FramePipelines& pipelines, const AssetStore& assetStore,
                                     const DrawList& drawList, const uint32_t lineVertexCount, const bool drawSky)
 {
-    /* ============= 1. Begin Recording ============= */
+    /* =============== 1. Begin Recording =============== */
     /* Opens this slot's command buffer. Every vkCmd call below adds to it */
     const VkCommandBuffer commandBuffer = commandBuffers[currentFrame];
     VkCommandBufferBeginInfo beginInfo = {};
@@ -271,7 +271,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         PROFILE_GPU_SCOPE(gpuQueries, commandBuffer, GPUTimerName::TlasBuild);
         topLevelAccelerationStructures.RecordBuild(commandBuffer, currentFrame);
     }
-    /* ============= 2. Prepare The Images ============= */
+    /* =============== 2. Prepare The Images =============== */
     /* Moves the colour image and the depth image into the layouts that drawing needs */
 
     /*
@@ -310,7 +310,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         }
     );
 
-    /* ============= 3. Begin Rendering ============= */
+    /* =============== 3. Begin Rendering =============== */
     /* Names the two images drawn into, clears both, and starts drawing */
 
     /* The colour attachment. It is cleared to clearColor and kept afterwards, because the screen shows it */
@@ -355,7 +355,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
     };
     vkCmdBeginRendering(commandBuffer, &renderingInfo);
 
-    /* ============= 4. Shared State ============= */
+    /* =============== 4. Shared State =============== */
     /* The viewport and scissor are dynamic in both pipelines, so they are set once and stay valid across a pipeline switch */
 
     /* The viewport stretches the picture over the whole swapchain image */
@@ -371,7 +371,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
     const VkRect2D scissor{.offset = {.x = 0, .y = 0}, .extent = swapchain.GetExtent()};
     vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 
-    /* ============= 5. Mesh Pass ============= */
+    /* =============== 5. Mesh Pass =============== */
     /* Draws first, so its depth is in the image when the lines test against it */
     /* Scoped by the profiler */
     {
@@ -379,15 +379,15 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         RecordMeshPass(commandBuffer, pipelines.meshPipeline, assetStore, drawList);
     }
     
-    /* ============= 6. Skybox Pass ============= */
+    /* =============== 6. Skybox Pass =============== */
     /* Draws before the Line pass so debug lines are always on top*/
     /* Non scoped on the profiler as its a very simple draw */
     if (drawSky) RecordSkyPass(commandBuffer, pipelines.skyPipeline);
 
-    /* ============= 7. Line Pass ============= */
+    /* =============== 7. Line Pass =============== */
     RecordLinePass(commandBuffer, pipelines.linePipeline, lineVertexCount);
 
-    /* ============= 8. Finish ============= */
+    /* =============== 8. Finish =============== */
     /* Ends drawing, readies the colour image for the screen, and closes the command buffer */
     vkCmdEndRendering(commandBuffer);
 

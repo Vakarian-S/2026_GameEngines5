@@ -291,7 +291,7 @@ int main()
 {
     std::cout << "PhysicsSystemTests\n\n";
 
-    /* ============================== Picking ============================== */
+    /* =============== Picking =============== */
 
     std::cout << "TEST CASE: a click on a box picks it\n";
     {
@@ -464,7 +464,7 @@ int main()
         Check("a second press on the held body keeps it picked", test.IsPicked(right));
     }
 
-    /* ============================== Drawing ============================== */
+    /* =============== Drawing =============== */
 
     std::cout << "\nTEST CASE: DrawPickRaySystem draws the last click\n";
     {
@@ -532,7 +532,7 @@ int main()
               after.size() == 48 && countColour(after, yellow) == 24 && countColour(after, green) == 24);
     }
 
-    /* ============================== Dangling ============================== */
+    /* =============== Dangling =============== */
 
     std::cout << "\nTEST CASE: ApplyForcesSystem moves only bodies with FallingTag\n";
     {
@@ -629,7 +629,7 @@ int main()
         Check("1 s after the release the box has fallen more than 3 m", test.Position(box).y < dropHeight - 3.0f);
     }
 
-    /* ============================== PhysicsScene ============================== */
+    /* =============== PhysicsScene =============== */
 
     std::cout << "\nTEST CASE: PhysicsScene stays inside its World's arena\n";
     {

@@ -12,7 +12,7 @@
 CubeMap::CubeMap(const GPUContext& gpuContext_, const TemporaryCommandBuffers& temporaryCommandBuffers_,
                  const std::string& folder_) : gpuContext(gpuContext_)
 {
-    /* ============= 1. Load ============= */
+    /* =============== 1. Load =============== */
     std::vector<unsigned char> facePixels;
     VkDeviceSize faceBytes = 0;
     for (size_t i = 0; i < kFaceNames.size(); ++i)
@@ -53,13 +53,13 @@ CubeMap::CubeMap(const GPUContext& gpuContext_, const TemporaryCommandBuffers& t
         std::memcpy(facePixels.data() + i * faceBytes, pixels, faceBytes);
         stbi_image_free(pixels);
     }
-    /* ============= 2. Staging ============= */
+    /* =============== 2. Staging =============== */
     /* The CPU writes the pixels here. The staging buffer lives until this constructor returns */
     const Buffer stagingBuffer(gpuContext, facePixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     stagingBuffer.Write(facePixels.data(), facePixels.size());
 
-    /* ============= 3. Image, Upload, View, Sampler ============= */
+    /* =============== 3. Image, Upload, View, Sampler =============== */
     CreateImage();
     UploadPixels(temporaryCommandBuffers_, stagingBuffer);
     CreateImageView();

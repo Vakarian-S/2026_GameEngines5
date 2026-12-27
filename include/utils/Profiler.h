@@ -7,14 +7,14 @@
 
 class World;
 
-/* ============================== Switch ============================== */
+/* =============== Switch =============== */
 
 /* On in Debug and Release. Set to 0 to remove the macros at the bottom of this file. */
 #ifndef GE5_PROFILING
 #define GE5_PROFILING 1
 #endif
 
-/* ============================== Console colors ============================== */
+/* =============== Console colors =============== */
 
 /** The profiler prints its own table, so it carries its own colors. */
 namespace PROF_COLOR
@@ -29,7 +29,7 @@ namespace PROF_COLOR
     inline constexpr std::string_view kName = "\x1b[36m";
 }
 
-/* ============================== Public API ============================== */
+/* =============== Public API =============== */
 
 /** One named span. Every number is nanoseconds, milliseconds appear only when printing. */
 struct ProfileSpan
@@ -174,7 +174,7 @@ private:
 };
 
 
-/* ============================== Macros ============================== */
+/* =============== Macros =============== */
 
 /* Two steps, so __LINE__ becomes a number before it is pasted on. */
 #define GE5_PROFILE_JOIN_INNER(a, b) a##b

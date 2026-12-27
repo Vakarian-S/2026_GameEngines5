@@ -72,7 +72,7 @@ namespace
     void* Launder(void* p) { return p; }
 
 
-    /* ============================== Correct use ============================== */
+    /* =============== Correct use =============== */
 
     void TestHeaderShape()
     {
@@ -170,7 +170,7 @@ namespace
     }
 
 
-    /* ============================== Leak list ============================== */
+    /* =============== Leak list =============== */
 
     void TestLeakListing()
     {
@@ -322,7 +322,7 @@ namespace
         Expect(none.listed == 0, "nothing listed once everything is freed");
     }
     
-    /* ============================== Threads ============================== */
+    /* =============== Threads =============== */
 
     /** Cache line sized, so the threads run the aligned path too */
     struct alignas(64) ThreadLine { std::uint64_t counter; };
@@ -672,7 +672,7 @@ namespace
     }
 
 
-    /* ============================== File-tagged new ============================== */
+    /* =============== File-tagged new =============== */
 
     /**
      * Makes a T with MEMMON_NEW, whose constructor throws, and checks that its memory was given back.
@@ -714,7 +714,7 @@ namespace
     }
 
 
-    /* ============================== Deliberate mistakes ============================== */
+    /* =============== Deliberate mistakes =============== */
 
     void TestDoubleFree()
     {

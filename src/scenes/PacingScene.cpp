@@ -42,7 +42,7 @@ bool PacingScene::OnCreate(AssetLoader& assetLoader)
                            RenderableComponent{marioMesh, marioMaterial}, velocity, FixedStepRowTag{});
     }
     
-    /* ======== Camera ======== */
+    /* =============== Camera =============== */
     world.GetResources().Insert<Camera>();
 
     systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));

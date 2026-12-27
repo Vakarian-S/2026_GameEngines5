@@ -79,7 +79,7 @@
 
 namespace
 {
-    /* ===== The run ===== */
+    /* =============== The run =============== */
 
     /** The port the bench server listens on */
     constexpr std::uint16_t kPort = 27099;
@@ -94,14 +94,14 @@ namespace
     /** Seconds in one frame of the bench loop, the same as one fixed step */
     constexpr float kFrameSeconds = 1.0f / 60.0f;
 
-    /* ===== The pass rules ===== */
+    /* =============== The pass rules =============== */
 
     /** Highest out rate per client the bench accepts, in bytes per second. GNS's default send rate cap */
     constexpr float kMaxOutBytesPerClient = 256'000.0f;
     /** The World's slot cap in BossFightScene, kMaxEntities */
     constexpr std::uint32_t kMaxSlots = 256;
 
-    /* ===== BossFightScene's values ===== */
+    /* =============== BossFightScene's values =============== */
 
     constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(0.0f, -1.45f, 5.0f);
     constexpr float kPlayerSpeed = 6.0f;
@@ -310,7 +310,7 @@ int main()
             std::this_thread::sleep_until(nextFrame);
         };
 
-        /* ===== Join ===== */
+        /* =============== Join =============== */
         int joinFrames = 0;
         while (ServerHandles(server->world).size() < kClients && joinFrames < kMaxJoinFrames)
         {
@@ -321,7 +321,7 @@ int main()
         std::cout << "joined: " << joined << " of " << kClients << " clients after " << joinFrames << " frames\n";
         if (joined < kClients) passed = false;
 
-        /* ===== Run ===== */
+        /* =============== Run =============== */
         std::size_t largestSnapshotBytes = 0;
         std::vector<float> peakOutPerClient;
         float peakOutTotal = 0.0f;
@@ -353,7 +353,7 @@ int main()
             peakOutTotal = std::max(peakOutTotal, total);
         }
 
-        /* ===== Results ===== */
+        /* =============== Results =============== */
         const std::uint32_t serverPeak = server->world.Snapshot().slotTableSize;
         const std::uint32_t client1Peak = clients.front()->world.Snapshot().slotTableSize;
         const std::string measuredLog = clients.front()->log.str().substr(client1LogAtMeasure);

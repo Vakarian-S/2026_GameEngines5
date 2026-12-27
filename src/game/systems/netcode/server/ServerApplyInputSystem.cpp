@@ -50,7 +50,7 @@ void ServerApplyInputSystem::Run(const SystemContext& context)
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)
         {
-            /* ========== Get the newest input net message if available ========== */
+            /* =============== Get the newest input net message if available =============== */
             const NET::InputNetMessage* newest = nullptr;
             for (const auto& entry : inboxEntries)
             {
@@ -59,7 +59,7 @@ void ServerApplyInputSystem::Run(const SystemContext& context)
                 if (newest == nullptr || NET::IsNewerTick(entry.message.tick, newest->tick)) newest = &entry.message;
             }
             if (newest == nullptr) continue;
-            /* ========== Mark the tick on the component and execute the command ========== */
+            /* =============== Mark the tick on the component and execute the command =============== */
             /* Unsigned subtraction keeps the gap right across the u32 wrap. A new player has no gap to count */
             if (inputTicks[row].lastAppliedTick != 0)
             {

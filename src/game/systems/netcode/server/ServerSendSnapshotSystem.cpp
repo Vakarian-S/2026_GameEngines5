@@ -26,7 +26,7 @@ void ServerSendSnapshotSystem::Run(const SystemContext& context)
     if (ticks % NET::kSnapshotIntervalTicks != 0) return;
     if (recipients.Count() == 0) return;
 
-    /* ========== Build ========== */
+    /* =============== Build =============== */
     snapshot.tick = static_cast<std::uint32_t>(ticks);
     snapshot.entries.clear();
     replicated.ForEachChunk([this](ChunkView chunk)
@@ -49,7 +49,7 @@ void ServerSendSnapshotSystem::Run(const SystemContext& context)
     });
     const std::vector<std::byte> bytes = NET::WriteNetMessage(snapshot);
 
-    /* ========== Send ========== */
+    /* =============== Send =============== */
     auto& server = context.Get<NET::ServerSocket>();
     recipients.ForEachChunk([this, &server, &bytes](ChunkView chunk)
     {

@@ -222,7 +222,7 @@ bool Scene1::OnCreate(AssetLoader& assetLoader)
         );
     }
     
-    /* ======== Camera ======== */
+    /* =============== Camera =============== */
     world.GetResources().Insert<Camera>();
 
     /* In each phase, systems run in the order they are added */

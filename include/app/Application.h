@@ -88,7 +88,7 @@ private:
      */
     PresentMode NextPresentMode(PresentMode current) const;
 
-    /* ================== Frame Cap ============== */
+    /* =============== Frame Cap =============== */
     /** The frame cap steps Ctrl+L cycles through. Two of them depend on the screen's refresh rate */
     enum class FrameCapStep { Off, Fps30, Fps60, Fps100, HalfRefresh, RefreshMinus3, Count };
 

@@ -23,7 +23,7 @@
  */
 
 
-/* ============================== Test types ============================== */
+/* =============== Test types =============== */
 
 struct Tiny
 {
@@ -82,7 +82,7 @@ struct alignas(64) AlignedWithDtor
 };
 
 
-/* ============================== Helpers ============================== */
+/* =============== Helpers =============== */
 
 /**
  * Prints whether an address really is a multiple of the alignment, in the same columns as the operator log
@@ -198,7 +198,7 @@ int main(int argc, char* argv[])
     std::cout << std::endl;
 
 
-    /* ============================== Plain path in both builds ============================== */
+    /* =============== Plain path in both builds =============== */
 
     TestType<Tiny>("Tiny, char");
     TestType<Plain4>("Plain4, four ints");
@@ -206,7 +206,7 @@ int main(int argc, char* argv[])
     TestType<WithDtor>("WithDtor, array cookie");
 
 
-    /* ============================== The build-dependent case ============================== */
+    /* =============== The build-dependent case =============== */
 
     /*
      * x64: alignof 16 is not greater than 16, so plain new, and the 16 byte Header keeps it aligned.
@@ -215,14 +215,14 @@ int main(int argc, char* argv[])
     TestType<Vec4>("Vec4, alignas(16)  <-- switches path between builds");
 
 
-    /* ============================== Aligned path in both builds ============================== */
+    /* =============== Aligned path in both builds =============== */
 
     TestType<Wide>("Wide, alignas(32)");
     TestType<CacheLine>("CacheLine, alignas(64)");
     TestType<AlignedWithDtor>("AlignedWithDtor, alignas(64) + cookie");
 
 
-    /* ============================== Operators called by hand ============================== */
+    /* =============== Operators called by hand =============== */
 
     /* The compiler prefers the sized deletes, so these are the only sure way to run the unsized ones */
     std::cout << MEM_COLOR::kSection << "-- Direct operator calls --" << MEM_COLOR::kReset << std::endl;
@@ -250,7 +250,7 @@ int main(int argc, char* argv[])
     std::cout << std::endl;
 
 
-    /* ============================== A library container ============================== */
+    /* =============== A library container =============== */
 
     std::cout << MEM_COLOR::kSection << "-- std::vector --" << MEM_COLOR::kReset << std::endl;
     {
@@ -265,7 +265,7 @@ int main(int argc, char* argv[])
     std::cout << std::endl;
 
 
-    /* ============================== Smart pointers ============================== */
+    /* =============== Smart pointers =============== */
 
     /*
      * Smart pointers call the same operators, so every block they make is counted here too.
@@ -284,7 +284,7 @@ int main(int argc, char* argv[])
     std::cout << std::endl;
 
 
-    /* ============================== Leak check ============================== */
+    /* =============== Leak check =============== */
 
     /*
      * Two blocks that are never freed, on purpose, so the leak report has something to show.
@@ -298,7 +298,7 @@ int main(int argc, char* argv[])
     MemoryMonitor::ReportLeaks(baseline);
 
 
-    /* ============================== Damaged leak list ============================== */
+    /* =============== Damaged leak list =============== */
 
     /*
      * Debug only: Release blocks carry no stamp to break.

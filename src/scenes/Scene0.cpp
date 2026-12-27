@@ -77,7 +77,7 @@ bool Scene0::OnCreate(AssetLoader& assetLoader)
             }
         }
 
-        /* ======== Camera ======== */
+        /* =============== Camera =============== */
         world.GetResources().Insert<Camera>();
         
         systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));

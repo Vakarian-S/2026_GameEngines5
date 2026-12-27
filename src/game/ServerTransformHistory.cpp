@@ -57,7 +57,7 @@ ServerTransformSampleResult ServerTransformHistorySample(
     /* Every replica is created with one sample, so this only guards against misuse */
     if (!latestSample) return ServerTransformSampleResult::Held;
 
-    /* ========== Normal case: a sample on each side of now ========== */
+    /* =============== Normal case: a sample on each side of now =============== */
     if (fromSample && toSample)
     {
         const float fromOffset = OffsetOf(*fromSample, interpolatedTick);
@@ -67,7 +67,7 @@ ServerTransformSampleResult ServerTransformHistorySample(
         return ServerTransformSampleResult::Blended;
     }
 
-    /* ========== Past the newest sample: guess forward, up to the cap ========== */
+    /* =============== Past the newest sample: guess forward, up to the cap =============== */
     if (!toSample)
     {
         /* A gone replica never guesses, and one sample gives no speed to guess from */
@@ -87,7 +87,7 @@ ServerTransformSampleResult ServerTransformHistorySample(
         return guessNow < now ? ServerTransformSampleResult::Held : ServerTransformSampleResult::Guessed;
     }
 
-    /* ========== Before the oldest sample: a new replica, still hidden ========== */
+    /* =============== Before the oldest sample: a new replica, still hidden =============== */
     out.position = oldestSample->position;
     out.orientation = oldestSample->orientation;
     return ServerTransformSampleResult::Held;
