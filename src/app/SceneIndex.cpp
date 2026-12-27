@@ -10,6 +10,7 @@
 #include "scenes/PhysicsScene.h"
 #include "scenes/Scene0.h"
 #include "scenes/Scene1.h"
+#include "scenes/TutorialIslandScene.h"
 
 namespace
 {
@@ -22,6 +23,10 @@ namespace
         {
             .name = "Boss Fight Scene",
             .build = []() -> std::unique_ptr<Scene> { return std::make_unique<BossFightScene>(); }
+        },
+        {
+            .name = "Tutorial Island Scene",
+            .build = []() -> std::unique_ptr<Scene> { return std::make_unique<TutorialIslandScene>(); }
         }
     };
 }

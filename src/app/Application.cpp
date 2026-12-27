@@ -262,9 +262,9 @@ void Application::HandleEvent(const SDL_Event& event)
         inputState.mousePressed[event.button.button] = true;
     }
 
-    /* The application keeps F1 to F5 and G. The scene never sees these keys */
+    /* The application keeps F1 to F6 and G. The scene never sees these keys */
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-        event.key.scancode >= SDL_SCANCODE_F1 && event.key.scancode <= SDL_SCANCODE_F5)
+        event.key.scancode >= SDL_SCANCODE_F1 && event.key.scancode <= SDL_SCANCODE_F6)
     {
         /* F1 to F5 pick a row in the scene table */
         sceneManager.RequestSwitch(event.key.scancode - SDL_SCANCODE_F1);
