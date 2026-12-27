@@ -23,7 +23,7 @@ void SlideRightSystem::Run(const SystemContext& context)
     {
         TransformComponent* transforms = chunk.Column<TransformComponent>();
         /* nullptr for the frame-step row, which shares this system and has no previous step */
-        PreviousStepTransformComponent* previous = chunk.Column<PreviousStepTransformComponent>();
+        PreviousStepTransformComponent* previous = chunk.TryColumn<PreviousStepTransformComponent>();
         const PHYSICS::VelocityComponent* velocities = chunk.Column<PHYSICS::VelocityComponent>();
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)

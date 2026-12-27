@@ -36,7 +36,7 @@ public:
             for (Chunk& chunk : archetype->Chunks())
             {
                 if (watched) [[unlikely]] DEBUG::BreakOnWatch();
-                function(ChunkView{archetype, &chunk});
+                function(ChunkView{archetype, &chunk, all});
             }
         }
     }

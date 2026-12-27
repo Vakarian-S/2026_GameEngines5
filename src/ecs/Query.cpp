@@ -33,7 +33,7 @@ std::optional<ChunkView> Query::Any()
     {
         for (Chunk& chunk : archetype->Chunks())
         {
-            return ChunkView{archetype, &chunk};
+            return ChunkView{archetype, &chunk, all};
         }
     }
     return std::nullopt;
