@@ -10,7 +10,7 @@
 #include "scenes/PhysicsScene.h"
 #include "scenes/Scene0.h"
 #include "scenes/Scene1.h"
-#include "scenes/TutorialIslandScene.h"
+#include "scenes/TutorialIsland/TutorialIslandScene.h"
 
 namespace
 {

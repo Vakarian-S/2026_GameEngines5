@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include "TutorialIslandLayout.h"
 #include "core/Camera.h"
 #include "core/Components.h"
 #include "core/Scene.h"
@@ -21,17 +22,17 @@ public:
     void OnDestroy() override;
     void HandleEvents(const SDL_Event& sdlEvent) override;
 
-    /** @return the boss fight scene's blue-purple ambient, the sky light and the two torches */
+    /** @return This scene's lighting */
     SceneLighting GetLighting() const override
     {
         return {.ambient = kAmbient, .lights = std::span<const Light>(kLights.data(), kLights.size())};
     }
 
-    /** @return the boss fight scene's night skybox */
+    /** @return This scene's skybox */
     CubeMapHandle GetSky() const override { return sky; }
-    /** @return the boss fight scene's world, so Main can read its counters */
+    /** @return This scene's world */
     World& GetWorld() override { return world; }
-    /** @return the boss fight scene's systems, so the frame loop can run their phases */
+    /** @return This scene's Systems */
     SystemRegistry& GetSystems() override { return systems; }
 
 private:
@@ -49,15 +50,14 @@ private:
     void GenerateMap();
     /** Generates the floor assets and puts them on the scene */
     void GenerateFloor();
-    /** Generates the tree assets and puts them on the scene */
-    void GenerateTrees();
-    /** Generates environment doodads and puts them on the scene */
-    void GenerateDoodads();
+    /** Generates environment props and puts them on the scene */
+    void GenerateProps();
 
 private:
     /* =============== Private Renderables =============== */
     RenderableComponent floorRenderable;
     RenderableComponent lagoonRenderable;
+    std::array<RenderableComponent, static_cast<size_t>(PropKind::Count)> propRenderables;
 
     /* =============== Private Lights =============== */
     static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.105f, 0.140f, 0.065f);
