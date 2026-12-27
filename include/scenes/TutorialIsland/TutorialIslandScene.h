@@ -61,21 +61,21 @@ private:
     std::array<RenderableComponent, static_cast<size_t>(PropKind::Count)> propRenderables;
 
     /* =============== Private Lights =============== */
-    static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.105f, 0.140f, 0.065f);
-    /** Day lights: a yellow-green sun and a faint green fill light from the other side */
+    static constexpr MATH::Vec3 kAmbient = MATH::Vec3(0.26f, 0.29f, 0.32f);
+    /** Day lights: a warm white sun and a faint blue fill light from the other side */
     static constexpr std::array<Light, 2> kLights{
         {
             /* Sun */
             {
-                .position = MATH::Vec3(-55.0f, 75.0f, 30.0f), .color = MATH::Vec3(0.95f, 1.0f, 0.60f),
+                .position = MATH::Vec3(-135.0f, 240.0f, 105.0f), .color = MATH::Vec3(1.0f, 0.95f, 0.82f),
                 .range = 1000.0f,
-                .intensity = 7641.0f
+                .intensity = 117249.0f
             },
             /* Fill */
             {
-                .position = MATH::Vec3(70.0f, 60.0f, -60.0f), .color = MATH::Vec3(0.45f, 0.75f, 0.40f),
+                .position = MATH::Vec3(70.0f, 60.0f, -60.0f), .color = MATH::Vec3(0.70f, 0.85f, 1.0f),
                 .range = 1000.0f,
-                .intensity = 1936.0f
+                .intensity = 2178.0f
             },
         }
     };
