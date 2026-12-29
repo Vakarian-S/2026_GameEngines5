@@ -23,6 +23,7 @@
 #include "game/PlayerCommand.h"
 #include "math/Interpolation.h"
 #include "net/NetMessages.h"
+#include "physics/Collision2D.h"
 #include "physics/Collision3D.h"
 #include "physics/Components.h"
 #include "physics/Quadratic.h"
@@ -54,6 +55,12 @@ namespace
     bool Near(const float a, const float b)
     {
         return std::abs(a - b) < kTolerance;
+    }
+
+    /** @return true if two flat vectors differ by less than kTolerance on both axes */
+    bool Near(const MATH::Vec2& a, const MATH::Vec2& b)
+    {
+        return Near(a.x, b.x) && Near(a.y, b.y);
     }
 
     /** @return true if two vectors differ by less than kTolerance on every axis */
@@ -1290,6 +1297,187 @@ int main()
               PHYSICS::Overlap(origin, half, diagonal, half) &&
               !PHYSICS::Overlap(origin, PHYSICS::SphereColliderComponent{.radius = 0.2f}, diagonal,
                                 PHYSICS::SphereColliderComponent{.radius = 0.2f}));
+    }
+
+    std::cout << "\nTEST CASE: ToPlane drops the axis that the normal points along\n";
+    {
+        const MATH::Vec3 point(1.0f, 2.0f, 3.0f);
+        Check("the default keeps x and z", Near(PHYSICS::ToPlane(point), MATH::Vec2(1.0f, 3.0f)));
+        Check("normal 0 keeps y and z", Near(PHYSICS::ToPlane(point, 0), MATH::Vec2(2.0f, 3.0f)));
+        Check("normal 2 keeps x and y", Near(PHYSICS::ToPlane(point, 2), MATH::Vec2(1.0f, 2.0f)));
+    }
+
+    std::cout << "\nTEST CASE: a circle against a circle on the ground\n";
+    {
+        const PHYSICS::CircleColliderComponent half{.radius = 0.5f};
+        const TransformComponent origin{};
+        const TransformComponent high{.position = MATH::Vec3(0.0f, 9.0f, 0.8f)};
+        const TransformComponent touching{.position = MATH::Vec3(1.0f, 0.0f, 0.0f)};
+        const TransformComponent scaled{.scale = MATH::Vec3(3.0f, 3.0f, 3.0f)};
+        const TransformComponent far{.position = MATH::Vec3(1.9f, 0.0f, 0.0f)};
+
+        Check("height does not count: 9 m up and 0.8 m away, they overlap", PHYSICS::Overlap(origin, half, high, half));
+        Check("exactly touching does not count", !PHYSICS::Overlap(origin, half, touching, half));
+        Check("scale 3 reaches 1.9 away", PHYSICS::Overlap(scaled, half, far, half));
+        Check("the push moves a away from b, by the depth",
+              Near(PHYSICS::FindPushOut(high, half, origin, half), MATH::Vec2(0.0f, 0.2f)));
+        Check("apart, the push is zero",
+              Near(PHYSICS::FindPushOut(origin, half, far, half), MATH::Vec2(0.0f, 0.0f)));
+        Check("on the same spot, the push is still both radii long",
+              Near(MATH::VMath::mag(PHYSICS::FindPushOut(origin, half, origin, half)), 1.0f));
+    }
+
+    std::cout << "\nTEST CASE: a circle against a rectangle\n";
+    {
+        /* A wall 4 m long and 1 m thick */
+        const PHYSICS::RectangleColliderComponent wall{.halfExtents = MATH::Vec2(2.0f, 0.5f)};
+        const PHYSICS::CircleColliderComponent circle{.radius = 0.95f};
+        const TransformComponent origin{};
+        const TransformComponent quarterTurn{
+            .orientation = MATH::QMath::angleAxisRotation(90.0f, MATH::Vec3(0.0f, 1.0f, 0.0f))
+        };
+        const auto push = [&](const float x, const float z, const TransformComponent& wallTransform)
+        {
+            const TransformComponent at{.position = MATH::Vec3(x, 0.0f, z)};
+            return PHYSICS::FindPushOut(at, circle, wallTransform, wall);
+        };
+
+        Check("in front of the long side, it goes straight back", Near(push(0.0f, 1.0f, origin), MATH::Vec2(0.0f, 0.45f)));
+        Check("at a corner, it goes out diagonally", Near(push(2.3f, 0.9f, origin), MATH::Vec2(0.27f, 0.36f)));
+        Check("with its centre inside, it leaves by the nearest side",
+              Near(push(0.0f, 0.2f, origin), MATH::Vec2(0.0f, 1.25f)));
+        Check("away from the wall, the push is zero", Near(push(0.0f, 1.5f, origin), MATH::Vec2(0.0f, 0.0f)));
+        Check("a quarter turn swaps the wall's long side", Near(push(1.0f, 0.0f, quarterTurn), MATH::Vec2(0.45f, 0.0f)));
+
+        const TransformComponent stretched{.scale = MATH::Vec3(1.0f, 1.0f, 3.0f)};
+        Check("x and z scale on their own: scale 3 on z makes the wall 3 m thick",
+              Near(push(0.0f, 2.0f, stretched), MATH::Vec2(0.0f, 0.45f)));
+    }
+
+    std::cout << "\nTEST CASE: a cone against a circle\n";
+    {
+        constexpr float kSixtyDegrees = 1.0472f;
+        const PHYSICS::ConeColliderComponent swing{.reach = 2.4f, .halfAngleRadians = kSixtyDegrees};
+        const PHYSICS::CircleColliderComponent small{.radius = 0.1f};
+        const TransformComponent origin{};
+        const auto hits = [&](const float x, const float z, const TransformComponent& attacker)
+        {
+            return PHYSICS::Overlap(attacker, swing, TransformComponent{.position = MATH::Vec3(x, 0.0f, z)}, small);
+        };
+
+        Check("it reaches forward along +z", hits(0.0f, 2.0f, origin));
+        Check("past the reach plus the radius, it misses", !hits(0.0f, 2.6f, origin));
+        Check("just past the arc, the circle's edge still touches", hits(0.0f, 2.45f, origin));
+        Check("50 degrees to a side is inside", hits(1.532f, 1.286f, origin) && hits(-1.532f, 1.286f, origin));
+        Check("75 degrees to a side is outside", !hits(1.932f, 0.518f, origin) && !hits(-1.932f, 0.518f, origin));
+        Check("behind the tip, it hits only when the circle covers the tip",
+              hits(0.0f, -0.05f, origin) && !hits(0.0f, -0.15f, origin));
+
+        const TransformComponent quarterTurn{
+            .orientation = MATH::QMath::angleAxisRotation(90.0f, MATH::Vec3(0.0f, 1.0f, 0.0f))
+        };
+        Check("a quarter turn points it along +x", hits(2.0f, 0.0f, quarterTurn) && !hits(0.0f, 2.0f, quarterTurn));
+    }
+
+    std::cout << "\nTEST CASE: the push is exactly long enough, for each pair of shapes\n";
+    {
+        /* b sits still, turned 25 degrees. a visits a grid of spots around it, with a new turn at each spot */
+        const MATH::Vec3 up(0.0f, 1.0f, 0.0f);
+        const TransformComponent b{.orientation = MATH::QMath::angleAxisRotation(25.0f, up)};
+        const auto visit = [&](const char* name, const auto& shapeA, const auto& shapeB, const auto& overlap)
+        {
+            int hits = 0;
+            int tooShort = 0;
+            int tooLong = 0;
+            int disagree = 0;
+            for (int column = -12; column <= 12; ++column)
+            {
+                for (int row = -12; row <= 12; ++row)
+                {
+                    const TransformComponent a{
+                        .position = MATH::Vec3(0.27f * static_cast<float>(column), 0.0f, 0.23f * static_cast<float>(row)),
+                        .orientation = MATH::QMath::angleAxisRotation(37.0f * static_cast<float>(column + row), up)
+                    };
+                    const MATH::Vec2 push = PHYSICS::FindPushOut(a, shapeA, b, shapeB);
+                    const float length = MATH::VMath::mag(push);
+                    if ((length > MATH::kVerySmall) != overlap(a, shapeA, b, shapeB)) ++disagree;
+                    /* Skip the lightest touches, where rounding decides the answer */
+                    if (length < 0.01f) continue;
+
+                    ++hits;
+                    const auto moved = [&](const float share)
+                    {
+                        TransformComponent result = a;
+                        result.position.x += push.x * share;
+                        result.position.z += push.y * share;
+                        return result;
+                    };
+                    if (overlap(moved(1.001f), shapeA, b, shapeB)) ++tooShort;
+                    if (!overlap(moved(0.95f), shapeA, b, shapeB)) ++tooLong;
+                }
+            }
+            std::cout << "  " << name << ": " << hits << " overlaps\n";
+            Check("the grid has at least 50 overlaps", hits >= 50);
+            Check("Overlap and the push agree at every spot", disagree == 0);
+            Check("the whole push separates them", tooShort == 0);
+            Check("95% of the push does not", tooLong == 0);
+        };
+
+        const PHYSICS::CircleColliderComponent circle{.radius = 0.8f};
+        const PHYSICS::RectangleColliderComponent rectangle{.halfExtents = MATH::Vec2(1.4f, 0.6f)};
+        const PHYSICS::ConeColliderComponent cone{.reach = 2.0f, .halfAngleRadians = 0.8f};
+        const auto inOrder = [](const auto& first, const auto& shapeA, const auto& second, const auto& shapeB)
+        {
+            return PHYSICS::Overlap(first, shapeA, second, shapeB);
+        };
+        /* Overlap takes the cone first when it meets a rectangle */
+        const auto swapped = [](const auto& first, const auto& shapeA, const auto& second, const auto& shapeB)
+        {
+            return PHYSICS::Overlap(second, shapeB, first, shapeA);
+        };
+
+        visit("circle and circle", circle, circle, inOrder);
+        visit("circle and rectangle", circle, rectangle, inOrder);
+        visit("rectangle and rectangle", rectangle, rectangle, inOrder);
+        visit("rectangle and cone", rectangle, cone, swapped);
+        visit("cone and cone", cone, cone, inOrder);
+    }
+
+    std::cout << "\nTEST CASE: a circle is pushed out of a cone\n";
+    {
+        const PHYSICS::CircleColliderComponent circle{.radius = 0.5f};
+        const PHYSICS::ConeColliderComponent cone{.reach = 2.0f, .halfAngleRadians = 0.8f};
+        const TransformComponent origin{};
+        const TransformComponent atArc{.position = MATH::Vec3(0.0f, 0.0f, 2.2f)};
+        const TransformComponent inside{.position = MATH::Vec3(0.0f, 0.0f, 1.8f)};
+        Check("past the arc, it goes forward by the missing 0.3 m",
+              Near(PHYSICS::FindPushOut(atArc, circle, origin, cone), MATH::Vec2(0.0f, 0.3f)));
+        Check("inside near the arc, it goes to the arc and then its whole radius out",
+              Near(PHYSICS::FindPushOut(inside, circle, origin, cone), MATH::Vec2(0.0f, 0.7f)));
+    }
+
+    std::cout << "\nTEST CASE: a cone's arc is a true curve against a rectangle and another cone\n";
+    {
+        /* Both spots touch the arc by 5 mm, 0.1 radians to the side of forward */
+        constexpr float kSide = 0.1f;
+        const MATH::Vec3 up(0.0f, 1.0f, 0.0f);
+        const MATH::Vec3 toward(std::sin(kSide), 0.0f, std::cos(kSide));
+        const PHYSICS::ConeColliderComponent cone{.reach = 2.0f, .halfAngleRadians = 0.8f};
+        const PHYSICS::RectangleColliderComponent rectangle{.halfExtents = MATH::Vec2(0.5f, 0.5f)};
+        const TransformComponent origin{};
+        const TransformComponent flatSide{
+            .position = toward * 2.495f,
+            .orientation = MATH::QMath::angleAxisRotation(kSide * 57.29578f, up)
+        };
+        Check("a rectangle's flat side goes straight back by 5 mm",
+              Near(PHYSICS::FindPushOut(flatSide, rectangle, origin, cone), PHYSICS::ToPlane(toward * 0.005f)));
+
+        const TransformComponent facing{
+            .position = toward * 3.995f,
+            .orientation = MATH::QMath::angleAxisRotation(180.0f, up)
+        };
+        Check("two arcs that face each other also separate by 5 mm",
+              Near(PHYSICS::FindPushOut(facing, cone, origin, cone), PHYSICS::ToPlane(toward * 0.005f)));
     }
 
     std::cout << "\nTEST CASE: CommandFromHeldActions turns each action bit into its direction\n";

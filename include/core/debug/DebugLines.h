@@ -23,7 +23,10 @@ using DebugLines = std::pmr::vector<LineVertex>;
  * Pointer to a debug lines list
  * @remarks @c DOCS::Resource
  */
-struct DebugLinesTarget { DebugLines* lines = nullptr; };
+struct DebugLinesTarget
+{
+    DebugLines* lines = nullptr;
+};
 
 /**
  * Adds 2 vertices to the given Debug Lines
@@ -91,4 +94,38 @@ void AddWireCylinder(DebugLines& lines, const MATH::Matrix4& world, float radius
  * @param halfHeight The Half-height of the straight part of the capsule.
  * @param color The colour of the wireframe capsule, specified as a vector.
  */
-void AddWireCapsule(DebugLines& lines, const MATH::Matrix4& world, float radius, float halfHeight, const MATH::Vec3& color);
+void AddWireCapsule(DebugLines& lines, const MATH::Matrix4& world, float radius, float halfHeight,
+                    const MATH::Vec3& color);
+
+/**
+ * Adds the outline of a circle that lies flat on the ground.
+ *
+ * @param lines A reference to the DebugLines vector that will store the lines of the circle.
+ * @param world The transform matrix to position and orient the circle in world space.
+ * @param radius The radius of the circle.
+ * @param color The colour of the outline.
+ */
+void AddWireCircle(DebugLines& lines, const MATH::Matrix4& world, float radius, const MATH::Vec3& color);
+
+/**
+ * Adds the outline of a rectangle that lies flat on the ground.
+ *
+ * @param lines A reference to the DebugLines vector that will store the lines of the rectangle.
+ * @param world The transform matrix to position and orient the rectangle in world space.
+ * @param halfExtents Half the size of each side. x is along the local X axis, and y is along the local Z axis.
+ * @param color The colour of the outline.
+ */
+void AddWireRectangle(DebugLines& lines, const MATH::Matrix4& world, const MATH::Vec2& halfExtents,
+                      const MATH::Vec3& color);
+
+/**
+ * Adds the outline of a cone that lies flat on the ground. The tip is at the entity, and it opens along local +Z.
+ *
+ * @param lines A reference to the DebugLines vector that will store the lines of the cone.
+ * @param world The transform matrix to position and orient the cone in world space.
+ * @param reach The distance from the tip to the arc.
+ * @param halfAngleRadians The angle from the middle of the cone to each side.
+ * @param color The colour of the outline.
+ */
+void AddWireCone(DebugLines& lines, const MATH::Matrix4& world, float reach, float halfAngleRadians,
+                 const MATH::Vec3& color);

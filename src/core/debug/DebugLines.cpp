@@ -4,10 +4,11 @@
 
 namespace
 {
+    /* =============== Constants =============== */
     /** Number of straight pieces in one full wire circle */
     constexpr int kCircleSegments = 32;
-    
-
+    /** Height of the 2d collider wires above the entity, at scale 1. At the same height as the floor, the floor hides them */
+    constexpr float kGroundLift = 0.1f;
 
     /**
      * Adds a segmented arc to the debug rendering lines.
@@ -121,7 +122,7 @@ void AddWireCapsule(DebugLines& lines, const MATH::Matrix4& world, const float r
     /* Cap domes */
     AddArc(lines, world, MATH::Vec3(0.f, halfHeight, 0.f), radius, MATH::Vec3(1.f, 0.f, 0.f),
            MATH::Vec3(0.f, 1.f, 0.f), MATH::kPi,
-            kCircleSegments / 2, color);
+           kCircleSegments / 2, color);
     AddArc(lines, world, MATH::Vec3(0.f, halfHeight, 0.f), radius, MATH::Vec3(0.f, 0.f, 1.f),
            MATH::Vec3(0.f, 1.f, 0.f), MATH::kPi,
            kCircleSegments / 2, color);
@@ -131,5 +132,44 @@ void AddWireCapsule(DebugLines& lines, const MATH::Matrix4& world, const float r
            kCircleSegments / 2, color);
     AddArc(lines, world, MATH::Vec3(0.f, -halfHeight, 0.f), radius, MATH::Vec3(0.f, 0.f, 1.f),
            MATH::Vec3(0.f, -1.f, 0.f), MATH::kPi,
+           kCircleSegments / 2, color);
+}
+
+void AddWireCircle(DebugLines& lines, const MATH::Matrix4& world, const float radius, const MATH::Vec3& color)
+{
+    AddArc(lines, world, MATH::Vec3(0.f, kGroundLift, 0.f), radius, MATH::Vec3(1.f, 0.f, 0.f),
+           MATH::Vec3(0.f, 0.f, 1.f), 2.f * MATH::kPi, kCircleSegments, color);
+}
+
+void AddWireRectangle(DebugLines& lines, const MATH::Matrix4& world, const MATH::Vec2& halfExtents,
+                      const MATH::Vec3& color)
+{
+    const MATH::Vec3 corners[4] = {
+        world * MATH::Vec3(halfExtents.x, kGroundLift, halfExtents.y),
+        world * MATH::Vec3(halfExtents.x, kGroundLift, -halfExtents.y),
+        world * MATH::Vec3(-halfExtents.x, kGroundLift, -halfExtents.y),
+        world * MATH::Vec3(-halfExtents.x, kGroundLift, halfExtents.y),
+    };
+    /* The last corner connects back to the first one */
+    for (int i = 0; i < 4; ++i)
+    {
+        AddLine(lines, corners[i], corners[(i + 1) % 4], color);
+    }
+}
+
+void AddWireCone(DebugLines& lines, const MATH::Matrix4& world, const float reach, const float halfAngleRadians,
+                 const MATH::Vec3& color)
+{
+    const float cosine = std::cos(halfAngleRadians);
+    const float sine = std::sin(halfAngleRadians);
+    constexpr MATH::Vec3 tip(0.f, kGroundLift, 0.f);
+    /* Directions of the two straight sides */
+    const MATH::Vec3 left(-sine, 0.f, cosine);
+    const MATH::Vec3 right(sine, 0.f, cosine);
+
+    AddLine(lines, world * tip, world * (tip + reach * left), color);
+    AddLine(lines, world * tip, world * (tip + reach * right), color);
+    /* The arc starts at the left side. The second axis is at a right angle to it, toward the right side */
+    AddArc(lines, world, tip, reach, left, MATH::Vec3(cosine, 0.f, sine), 2.f * halfAngleRadians,
            kCircleSegments / 2, color);
 }

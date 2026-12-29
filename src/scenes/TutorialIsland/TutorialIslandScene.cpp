@@ -1,7 +1,10 @@
 ﻿#include "scenes/TutorialIsland/TutorialIslandScene.h"
 
+#include <SDL3/SDL_scancode.h>
+
 #include "MMath.h"
 #include "core/AssetLoader.h"
+#include "core/InputState.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
@@ -9,6 +12,8 @@
 #include "game/systems/FollowCameraSystem.h"
 #include "game/systems/MovePlayersSystem.h"
 #include "physics/Components.h"
+#include "physics/systems/Collision2DPushOutSystem.h"
+#include "physics/systems/DrawCollidersSystem.h"
 #include "physics/systems/UpdatePositionSystem.h"
 #include "scenes/TutorialIsland/TutorialIslandLayout.h"
 
@@ -20,7 +25,7 @@ namespace
     /** Bytes in the world's slab. Each archetype takes at least one 16 KB chunk.*/
     constexpr std::size_t kWorldArenaBytes = 512 * 1024;
     /** Position where the players spawn on the arena */
-    constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(0.f, 0.0f, 0.f);
+    constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(5.f, 0.0f, 0.f);
     /** Speed of the player character */
     constexpr float kPlayerSpeed = 6.0f;
 }
@@ -116,11 +121,13 @@ void TutorialIslandScene::SetupSystems()
     systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<MovePlayersSystem>(world, kPlayerSpeed));
     systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
+    systems.Add(Phase::Fixed, std::make_unique<Collision2DPushOutSystem>(world));
     /* =============== Update =============== */
     systems.Add(Phase::Update, std::make_unique<ApplyLocalInputSystem>(world));
     systems.Add(Phase::Update, std::make_unique<FollowCameraSystem>(world));
     /* =============== Extract =============== */
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
+    drawColliders = systems.Add(Phase::Extract, std::make_unique<DrawCollidersSystem>(world));
 }
 
 void TutorialIslandScene::SpawnStartingEntities()
@@ -130,10 +137,24 @@ void TutorialIslandScene::SpawnStartingEntities()
     world.CreateEntity(
         transform,
         PreviousStepTransformComponent{.transform = transform},
+        PHYSICS::CircleColliderComponent{
+            .radius = 1.0f,
+        },
         PHYSICS::VelocityComponent{},
         playerRenderable,
         PlayerCommandComponent{},
         LocalPlayerTag{}
+    );
+    /* =============== Enemy Dummy =============== */
+    const TransformComponent dummyTransform{.position = MATH::Vec3(10.f, 0.0f, 5.f)};
+    world.CreateEntity(
+        dummyTransform,
+        PreviousStepTransformComponent{.transform = dummyTransform},
+        PHYSICS::VelocityComponent{},
+        PHYSICS::CircleColliderComponent{
+            .radius = 1.0f,
+        },
+        playerRenderable
     );
 }
 
@@ -171,6 +192,18 @@ void TutorialIslandScene::SpawnProps()
     }
 }
 
+void TutorialIslandScene::SpawnWalls()
+{
+    /* =============== Invisible Walls =============== */
+    for (const WallPlacement& wall : kSceneWalls)
+    {
+        world.CreateEntity(
+            TransformComponent{.position = wall.position, .orientation = wall.orientation},
+            PHYSICS::RectangleColliderComponent{.halfExtents = wall.halfExtents}
+        );
+    }
+}
+
 bool TutorialIslandScene::OnCreate(AssetLoader& assetLoader)
 {
     LoadAssets(assetLoader);
@@ -178,6 +211,7 @@ bool TutorialIslandScene::OnCreate(AssetLoader& assetLoader)
     SetupSystems();
     SpawnFloor();
     SpawnProps();
+    SpawnWalls();
     SpawnStartingEntities();
     return true;
 }
@@ -185,6 +219,10 @@ bool TutorialIslandScene::OnCreate(AssetLoader& assetLoader)
 void TutorialIslandScene::Update(float deltaTime, const InputState& input)
 {
     world.ResetFrameStats();
+    if (input.Pressed(SDL_SCANCODE_C))
+    {
+        systems.SetEnabled(drawColliders, !systems.IsEnabled(drawColliders));
+    }
 }
 
 void TutorialIslandScene::OnDestroy()

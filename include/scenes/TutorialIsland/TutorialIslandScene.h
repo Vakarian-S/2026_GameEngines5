@@ -52,6 +52,8 @@ private:
     void SpawnFloor();
     /** Generates environment props and puts them on the scene */
     void SpawnProps();
+    /** Puts an invisible wall around each group of props that blocks creatures */
+    void SpawnWalls();
 
 private:
     /* =============== Private Renderables =============== */

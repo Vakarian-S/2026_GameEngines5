@@ -22,4 +22,10 @@ private:
     Query cylinderColliderDrawables;
     /** Every entity with a TransformComponent and a CapsuleColliderComponent */
     Query capsuleColliderDrawables;
+    /** Every entity with a TransformComponent and a CircleColliderComponent */
+    Query circleColliderDrawables;
+    /** Every entity with a TransformComponent and a RectangleColliderComponent */
+    Query rectangleColliderDrawables;
+    /** Every entity with a TransformComponent and a ConeColliderComponent */
+    Query coneColliderDrawables;
 };

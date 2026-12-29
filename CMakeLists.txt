@@ -432,6 +432,8 @@ add_executable(PhysicsTests
         include/game/FigureEightPath.h
         src/game/PlayerCommand.cpp
         include/game/PlayerCommand.h
+        src/physics/Collision2D.cpp
+        include/physics/Collision2D.h
         src/physics/Collision3D.cpp
         include/physics/Collision3D.h
         include/physics/Quadratic.h

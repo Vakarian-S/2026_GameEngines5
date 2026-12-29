@@ -25,27 +25,32 @@ namespace
 DrawCollidersSystem::DrawCollidersSystem(World& world) :
     System("DrawColliders",
            COMPONENTS::MaskOf<
-           TransformComponent,
-           PHYSICS::BoxColliderComponent,
-           PHYSICS::SphereColliderComponent,
-           PHYSICS::CylinderColliderComponent,
-           PHYSICS::CapsuleColliderComponent,
-           PHYSICS::PickedComponent
+               TransformComponent,
+               PHYSICS::BoxColliderComponent,
+               PHYSICS::SphereColliderComponent,
+               PHYSICS::CylinderColliderComponent,
+               PHYSICS::CapsuleColliderComponent,
+               PHYSICS::PickedComponent
            >()
            , 0),
     boxColliderDrawables(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::BoxColliderComponent>()),
     sphereColliderDrawables(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::SphereColliderComponent>()),
     cylinderColliderDrawables(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::CylinderColliderComponent>()),
     capsuleColliderDrawables(
-        world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::CapsuleColliderComponent>())
+        world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::CapsuleColliderComponent>()),
+    circleColliderDrawables(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::CircleColliderComponent>()),
+    rectangleColliderDrawables(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::RectangleColliderComponent>()),
+    coneColliderDrawables(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::ConeColliderComponent>())
 {
 }
 
 void DrawCollidersSystem::Run(const SystemContext& context)
 {
-    assert(context.Get<DebugLinesTarget>().lines != nullptr && "DrawColliders runs in Extract, which hands it a debug lines list");
+    assert(
+        context.Get<DebugLinesTarget>().lines != nullptr &&
+        "DrawColliders runs in Extract, which hands it a debug lines list");
     DebugLines& debugLines = *context.Get<DebugLinesTarget>().lines;
-    
+
     boxColliderDrawables.ForEachChunk([&](const ChunkView chunk)
     {
         const TransformComponent* transforms = chunk.Column<TransformComponent>();
@@ -97,6 +102,46 @@ void DrawCollidersSystem::Run(const SystemContext& context)
             const MATH::Matrix4 modelMatrixTransform = ModelMatrix(transforms[row]);
             AddWireCapsule(debugLines, modelMatrixTransform, colliders[row].radius, colliders[row].halfHeight,
                            colour);
+        }
+    });
+
+    circleColliderDrawables.ForEachChunk([&](const ChunkView chunk)
+    {
+        const TransformComponent* transforms = chunk.Column<TransformComponent>();
+        const PHYSICS::CircleColliderComponent* colliders = chunk.Column<PHYSICS::CircleColliderComponent>();
+        const MATH::Vec3 colour = WireColour(chunk.Owner());
+        const uint32_t rows = chunk.Count();
+        for (uint32_t row = 0; row < rows; ++row)
+        {
+            const MATH::Matrix4 modelMatrixTransform = ModelMatrix(transforms[row]);
+            AddWireCircle(debugLines, modelMatrixTransform, colliders[row].radius, colour);
+        }
+    });
+
+    rectangleColliderDrawables.ForEachChunk([&](const ChunkView chunk)
+    {
+        const TransformComponent* transforms = chunk.Column<TransformComponent>();
+        const PHYSICS::RectangleColliderComponent* colliders = chunk.Column<PHYSICS::RectangleColliderComponent>();
+        const MATH::Vec3 colour = WireColour(chunk.Owner());
+        const uint32_t rows = chunk.Count();
+        for (uint32_t row = 0; row < rows; ++row)
+        {
+            const MATH::Matrix4 modelMatrixTransform = ModelMatrix(transforms[row]);
+            AddWireRectangle(debugLines, modelMatrixTransform, colliders[row].halfExtents, colour);
+        }
+    });
+
+    coneColliderDrawables.ForEachChunk([&](const ChunkView chunk)
+    {
+        const TransformComponent* transforms = chunk.Column<TransformComponent>();
+        const PHYSICS::ConeColliderComponent* colliders = chunk.Column<PHYSICS::ConeColliderComponent>();
+        const MATH::Vec3 colour = WireColour(chunk.Owner());
+        const uint32_t rows = chunk.Count();
+        for (uint32_t row = 0; row < rows; ++row)
+        {
+            const MATH::Matrix4 modelMatrixTransform = ModelMatrix(transforms[row]);
+            AddWireCone(debugLines, modelMatrixTransform, colliders[row].reach, colliders[row].halfAngleRadians,
+                        colour);
         }
     });
 }

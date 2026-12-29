@@ -52,4 +52,15 @@ namespace MATH
         const float smallerXY = vector.x < vector.y ? vector.x : vector.y;
         return smallerXY < vector.z ? smallerXY : vector.z;
     }
+
+    /**
+     * Returns the dot product between two Vec2s
+     * @param a First vector
+     * @param b Second vector
+     * @return The resulting float.
+     */
+    inline float Dot(const MATH::Vec2& a, const MATH::Vec2& b)
+    {
+        return a.x * b.x + a.y * b.y;
+    }
 }

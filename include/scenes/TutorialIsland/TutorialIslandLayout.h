@@ -30,6 +30,15 @@ struct PropPlacement
     MATH::Vec3 scale;
 };
 
+/** An invisible box that blocks creatures. Collision ignores its height, which only lifts its wire above the ground */
+struct WallPlacement
+{
+    MATH::Vec3 position;
+    MATH::Quaternion orientation;
+    /** Half the size of each side. x is along the local X axis, and y is along the local Z axis */
+    MATH::Vec2 halfExtents;
+};
+
 /** @return the orientation of a prop that stands upright, turned by degrees around the up axis */
 inline MATH::Quaternion Yaw(const float degrees)
 {
@@ -223,41 +232,39 @@ inline const PropPlacement kSceneProps[] = {
     {PropKind::PalmC, {-7.109f, 0.075f, -0.690f}, Yaw(311.6f), {1.024f, 1.024f, 1.024f}},
     {PropKind::PalmA, {-8.102f, 0.088f, -0.034f}, Yaw(110.7f), {0.942f, 0.942f, 0.942f}},
     {PropKind::PalmA, {-8.225f, 0.155f, -1.276f}, Yaw(65.1f), {0.944f, 0.944f, 0.944f}},
-    /* Ruins */
-    {PropKind::Column, {3.528f, -0.018f, -4.285f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Column, {-0.715f, -0.011f, -1.472f}, Yaw(74.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Column, {-3.001f, 0.002f, -3.011f}, Yaw(111.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Column, {-1.989f, -0.001f, -8.001f}, Yaw(185.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Column, {3.001f, -0.022f, -6.989f}, Yaw(259.0f), {1.000f, 1.000f, 1.000f}},
+    /* Ruins in the lagoon */
     {PropKind::Column, {3.500f, -1.050f, -15.200f}, Yaw(175.0f), {0.950f, 0.950f, 0.950f}},
     {PropKind::Column, {9.000f, -1.050f, -14.600f}, Yaw(450.0f), {1.050f, 1.050f, 1.050f}},
-    {PropKind::ColumnStump, {1.989f, -0.021f, -1.999f}, Yaw(37.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::ColumnStump, {-3.528f, -0.013f, -5.715f}, Yaw(148.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::ColumnStump, {0.715f, -0.012f, -8.528f}, Yaw(222.0f), {1.000f, 1.000f, 1.000f}},
     {PropKind::ColumnStump, {6.000f, -1.050f, -16.400f}, Yaw(300.0f), {1.300f, 1.300f, 1.300f}},
     {PropKind::ColumnStump, {11.500f, -0.976f, -16.000f}, Yaw(575.0f), {1.400f, 1.400f, 1.400f}},
-    {PropKind::ColumnDrum, {2.600f, -0.064f, 0.200f}, Yaw(35.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::ColumnDrum, {-4.800f, -0.093f, -8.200f}, Yaw(110.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::ColumnDrum, {9.400f, -0.049f, 5.200f}, Yaw(-20.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Obelisk, {0.000f, 0.014f, -5.000f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Obelisk, {16.400f, -0.002f, 5.400f}, Yaw(20.0f), {0.800f, 0.800f, 0.800f}},
-    {PropKind::Gate, {-1.600f, -0.045f, -12.200f}, Yaw(4.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Gate, {-10.800f, -0.009f, -5.000f}, Yaw(84.0f), {1.000f, 1.000f, 1.000f}},
+    /* Ruins around the open areas. Keep the centre clear, so there is space to fight */
+    {PropKind::Column, {-5.400f, -0.087f, -0.600f}, Yaw(74.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Column, {-7.600f, -0.067f, -10.200f}, Yaw(111.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Column, {2.000f, -0.204f, -10.800f}, Yaw(185.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Column, {8.900f, -0.012f, -6.900f}, Yaw(259.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::ColumnStump, {-1.500f, -0.144f, 1.500f}, Yaw(37.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::ColumnStump, {-4.300f, -0.077f, 1.300f}, Yaw(148.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::ColumnStump, {-9.600f, -0.016f, -2.100f}, Yaw(222.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::ColumnDrum, {-7.300f, -0.072f, 1.300f}, Yaw(20.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::ColumnDrum, {-6.100f, -0.119f, -10.400f}, Yaw(110.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::ColumnDrum, {8.100f, -0.103f, 8.600f}, Yaw(60.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Obelisk, {-13.000f, -0.033f, 8.600f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Obelisk, {16.400f, 0.000f, 5.400f}, Yaw(20.0f), {0.800f, 0.800f, 0.800f}},
+    {PropKind::Gate, {-2.000f, -0.051f, -12.200f}, Yaw(4.0f), {1.350f, 1.350f, 1.350f}},
+    {PropKind::Gate, {-10.800f, -0.011f, -5.000f}, Yaw(84.0f), {1.350f, 1.350f, 1.350f}},
     /* Braziers */
     {PropKind::Brazier, {11.200f, -0.034f, 9.600f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Brazier, {14.600f, -0.014f, 10.200f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Brazier, {2.000f, -0.021f, -2.000f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Brazier, {-2.200f, -0.001f, -8.200f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
-    {PropKind::Brazier, {-13.000f, -0.036f, 9.000f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Brazier, {14.600f, -0.013f, 10.200f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Brazier, {0.500f, -0.039f, -10.300f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Brazier, {-4.400f, -0.147f, -10.600f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
+    {PropKind::Brazier, {-10.600f, -0.125f, 11.000f}, Yaw(0.0f), {1.000f, 1.000f, 1.000f}},
     /* Rocks */
     {PropKind::Rock, {-8.732f, -0.194f, 10.224f}, Yaw(357.6f), {0.760f, 0.760f, 0.760f}},
     {PropKind::Rock, {-18.678f, 0.012f, -8.096f}, Yaw(289.1f), {0.905f, 0.905f, 0.905f}},
-    {PropKind::Rock, {3.796f, -0.026f, -6.047f}, Yaw(127.8f), {0.730f, 0.730f, 0.730f}},
     {PropKind::Rock, {14.568f, 0.007f, -6.367f}, Yaw(68.7f), {0.352f, 0.352f, 0.352f}},
     {PropKind::Rock, {-14.501f, -0.068f, 14.048f}, Yaw(224.9f), {0.944f, 0.944f, 0.944f}},
     {PropKind::Rock, {-17.222f, -0.005f, -5.359f}, Yaw(286.5f), {0.747f, 0.747f, 0.747f}},
     {PropKind::Rock, {-17.333f, -0.005f, -3.942f}, Yaw(229.5f), {0.763f, 0.763f, 0.763f}},
-    {PropKind::Rock, {-1.932f, -0.045f, -12.473f}, Yaw(347.7f), {0.630f, 0.630f, 0.630f}},
     {PropKind::Rock, {8.694f, -0.001f, 1.393f}, Yaw(29.0f), {0.492f, 0.492f, 0.492f}},
     {PropKind::Rock, {-17.479f, 0.396f, -12.369f}, Yaw(72.1f), {0.599f, 0.599f, 0.599f}},
     {PropKind::Rock, {-7.132f, -0.025f, -5.498f}, Yaw(294.1f), {0.363f, 0.363f, 0.363f}},
@@ -273,9 +280,6 @@ inline const PropPlacement kSceneProps[] = {
     {PropKind::Rock, {-19.893f, 0.093f, 13.318f}, Yaw(99.4f), {0.398f, 0.398f, 0.398f}},
     {PropKind::Rock, {-7.376f, -0.052f, -7.073f}, Yaw(260.6f), {0.353f, 0.353f, 0.353f}},
     {PropKind::Rock, {-10.799f, -0.044f, 15.859f}, Yaw(307.8f), {0.727f, 0.727f, 0.727f}},
-    {PropKind::Rock, {2.358f, -0.233f, -11.095f}, Yaw(315.0f), {0.806f, 0.806f, 0.806f}},
-    {PropKind::Rock, {-11.366f, -0.010f, -4.828f}, Yaw(119.2f), {0.387f, 0.387f, 0.387f}},
-    {PropKind::Rock, {-3.745f, -0.012f, -2.051f}, Yaw(103.3f), {0.581f, 0.581f, 0.581f}},
     {PropKind::Rock, {-6.705f, -0.023f, -4.927f}, Yaw(222.9f), {0.648f, 0.648f, 0.648f}},
     {PropKind::Rock, {-12.096f, -0.119f, 11.810f}, Yaw(184.7f), {0.625f, 0.625f, 0.625f}},
     {PropKind::Rock, {8.534f, -0.115f, 10.086f}, Yaw(305.7f), {0.837f, 0.837f, 0.837f}},
@@ -354,4 +358,87 @@ inline const PropPlacement kSceneProps[] = {
     {PropKind::Fern, {-9.690f, 0.226f, -11.340f}, Yaw(35.5f), {0.795f, 0.795f, 0.795f}},
     {PropKind::Fern, {17.885f, 0.133f, 21.751f}, Yaw(306.1f), {0.702f, 0.702f, 0.702f}},
     {PropKind::Fern, {-4.772f, -0.018f, -19.213f}, Yaw(324.2f), {1.192f, 1.192f, 1.192f}},
+};
+
+/** All the invisible walls of the island. The small rocks and the ferns have none, so creatures walk over them */
+inline const WallPlacement kSceneWalls[] = {
+    /* Ruins. The lagoon walls cover the ones in the water */
+    {{-5.400f, 0.000f, -0.600f}, Yaw(74.0f), {0.570f, 0.570f}},
+    {{-7.600f, 0.000f, -10.200f}, Yaw(111.0f), {0.570f, 0.570f}},
+    {{2.000f, 0.000f, -10.800f}, Yaw(185.0f), {0.570f, 0.570f}},
+    {{8.900f, 0.020f, -6.900f}, Yaw(259.0f), {0.570f, 0.570f}},
+    {{-1.500f, 0.000f, 1.500f}, Yaw(37.0f), {0.590f, 0.580f}},
+    {{-4.300f, 0.010f, 1.300f}, Yaw(148.0f), {0.590f, 0.580f}},
+    {{-9.600f, 0.063f, -2.100f}, Yaw(222.0f), {0.590f, 0.580f}},
+    {{-7.300f, 0.000f, 1.300f}, Yaw(20.0f), {0.900f, 0.390f}},
+    {{-6.100f, 0.000f, -10.400f}, Yaw(110.0f), {0.900f, 0.390f}},
+    {{8.100f, 0.000f, 8.600f}, Yaw(60.0f), {0.900f, 0.390f}},
+    {{-13.000f, 0.000f, 8.600f}, Yaw(0.0f), {0.970f, 0.960f}},
+    {{16.400f, 0.057f, 5.400f}, Yaw(20.0f), {0.776f, 0.768f}},
+    {{-4.083f, 0.000f, -12.054f}, Yaw(4.0f), {0.776f, 0.769f}},
+    {{0.083f, 0.000f, -12.346f}, Yaw(4.0f), {0.776f, 0.769f}},
+    {{-11.018f, 0.000f, -2.923f}, Yaw(84.0f), {0.776f, 0.769f}},
+    {{-10.582f, 0.000f, -7.077f}, Yaw(84.0f), {0.776f, 0.769f}},
+    /* Braziers */
+    {{11.200f, 0.000f, 9.600f}, Yaw(0.0f), {0.420f, 0.410f}},
+    {{14.600f, 0.000f, 10.200f}, Yaw(0.0f), {0.420f, 0.410f}},
+    {{0.500f, 0.000f, -10.300f}, Yaw(0.0f), {0.420f, 0.410f}},
+    {{-4.400f, 0.000f, -10.600f}, Yaw(0.0f), {0.420f, 0.410f}},
+    {{-10.600f, 0.000f, 11.000f}, Yaw(0.0f), {0.420f, 0.410f}},
+    /* Lagoon */
+    {{5.700f, 0.000f, -14.750f}, Yaw(0.0f), {4.500f, 2.850f}},
+    {{11.600f, 0.136f, -16.750f}, Yaw(0.0f), {1.400f, 3.350f}},
+    {{7.850f, 0.000f, -18.350f}, Yaw(0.0f), {2.350f, 0.750f}},
+    {{0.500f, 0.000f, -14.150f}, Yaw(0.0f), {0.700f, 1.350f}},
+    /* Palms, north-west */
+    {{-14.450f, 0.488f, -12.300f}, Yaw(0.0f), {4.850f, 3.200f}},
+    {{-20.200f, 0.214f, -13.600f}, Yaw(0.0f), {0.900f, 0.500f}},
+    {{-8.350f, 0.224f, -12.900f}, Yaw(0.0f), {1.250f, 1.000f}},
+    {{-10.750f, 0.032f, -8.450f}, Yaw(0.0f), {0.650f, 0.650f}},
+    /* Palms, north */
+    {{-8.250f, 0.263f, -20.400f}, Yaw(0.0f), {4.750f, 2.400f}},
+    {{-14.950f, 0.205f, -20.450f}, Yaw(0.0f), {1.950f, 1.250f}},
+    {{-1.500f, 0.220f, -21.800f}, Yaw(0.0f), {2.000f, 1.000f}},
+    {{5.150f, 0.359f, -21.200f}, Yaw(0.0f), {1.950f, 1.600f}},
+    {{1.850f, 0.226f, -21.750f}, Yaw(0.0f), {1.350f, 1.050f}},
+    {{13.450f, 0.306f, -21.450f}, Yaw(0.0f), {4.250f, 1.350f}},
+    /* Palms, north-east */
+    {{19.350f, 0.370f, -12.100f}, Yaw(0.0f), {2.850f, 1.400f}},
+    {{20.350f, 0.272f, -8.300f}, Yaw(0.0f), {2.450f, 2.400f}},
+    {{17.450f, 0.127f, -7.200f}, Yaw(0.0f), {0.450f, 0.500f}},
+    /* Palms, east */
+    {{19.650f, 0.168f, -0.525f}, Yaw(0.0f), {3.250f, 2.275f}},
+    {{20.850f, 0.052f, 2.275f}, Yaw(0.0f), {1.150f, 0.525f}},
+    {{15.350f, 0.185f, -0.300f}, Yaw(0.0f), {1.050f, 1.300f}},
+    {{15.950f, 0.147f, 2.850f}, Yaw(0.0f), {0.450f, 1.850f}},
+    /* Palms, south-east */
+    {{18.600f, 0.341f, 14.450f}, Yaw(0.0f), {1.800f, 0.750f}},
+    {{19.350f, 0.356f, 16.450f}, Yaw(0.0f), {3.550f, 1.250f}},
+    {{15.200f, 0.083f, 17.500f}, Yaw(0.0f), {0.600f, 0.500f}},
+    {{19.800f, 0.342f, 18.950f}, Yaw(0.0f), {3.400f, 1.250f}},
+    {{19.850f, 0.325f, 21.100f}, Yaw(0.0f), {2.350f, 0.900f}},
+    /* Palms, south */
+    {{-5.350f, 0.460f, 19.100f}, Yaw(0.0f), {2.150f, 2.300f}},
+    {{-8.250f, 0.298f, 19.500f}, Yaw(0.0f), {0.750f, 0.500f}},
+    {{-2.950f, 0.169f, 19.700f}, Yaw(0.0f), {0.250f, 0.500f}},
+    /* Palms, south-west */
+    {{-18.950f, 0.307f, 15.750f}, Yaw(0.0f), {1.950f, 1.450f}},
+    {{-18.150f, 0.214f, 13.550f}, Yaw(0.0f), {0.550f, 0.750f}},
+    {{-21.600f, 0.298f, 15.000f}, Yaw(0.0f), {0.700f, 0.500f}},
+    {{-20.150f, 0.271f, 18.250f}, Yaw(0.0f), {1.350f, 1.050f}},
+    /* Palms, west */
+    {{-19.750f, 0.232f, 0.600f}, Yaw(0.0f), {1.150f, 1.000f}},
+    {{-20.350f, 0.255f, 3.600f}, Yaw(0.0f), {1.850f, 2.000f}},
+    {{-17.750f, 0.155f, 3.800f}, Yaw(0.0f), {0.750f, 0.800f}},
+    {{-20.500f, 0.116f, 6.450f}, Yaw(0.0f), {0.500f, 0.850f}},
+    /* Palms, middle */
+    {{-4.600f, 0.206f, 4.900f}, Yaw(0.0f), {4.700f, 3.000f}},
+    {{-9.900f, 0.124f, 4.550f}, Yaw(0.0f), {0.600f, 1.550f}},
+    {{1.000f, 0.029f, 6.000f}, Yaw(0.0f), {0.900f, 1.200f}},
+    {{3.050f, 0.238f, 12.200f}, Yaw(0.0f), {2.250f, 5.000f}},
+    {{6.200f, 0.120f, 8.700f}, Yaw(0.0f), {0.900f, 1.600f}},
+    {{6.000f, 0.084f, 13.200f}, Yaw(0.0f), {0.700f, 0.500f}},
+    /* Palms, the two small groups */
+    {{6.250f, 0.050f, -8.000f}, Yaw(0.0f), {1.550f, 1.100f}},
+    {{-7.650f, 0.138f, -0.600f}, Yaw(0.0f), {1.050f, 1.100f}},
 };

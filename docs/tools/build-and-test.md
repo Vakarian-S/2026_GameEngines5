@@ -1,6 +1,6 @@
 # Build and test
 
-**Last updated:** 2026-12-27.
+**Last updated:** 2026-12-28.
 
 How the repository is laid out, how to build it, how to run its checks, and how to run the game from
 a script. Taking MemoryMonitor into another project is in tools/memory-monitor.md.
@@ -16,8 +16,8 @@ Fourteen programs and one library.
 | `MemoryMonitorTests` | program | `tests/MemoryMonitorTests.cpp`, the monitor's checks |
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
-| `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
-| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, and the dangle systems. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. x64 only |
+| `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, the 2D collision shapes, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
+| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. x64 only |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
@@ -156,16 +156,20 @@ the `0xDD` fill only exists in Debug.
 `PhysicsTests` compiles the `PHYSICS` math files, plus `game/FigureEightPath.cpp` and
 `game/PlayerCommand.cpp`, and links `MathLibrary`, with no ECS systems, SDL or Vulkan, so it builds
 for Win32 too. A `game` function that needs `InputState`, such as `HeldActionsFromInput`, stays out,
-because `InputState.h` includes SDL. It runs 279 checks in every configuration (2026-12-23): the ray,
+because `InputState.h` includes SDL. It runs 325 checks in every configuration (2026-12-28): the ray,
 `SolveQuadratic` (including a touching root that float rounding pushes below 0), ray against
 sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the forces, drag, position,
 orientation, inertia per shape, grip, the spin limit and `MouseConstraint`, and from the non-uniform
 scale work the per-component math in `math/VectorMath.h`, a box scaled on one axis, per-axis
-inertia and `NormalMatrix`. Floats are compared with `Near`, within `1e-4`.
+inertia and `NormalMatrix`. The 2D collision adds `ToPlane`, `Overlap` and `FindPushOut` for circles,
+rectangles and cones, with a grid of spots per pair that checks the push is exactly long enough,
+and two light touches that only a true arc finds. Floats are compared with `Near`, within `1e-4`.
 
 `PhysicsSystemTests` runs the physics systems through a `SystemRegistry`, with the mouse set by hand in
-`InputState`. It needs SDL's headers, so it is x64 only, but it opens no window. It runs 70 checks in
-both configurations (2026-12-27). Its last case creates the real `PhysicsScene`, picks the six shapes in
+`InputState`. It needs SDL's headers, so it is x64 only, but it opens no window. It runs 86 checks in
+both configurations (2026-12-28). The 2D push-out cases include a walk around the tutorial island: it
+loads the real `kSceneWalls` table, so a wall that blocks a gate or a plaza fails the test. Another case sends a creature into the gap
+between a round wall and a standing creature, which fails when the walls are not checked last. Its last case creates the real `PhysicsScene`, picks the six shapes in
 all 720 orders, and prints the arena's peak: 137,312 bytes in Debug and 136,464 in Release. The peak is
 8 chunks of 16 KB plus about 6 KB. The case fails when an allocation falls back to the heap, so it also
 checks `kWorldArenaBytes` after a shape is added to the scene. A new system in `PhysicsScene` must join

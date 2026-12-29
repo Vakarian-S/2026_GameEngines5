@@ -2,6 +2,8 @@
  * Tests for the physics systems: PickBodiesSystem, the systems that draw the pick ray, the grab line and the
  * colliders, and the systems that dangle a held body. PhysicsTests covers the math they call.
  *
+ * Also the 2d push-out system, with a walk around the tutorial island's real walls.
+ *
  * The last case runs the real PhysicsScene with a fake asset loader and prints what its World's arena needs.
  *
  * InputState.h includes SDL, so this target builds on x64 only. It opens no window and needs no GPU.
@@ -39,11 +41,13 @@
 #include "ecs/SystemRegistry.h"
 #include "ecs/World.h"
 #include "net/SnapshotInterpolationClock.h"
+#include "physics/Collision2D.h"
 #include "physics/Components.h"
 #include "physics/Ray.h"
 #include "physics/RigidBody.h"
 #include "physics/systems/ApplyForcesSystem.h"
 #include "physics/systems/ApplyMouseConstraintSystem.h"
+#include "physics/systems/Collision2DPushOutSystem.h"
 #include "physics/systems/DrawCollidersSystem.h"
 #include "physics/systems/DrawGrabLineSystem.h"
 #include "physics/systems/DrawPickRaySystem.h"
@@ -51,6 +55,7 @@
 #include "physics/systems/UpdateOrientationSystem.h"
 #include "physics/systems/UpdatePositionSystem.h"
 #include "scenes/PhysicsScene.h"
+#include "scenes/TutorialIsland/TutorialIslandLayout.h"
 
 namespace
 {
@@ -225,6 +230,62 @@ namespace
             drawing.RunPhase(Phase::Extract, kStep);
             world.GetResources().Set<DebugLinesTarget>({});
             return {lines.begin(), lines.end()};
+        }
+    };
+
+    /** A World where bodies move on the ground and block each other, in TutorialIslandScene's order */
+    struct GroundWorld
+    {
+        World world{WorldConfig{128, 1024 * 1024}};
+        SystemRegistry systems{world};
+
+        GroundWorld()
+        {
+            systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
+            systems.Add(Phase::Fixed, std::make_unique<Collision2DPushOutSystem>(world));
+        }
+
+        /** Creates a body with this 2d collider that walks at this velocity */
+        template <typename Collider>
+        Entity Walker(const MATH::Vec3& position, const MATH::Vec3& velocity, const Collider& collider)
+        {
+            return world.CreateEntity(TransformComponent{.position = position},
+                                      PHYSICS::VelocityComponent{.metresPerSecond = velocity}, collider);
+        }
+
+        /** Creates a wall. It has no velocity component, so it can never move */
+        Entity Wall(const WallPlacement& wall)
+        {
+            return world.CreateEntity(TransformComponent{.position = wall.position, .orientation = wall.orientation},
+                                      PHYSICS::RectangleColliderComponent{.halfExtents = wall.halfExtents});
+        }
+
+        /** Runs the Fixed phase this many times */
+        void FixedSteps(const int count)
+        {
+            for (int i = 0; i < count; ++i) systems.RunPhase(Phase::Fixed, kStep);
+        }
+
+        MATH::Vec3 Position(const Entity entity) { return world.GetComponent<TransformComponent>(entity)->position; }
+
+        /**
+         * Walks an entity in a straight line at the player's speed
+         * @return true when it gets within 0.15 m of the target before the time runs out
+         */
+        bool WalkTo(const Entity entity, const float x, const float z)
+        {
+            constexpr float kSpeed = 6.0f;
+            constexpr int kMaxSteps = 600;
+            for (int step = 0; step < kMaxSteps; ++step)
+            {
+                const MATH::Vec3 position = Position(entity);
+                const MATH::Vec3 offset(x - position.x, 0.0f, z - position.z);
+                const float distance = MATH::VMath::mag(offset);
+                if (distance < 0.15f) return true;
+                world.GetComponent<PHYSICS::VelocityComponent>(entity)->metresPerSecond = offset * (kSpeed / distance);
+                FixedSteps(1);
+            }
+            return false;
         }
     };
 
@@ -627,6 +688,133 @@ int main()
         test.Update(NoButtons(nearTop));
         test.FixedSteps(60);
         Check("1 s after the release the box has fallen more than 3 m", test.Position(box).y < dropHeight - 3.0f);
+    }
+
+    /* =============== 2d collision =============== */
+
+    std::cout << "\nTEST CASE: a creature that walks into another one stops, and the other one never moves\n";
+    {
+        const PHYSICS::CircleColliderComponent circle{.radius = 1.0f};
+        const MATH::Vec3 still(0.0f, 0.0f, 0.0f);
+
+        GroundWorld test;
+        const Entity player = test.Walker(MATH::Vec3(-4.0f, 2.0f, 0.0f), MATH::Vec3(6.0f, 0.0f, 0.0f), circle);
+        const Entity dummy = test.Walker(still, still, circle);
+        test.FixedSteps(120);
+        Check("the player stops where the circles touch, at the same height",
+              Near(test.Position(player), MATH::Vec3(-2.0f, 2.0f, 0.0f)));
+        Check("the dummy is still at the start", MATH::VMath::mag(test.Position(dummy)) == 0.0f);
+
+        /* The system lists circles before rectangles, so here the walker is the second body of the pair */
+        GroundWorld swapped;
+        const Entity box = swapped.Walker(MATH::Vec3(-4.0f, 0.0f, 0.0f), MATH::Vec3(6.0f, 0.0f, 0.0f),
+                                          PHYSICS::RectangleColliderComponent{.halfExtents = MATH::Vec2(0.5f, 0.5f)});
+        const Entity standing = swapped.Walker(still, still, circle);
+        swapped.FixedSteps(120);
+        Check("a rectangle that walks into a circle stops too",
+              Near(swapped.Position(box), MATH::Vec3(-1.5f, 0.0f, 0.0f)) &&
+              MATH::VMath::mag(swapped.Position(standing)) == 0.0f);
+
+        GroundWorld meeting;
+        const Entity left = meeting.Walker(MATH::Vec3(-3.0f, 0.0f, 0.0f), MATH::Vec3(6.0f, 0.0f, 0.0f), circle);
+        const Entity right = meeting.Walker(MATH::Vec3(3.0f, 0.0f, 0.0f), MATH::Vec3(-6.0f, 0.0f, 0.0f), circle);
+        meeting.FixedSteps(120);
+        Check("two that walk at the same speed meet in the middle",
+              Near(meeting.Position(left).x, -1.0f) && Near(meeting.Position(right).x, 1.0f));
+    }
+
+    std::cout << "\nTEST CASE: a creature slides along a wall\n";
+    {
+        const PHYSICS::CircleColliderComponent circle{.radius = 1.0f};
+        GroundWorld test;
+        const Entity wall = test.Wall({.halfExtents = MATH::Vec2(8.0f, 0.5f)});
+        const Entity player = test.Walker(MATH::Vec3(-3.0f, 0.0f, -4.0f), MATH::Vec3(3.0f, 0.0f, 3.0f), circle);
+        test.FixedSteps(120);
+        Check("it stops at the wall, and keeps its whole speed along it",
+              Near(test.Position(player), MATH::Vec3(3.0f, 0.0f, -1.5f)));
+        Check("the wall never moves", MATH::VMath::mag(test.Position(wall)) == 0.0f);
+
+        /* Only the order rectangle, cone has a FindPushOut, so the system swaps this pair and flips the push */
+        GroundWorld swapped;
+        swapped.Wall({.halfExtents = MATH::Vec2(8.0f, 0.5f)});
+        const Entity cone = swapped.Walker(MATH::Vec3(0.0f, 0.0f, -4.0f), MATH::Vec3(0.0f, 0.0f, 3.0f),
+                                           PHYSICS::ConeColliderComponent{.reach = 1.0f, .halfAngleRadians = 0.8f});
+        swapped.FixedSteps(120);
+        Check("a cone that walks into the wall stops at its arc",
+              Near(swapped.Position(cone), MATH::Vec3(0.0f, 0.0f, -1.5f)));
+
+        /* Twelve walkers push toward the same wall, so the ones behind press on the ones in front */
+        GroundWorld crowd;
+        crowd.Wall({.halfExtents = MATH::Vec2(8.0f, 0.5f)});
+        std::vector<Entity> walkers;
+        for (int i = 0; i < 12; ++i)
+        {
+            const MATH::Vec3 start(2.1f * static_cast<float>(i % 4) - 3.0f, 0.0f, -3.0f - 2.1f * static_cast<float>(i / 4));
+            walkers.push_back(crowd.Walker(start, MATH::Vec3(0.0f, 0.0f, 6.0f), circle));
+        }
+        bool outside = true;
+        for (int step = 0; step < 120; ++step)
+        {
+            crowd.FixedSteps(1);
+            for (const Entity walker : walkers) outside = outside && crowd.Position(walker).z < -1.5f + kTolerance;
+        }
+        Check("a crowd never pushes anyone into the wall", outside);
+    }
+
+    std::cout << "\nTEST CASE: a wall of any shape stops a creature, also in the gap next to a standing one\n";
+    {
+        /* A round wall, a creature that stands beside it, and one that walks into the gap between them. The wall must
+         * be the last check, or the standing creature pushes the walker into it */
+        const PHYSICS::CircleColliderComponent roundWall{.radius = 3.0f};
+        const PHYSICS::RectangleColliderComponent box{.halfExtents = MATH::Vec2(0.5f, 0.5f)};
+        float deepest = 0.0f;
+        bool standingStayed = true;
+        for (int spot = 0; spot < 12; ++spot)
+        {
+            for (int lane = 0; lane < 12; ++lane)
+            {
+                GroundWorld test;
+                test.world.CreateEntity(TransformComponent{}, roundWall);
+                const MATH::Vec3 beside(1.6f + 0.15f * static_cast<float>(spot), 0.0f, -3.6f);
+                const Entity standing = test.Walker(beside, MATH::Vec3(0.0f, 0.0f, 0.0f), box);
+                const Entity walker = test.Walker(MATH::Vec3(0.2f * static_cast<float>(lane), 0.0f, -7.0f),
+                                                  MATH::Vec3(0.0f, 0.0f, 6.0f), box);
+                test.FixedSteps(120);
+
+                const TransformComponent end{.position = test.Position(walker)};
+                const MATH::Vec2 push = PHYSICS::FindPushOut(TransformComponent{}, roundWall, end, box);
+                deepest = std::max(deepest, MATH::VMath::mag(push));
+                standingStayed = standingStayed && Near(test.Position(standing), beside);
+            }
+        }
+        Check("the walker never ends up inside the round wall", deepest < kTolerance);
+        Check("the standing creature never moves", standingStayed);
+    }
+
+    std::cout << "\nTEST CASE: the player can walk around the tutorial island\n";
+    {
+        /* The same circle as the player in TutorialIslandScene */
+        const PHYSICS::CircleColliderComponent circle{.radius = 1.0f};
+        const MATH::Vec3 spawn(5.0f, 0.0f, 0.0f);
+        GroundWorld test;
+        for (const WallPlacement& wall : kSceneWalls) test.Wall(wall);
+        const Entity player = test.Walker(spawn, MATH::Vec3(0.0f, 0.0f, 0.0f), circle);
+
+        test.FixedSteps(1);
+        Check("no wall covers the player's start", Near(test.Position(player), spawn));
+        Check("it walks through the north gate to the cove",
+              test.WalkTo(player, -2.0f, -9.0f) && test.WalkTo(player, -2.2f, -15.0f));
+        Check("it walks back and through the west gate",
+              test.WalkTo(player, -2.0f, -9.0f) && test.WalkTo(player, -5.0f, -5.0f) &&
+              test.WalkTo(player, -14.0f, -5.3f));
+        Check("it walks past the west plaza to the south",
+              test.WalkTo(player, -14.5f, 3.0f) && test.WalkTo(player, -12.0f, 5.5f) &&
+              test.WalkTo(player, -10.0f, 8.6f) && test.WalkTo(player, -6.0f, 12.5f) &&
+              test.WalkTo(player, -1.5f, 12.0f) && test.WalkTo(player, -1.0f, 19.5f));
+        Check("it walks up to the east plaza and back to the start",
+              test.WalkTo(player, 10.0f, 19.0f) && test.WalkTo(player, 10.2f, 12.0f) &&
+              test.WalkTo(player, 13.0f, 7.5f) && test.WalkTo(player, spawn.x, spawn.z));
+        Check("the lagoon stops it", !test.WalkTo(player, 6.0f, -14.0f));
     }
 
     /* =============== PhysicsScene =============== */
