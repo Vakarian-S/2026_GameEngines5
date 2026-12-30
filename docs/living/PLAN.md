@@ -13,7 +13,7 @@ The numbers and decisions come from the `prototype/animation` branch, unless a l
 
 | # | epic | half | done when | stage |
 |---|---|---|---|---|
-| E1 | Walk and aim | attack | the player walks one way, aims another way, and walks backward slower | designed |
+| E1 | Walk and aim | attack | the player walks one way, aims another way, and walks backward slower | done, `54082af` |
 | E2 | 2D collision | attack | characters block each other and slide along invisible walls | done, `0384e94` |
 | E3 | Abilities and damage areas | attack | one function answers "who is inside this shape?", and the attack tests pass with no model loaded | outline |
 | E4 | Load a character | animation | the brute stands on the island in its rest pose | outline |
