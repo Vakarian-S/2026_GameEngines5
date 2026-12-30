@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last updated:** 2026-12-27.
+**Last updated:** 2026-12-30.
 
 ## Contents
 
@@ -20,6 +20,7 @@
   - [Frustum culling and transforms](#frustum-culling-and-transforms)
   - [Basic shapes](#basic-shapes)
   - [Model import settings](#model-import-settings)
+  - [Model optimizations](#model-optimizations)
   - [After ray query shadows](#after-ray-query-shadows)
   - [After the skybox](#after-the-skybox)
   - [ImGui debug UI](#imgui-debug-ui)
@@ -222,6 +223,20 @@ use centred unit meshes.
 | 2 | An import scale: a known unit factor per file (centimetres to metres is 0.01), or fit to a size from the bounding box | Keeps `TransformComponent.scale = (1, 1, 1)` meaning "the size the model is meant to be", so collider numbers are plain metres and scale stays free for gameplay. A uniform scale cannot deform the mesh: positions are multiplied by one number, and normals, UVs and indices do not change |
 | 3 | Recentre: subtract the bounding box centre from every vertex | The engine can measure where the origin sits but cannot know whether it was meant: a character's origin at the feet lets it stand at y = 0, and a door's sits on its hinge. So recentring is a choice made per model, never automatic. Where the origin is meant, the alternative is an offset on the collider, which Unity's colliders have as `center` and step 4a left out |
 | 4 | The facing fix: turn a model that faces -Z to +Z at load | Every character's front is +Z. `puckbot_full.obj` faced -Z, and a script had to turn the file by 180 degrees |
+
+### Model optimizations
+
+From E4's design talk, 2026-12-30. Characters already load from a binary file, `.vknmodel`. The sizes come from a throwaway
+script that read the 24 files in `assets/meshes/` and the brute, `wolf_lizard_06_brute.vknmodel`. Nobody has measured how
+long a load takes, so print the load time of each file before starting a row.
+
+| # | builds | why |
+|---|---|---|
+| 1 | BC7 for the textures of models. The converter writes them, and the GPU reads them directly | A 2048 texture drops from 16.8 MB to 4.2 MB on the GPU. For all 30 characters, that is 503 MB down to 126 MB (arithmetic, without mipmaps). It also skips decoding the JPEG. Start when many characters load at once. The PNG in the art handoff is the better source than the JPEG in the GLB. "After the skybox", row 2 does the same for the skies |
+| 2 | A joint that stands still in a clip stores one key | The brute's clips drop from 744 KB to 343 KB with no loss. In its 14 clips, 499 of the 518 position tracks and 137 of the 518 rotation tracks never change. A small change to the converter and the loader, and it needs a new format version |
+| 3 | Rotations with 16 bits per number | With row 2, the brute's clips drop to about 181 KB, with a small loss of precision. Only with hundreds of clips |
+| 4 | OBJ meshes converted to a binary file | The 24 OBJ files hold 88 MB of text, and 24 MB as raw vertices and indices. The engine also stops parsing text and searching for equal vertices at each start. Two statues, `athena.obj` and `eirene.obj`, make up 84 of the 88 MB, so the tutorial island gains little. Start when a measured load is too slow |
+| 5 | Loading on another thread | The game keeps drawing while the files load. Start when a scene switch freezes for too long |
 
 ### After ray query shadows
 

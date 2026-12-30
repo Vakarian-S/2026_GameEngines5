@@ -16,16 +16,16 @@ The numbers and decisions come from the `prototype/animation` branch, unless a l
 | E1 | Walk and aim | attack | the player walks one way, aims another way, and walks backward slower | done, `54082af` |
 | E2 | 2D collision | attack | characters block each other and slide along invisible walls | done, `0384e94` |
 | E3 | Abilities and damage areas | attack | one function answers "who is inside this shape?", and the attack tests pass with no model loaded | outline |
-| E4 | Load a character | animation | the brute stands on the island in its rest pose | outline |
-| E5 | Play clips | animation | tests pass for sampling, blending and two layers | outline |
-| E6 | Bend the mesh on the GPU | animation | the brute runs on screen, and its shadow follows | outline |
+x`| E4 | Load a character | animation | the brute stands on the island in its rest pose | designed |
+| E5 | Play idle on screen | animation | the brute plays its idle clip on the island, and its shadow follows | outline |
+| E6 | Play the other clips | animation | tests pass for blending and two layers, and the brute runs on screen | outline |
 | E7 | Show the attack | both | the clips follow the attack's clock, and the waist twists | outline |
 | E8 | Hold a weapon | animation | a weapon follows the hand joint | outline |
 | E9 | 2D spatial partitioning | scale | E3's function gives the same answers and costs less | outline |
 | E10 | On-hit effects | animation | a character that gets hit flashes, squashes and freezes its pose, and your camera shakes a little when you get hit | designed |
 
 E3 needs E1, because an attack needs to know where the character faces. E4, E5 and E6 go in that order, and
-they can start at any time. E7 needs E3 and E6. E8 needs E6. E9 waits until a profile of a real fight asks
+they can start at any time. E7 needs E3 and E6. E8 needs E5. E9 waits until a profile of a real fight asks
 for it. In E10, the shader part of the flash can start now, the freeze needs E7, and the rest needs E3.
 
 | stage | meaning |
@@ -217,35 +217,103 @@ a model.
 
 **The problem.** The engine loads only OBJ files, and OBJ cannot store a skeleton or clips.
 
-**Settled**
+| task | title |
+|---|---|
+| E4.1 | Pass the real vertex count to the shadow structure |
+| E4.2 | Convert a GLB to `.vknmodel` |
+| E4.3 | Read a `.vknmodel` into memory |
+| E4.4 | Turn a path into handles |
+| E4.5 | Draw one mesh with several materials |
+| E4.6 | Put the brute on the island |
 
-- Load GLB with `cgltf`, over a converter, because a file from Blender then goes into the game with no extra
-  step. The prototype's converter works and is the fallback.
-- Fix `Mesh` in `AssetStore.cpp` first. It casts the vertex count to `uint_fast8_t`, which holds 255 at most,
-  so every bigger mesh gives its shadow structure a wrong count.
+The design page loads the brute from this format, and it can break the file to show each error:
+https://claude.ai/artifact/ShsJaeZr4DXTQjppyGZeXR
 
-**Open**
+### E4.1. Pass the real vertex count to the shadow structure
 
-- Nobody has loaded a GLB in the engine yet, so `cgltf` is untested here.
+`Mesh` in `AssetStore.cpp` casts the vertex count to `uint_fast8_t`, which holds 255 at most. The brute's 3,472
+vertices become 144. Every bigger mesh gives its shadow structure a wrong count.
 
-## E5. Play clips
+### E4.2. Convert a GLB to `.vknmodel`
 
-**The problem.** Nothing in the engine plays a clip, blends two clips or poses a skeleton.
+`scripts/convert-models.py` turns each GLB in `models/` into a `.vknmodel` and a texture in `assets/models/`. The top of
+the script describes the layout.
+
+- **Chose a converter over `cgltf` in the engine,** because the prototype's converter already worked, the engine needs no
+  new library, and a file with an unsupported feature stops before the game sees it. The cost is one command after each
+  export. Daily exports from Blender would overturn this.
+- **Chose a list of parts over the prototype's two fixed materials,** because the stage 10 characters have a third
+  material, "glow". A part is a name, a colour and a range of indices.
+- **Chose a version number in the header over none,** because an old file would load as garbage after a format change.
+- **Chose to keep the GLB in git, outside `assets/`,** because CMake copies all of `assets/` next to the game. With the
+  GLB in git, `--check` can convert again and find an old result.
+- **Chose the JPEG inside the GLB over the separate PNG,** because one source file cannot disagree with itself, and it is
+  a third of the size. The PNG is the better source once textures get compressed for the GPU.
+
+### E4.3. Read a `.vknmodel` into memory
+
+`LoadModelFile` in `core/ModelFile.h` takes a full path and returns the vertices, the weights, the indices, the parts, the
+texture name, the skeleton and the clips. It uses no GPU and no SDL, so a test runs it on Win32 too. It throws when the
+file is not a `.vknmodel`, has another version, ends too early, has bytes left over, or names a vertex or a joint that
+does not exist.
+
+- **Chose to load the skeleton, the weights and the clips now over only the mesh,** because the prototype proved their
+  shape. The cost: a wrong clip can hide until E5 plays it.
+- The loader compares each count with the bytes that are left before it uses the count. It divides, because a
+  multiplication can overflow on Win32.
+- `Vertex` lives in `vulkan/`, and `core` may not include it. The loader has its own 32-byte vertex, and a
+  `static_assert` in the store compares the two.
+
+### E4.4. Turn a path into handles
+
+`AssetLoader::CreateModel(path)` calls `LoadModelFile` and creates the mesh, the texture and one material per part. It
+returns a `ModelRenderableComponent`, and a shared pointer to the skeleton and the clips. `NullAssetLoader` returns empty
+values, so a server never opens the file.
+
+- **Chose one call over a call per handle,** because the file already names its texture and its colours.
+- **Chose one shared copy of the skeleton and the clips over a copy per World,** because nothing changes them after the
+  load, like a mesh.
+- The store caches models by path. Scenes load again on each switch, so without the cache each switch would add another
+  brute to GPU memory.
+- A part with no texture throws, because the engine has no glow yet.
+
+### E4.5. Draw one mesh with several materials
+
+`ModelRenderableComponent` holds the mesh handle and up to 3 parts. `DrawModelsSystem` adds one `DrawItem` per part.
+`DrawItem` gets a first index and an index count, and a count of 0 draws the whole mesh.
+
+- **Chose one component with parts over one entity per material,** because main has no parent and child entities, so two
+  entities could drift apart.
+- **Chose a component of its own over parts in `RenderableComponent`,** because each of the island's 306 props would carry
+  them too.
+- Only the first part casts a shadow. The shadow structure holds the whole mesh, so a second one would make each shadow
+  ray test the brute twice.
+
+### E4.6. Put the brute on the island
+
+`TutorialIslandScene` loads the brute and gives its renderable to the dummy. The scene inserts `AnimationLibrary`, a
+resource with the skeleton and the clips of each loaded model. E5 reads it first.
+
+- **Chose the dummy over the player,** because the player would slide around without moving its legs. The player becomes
+  the brute in E6, when the run clip plays.
+
+**Left out for now**
+
+- The glow of the team colour. The prototype had none, and nobody missed it.
+
+## E5. Play idle on screen
+
+**The problem.** Nothing in the engine plays a clip or poses a skeleton. A pose must move the vertices, and the shadow
+must follow the bent mesh.
+
+This epic takes one clip from the file to the screen. The old plan had all the clip math first and the GPU part second, so
+its first half ended with nothing to see.
 
 **Settled**
 
 - A character stores its clip, its time and its blend, and a system rebuilds the pose each frame. Bones as
   entities cost 12% to 17% more per frame, about 60 times more to spawn, and need the hierarchy that main lacks. A
   game rule that treats many bones as entities would overturn this.
-- Two layers. The legs play one clip, and the torso plays another. The torso is the `spine` joint and
-  everything under it.
-
-## E6. Bend the mesh on the GPU
-
-**The problem.** A pose must move the vertices, and the shadow must follow the bent mesh.
-
-**Settled**
-
 - A compute shader bends the mesh, over the vertex shader, because the shadow rays need the bent vertices.
 - Each character has its own vertex buffer, because each one has its own pose. The brute's is 111 KB.
 - With 100 characters, the prototype spent 0.07 ms to bend them and 0.13 ms on their shadows, on an RTX 4060
@@ -255,6 +323,20 @@ a model.
 
 - What a GPU with no ray query does. The prototype turns the skinning off there.
 - Whether a shadow structure gets slower after many updates. The runs lasted under a minute.
+- How the engine knows that a clip repeats. Neither the GLB nor the `.vknmodel` says it. The prototype used the clip names.
+- Who owns the vertex buffer of each character. The store frees meshes only at exit, so a respawn or a scene switch must
+  not create new ones each time.
+
+## E6. Play the other clips
+
+**The problem.** With E5, a character plays one clip on its whole body. It cannot change clips smoothly, or run while its
+torso swings.
+
+**Settled**
+
+- Two layers. The legs play one clip, and the torso plays another. The torso is the `spine` joint and
+  everything under it.
+- The player becomes the brute here, because its legs can move.
 
 ## E7. Show the attack
 

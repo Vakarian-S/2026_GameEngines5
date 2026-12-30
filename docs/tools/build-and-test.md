@@ -1,6 +1,6 @@
 # Build and test
 
-**Last updated:** 2026-12-28.
+**Last updated:** 2026-12-30.
 
 How the repository is laid out, how to build it, how to run its checks, and how to run the game from
 a script. Taking MemoryMonitor into another project is in tools/memory-monitor.md.
@@ -580,8 +580,28 @@ and blocks the commit when it fails.
 
 `git commit --no-verify` skips the whole hook, the include check too.
 
+## Converting character models
+
+`scripts/convert-models.py` converts each GLB in `models/` to a `.vknmodel` and a texture in `assets/models/`. Run it after
+each export from Blender. It needs Python 3.10 or newer and no packages.
+
+```powershell
+python scripts/convert-models.py
+```
+
+With `--check` it writes nothing. It converts again in memory, and exits 1 when a file in `assets/models/` is missing or old.
+Run that before a commit that changes a model.
+
+```powershell
+python scripts/convert-models.py --check
+```
+
+The script stops at a feature the engine does not support, such as a scaled joint, morph targets or unevenly spaced keys,
+and names it. The comment at the top of the script describes the `.vknmodel` layout.
+
 ## Files
 
+- `scripts/convert-models.py`: GLB to `.vknmodel`.
 - `scripts/run-tests.bat`: builds and runs the seven test programs, and `GpuTests` and `NetTests` on
   x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
