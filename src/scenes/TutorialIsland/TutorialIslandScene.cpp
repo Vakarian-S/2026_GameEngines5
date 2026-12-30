@@ -9,8 +9,10 @@
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
 #include "game/systems/ApplyLocalInputSystem.h"
+#include "game/systems/ChooseFacingSystem.h"
 #include "game/systems/FollowCameraSystem.h"
 #include "game/systems/MovePlayersSystem.h"
+#include "game/systems/RotateCharactersSystem.h"
 #include "physics/Components.h"
 #include "physics/systems/Collision2DPushOutSystem.h"
 #include "physics/systems/DrawCollidersSystem.h"
@@ -119,6 +121,8 @@ void TutorialIslandScene::SetupSystems()
 {
     /* =============== Fixed =============== */
     systems.Add(Phase::Fixed, std::make_unique<StorePreviousStepTransformSystem>(world));
+    systems.Add(Phase::Fixed, std::make_unique<ChooseFacingSystem>(world));
+    systems.Add(Phase::Fixed, std::make_unique<RotateCharactersSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<MovePlayersSystem>(world, kPlayerSpeed));
     systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
     systems.Add(Phase::Fixed, std::make_unique<Collision2DPushOutSystem>(world));
@@ -141,6 +145,7 @@ void TutorialIslandScene::SpawnStartingEntities()
             .radius = 1.0f,
         },
         PHYSICS::VelocityComponent{},
+        FacingComponent{},
         playerRenderable,
         PlayerCommandComponent{},
         LocalPlayerTag{}

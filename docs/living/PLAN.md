@@ -1,19 +1,32 @@
 # Plan
 
-**Last updated:** 2026-12-10.
+**Last updated:** 2026-12-30.
 
-No initiative is in progress. The networking initiative ended on 2026-12-10; dev-notes/README.md maps
-its eight epics to their notes. The next initiative starts from a ROADMAP.md row and fills in the
-template below.
+This initiative builds the fight of the survival game. Characters walk, aim, block each other, attack and
+play their animations. It has two halves. The attack half decides what happens. The animation half shows
+it. The attack half never reads a clip, a pose or a model, so a server and a test can run a fight with no
+character files.
 
-One paragraph: what this initiative builds, and the goal it serves.
+The numbers and decisions come from the `prototype/animation` branch, unless a line says otherwise.
 
 ## Epics
 
-| # | epic | done when | stage |
-|---|---|---|---|
-| E1 | What it builds, in one line | What you can see or run to prove it | outline |
-| E2 | | | outline |
+| # | epic | half | done when | stage |
+|---|---|---|---|---|
+| E1 | Walk and aim | attack | the player walks one way, aims another way, and walks backward slower | designed |
+| E2 | 2D collision | attack | characters block each other and slide along invisible walls | done, `0384e94` |
+| E3 | Abilities and damage areas | attack | one function answers "who is inside this shape?", and the attack tests pass with no model loaded | outline |
+| E4 | Load a character | animation | the brute stands on the island in its rest pose | outline |
+| E5 | Play clips | animation | tests pass for sampling, blending and two layers | outline |
+| E6 | Bend the mesh on the GPU | animation | the brute runs on screen, and its shadow follows | outline |
+| E7 | Show the attack | both | the clips follow the attack's clock, and the waist twists | outline |
+| E8 | Hold a weapon | animation | a weapon follows the hand joint | outline |
+| E9 | 2D spatial partitioning | scale | E3's function gives the same answers and costs less | outline |
+| E10 | On-hit effects | animation | a character that gets hit flashes, squashes and freezes its pose, and your camera shakes a little when you get hit | designed |
+
+E3 needs E1, because an attack needs to know where the character faces. E4, E5 and E6 go in that order, and
+they can start at any time. E7 needs E3 and E6. E8 needs E6. E9 waits until a profile of a real fight asks
+for it. In E10, the shader part of the flash can start now, the freeze needs E7, and the rest needs E3.
 
 | stage | meaning |
 |---|---|
@@ -21,35 +34,331 @@ One paragraph: what this initiative builds, and the goal it serves.
 | designed | the tasks and decisions are written, ready to build |
 | done | built, recapped and committed, with the commit hash |
 
+An outline epic below has no task table yet. Its "Settled" list holds what the prototype already answered,
+and its "Open" list holds what the design talk must answer.
+
 ---
 
-## E1. Epic name
+## E1. Walk and aim
 
-**The problem.** A few sentences.
+**The problem.** The player on the island never turns. `MovePlayersSystem` writes the velocity and nothing
+writes the orientation. The arrow keys already fill `PlayerCommandComponent::aimDirection`, but only the
+guns of the boss fight read it.
 
 | task | title |
 |---|---|
-| E1.1 | The first task |
-| E1.2 | The second task |
+| E1.1 | A component with the goal direction and the backward flag |
+| E1.2 | A system that turns characters toward their goal |
+| E1.3 | A system that picks the goal from the command |
+| E1.4 | Walk backward slower |
+| E1.5 | Turn the player on the tutorial island |
 
-### E1.1. The first task
+The left stick walks and the right stick aims. On the keyboard, that is WASD and the arrow keys. The design
+page has a robot that runs these rules: https://claude.ai/artifact/LC37SF8j4hf9r3MvnWzmER
 
-What to do.
+### E1.1. A component with the goal direction and the backward flag
 
-- **Chose X over Y,** because Z.
+`FacingComponent` in `game/Components.h` holds the goal direction and `isWalkingBackwards`. The goal starts at
+(0, 0, 1).
 
-### E1.2. The second task
+- **Chose to store only the goal over a T or a current angle,** because `TransformComponent.orientation` already
+  holds the current rotation. A new key in the middle of a turn then needs no restart.
+- **Chose a direction over an angle,** because the attack cone of E3 needs a direction, and the backward check is
+  then one dot product.
 
-What to do. A task with no real choice gets no decision.
+### E1.2. A system that turns characters toward their goal
+
+`RotateCharactersSystem` in `game/systems`. It turns the orientation toward the goal of `FacingComponent` with
+`MATH::ExponentialDecay` at 15 per second. It reads no command.
+
+- **Chose two systems over one that also picks the goal,** because a turret has no command. Its own system writes the
+  goal, and this one turns it. With one system, the turret would have to fake an input.
+- **Chose the torso over the feet for the orientation,** because attacks can then read it with no animation, and
+  the snapshot already sends it. The demo stored the feet. E7 adds the feet and the waist twist.
+- **Chose a system of its own over turning inside `MovePlayersSystem`,** because some things move and never turn,
+  such as the player of the boss fight.
+
+### E1.3. A system that picks the goal from the command
+
+`ChooseFacingSystem` in `game/systems`. The goal is the aim, or else the walk, or else the last goal.
+`isWalkingBackwards` turns on past 105 degrees between the walk and the goal, and off below 80. It keeps its value in
+between, and it is off when the character stands.
+
+- **Chose the goal over the orientation for the backward check,** because the orientation lags behind, and a quick
+  turn around would count as a step backward.
+- The check normalizes `moveDirection` first. The demo's enemies scale it by their chase speed, and a dot product
+  equals a cosine only when both directions have length 1.
+- An enemy that never aims faces where it walks. It moves the new way at once, and its body catches up in about
+  0.2 s.
+- On the keyboard, sideways is exactly 90 degrees, which is between the two limits. The player then goes sideways
+  at the speed it had before.
+
+### E1.4. Walk backward slower
+
+`MovePlayersSystem` walks at 0.75 of the speed when `isWalkingBackwards` is on. That is 4.5 m/s on the island, down
+from 6. An entity with no `FacingComponent` moves as before.
+
+- **Chose E1 over waiting for the animation in E7,** because it is a movement rule that the server runs, and it
+  needs no model.
+
+### E1.5. Turn the player on the tutorial island
+
+The player gets the component. The order in Fixed is `StorePreviousStepTransform`, `ChooseFacing`,
+`RotateCharacters`, `MovePlayers`, `UpdatePosition`, `Collision2DPushOut`. The choice comes first, so the turn and the
+move read the goal and the flag of the same step.
+
+- **Chose +Z as the front of every character,** because `Collision2D.cpp` and the brute's skeleton already use it.
+  `puckbot_full.obj` faced -Z, so the mesh was turned by 180 degrees. In the boss fight, which turns nobody, the
+  puckbot's barrel now points down the screen.
 
 ### What was built
 
-- **E1.1.** The files and type names where it landed, and each change from the task, with its reason.
+- **E1.1.** `FacingComponent` in `game/Components.h`, with `targetDirection` and `isWalkingBackwards`.
+- **E1.2 and E1.3.** `RotateCharactersSystem` and `ChooseFacingSystem` in `game/systems`.
+- **E1.4.** The backward rule in `MovePlayersSystem`. It reads `FacingComponent` with `TryColumn`, so the query still
+  matches the player of the boss fight.
+- **E1.5.** The two systems and the component in `TutorialIslandScene`, and the turned `puckbot_full.obj`. The dummy
+  has no `FacingComponent`, because it never turns.
+- **Added.** `MATH::Dot` for `Vec3` in `math/VectorMath.h`. The engine's calls to `VMath::dot` now use it.
 
 ### What was checked
 
-The tests added and the runs, with their results.
+`scripts\run-tests.bat` passes in all four configurations, with 32 checks in the new `FacingTests`. Seven bugs, put
+into a scratch copy one at a time, each made at least one of those checks fail.
+A run with `scripts\run-game.ps1` aimed right, walked up, and walked down while it aimed up. The player faced the
+right way each time, with no warnings, errors or leaks.
 
-## E2. Epic name
+## E2. 2D collision
 
-**The problem.** A few sentences.
+**The problem.** The player walked through the dummy, the ruins and the trees. The game ignores height, so
+collision needs only flat shapes on X and Z.
+
+| task | title |
+|---|---|
+| E2.1 | Flat shapes: overlap and push |
+| E2.2 | Push characters out of each other and out of walls |
+| E2.3 | Invisible walls on the tutorial island |
+| E2.4 | Draw the flat shapes |
+
+### E2.1. Flat shapes: overlap and push
+
+For each pair of circle, rectangle and cone: whether they overlap, and the shortest push that separates them.
+
+- **Chose the exact cone over 8 straight pieces,** because the pieces gave pushes that were wrong by up to
+  5.7 cm. A throwaway comparison on 4,000 random placements per pair measured it. The exact cone was also
+  faster against a rectangle and against a cone.
+
+### E2.2. Push characters out of each other and out of walls
+
+One system in Fixed, after the movement.
+
+- **Chose "you cannot move here" over mass and momentum,** because a standing character must never be shoved.
+  The character that walks into another one takes the push.
+- **Chose walls last in the list over a priority number,** because a character between a round wall and a
+  standing character ended up inside the wall. A body with no `VelocityComponent` is a wall. If some characters
+  must win over others later, that rule goes in `PushShareOfA`.
+
+### E2.3. Invisible walls on the tutorial island
+
+- **Chose walls placed by hand over a collider per prop,** because one big wall covers a group of trees.
+
+### E2.4. Draw the flat shapes
+
+Wires on the ground for the three shapes. C shows and hides them.
+
+### What was built
+
+- **E2.1.** `Overlap`, `FindPushOut` and `ToPlane` in `physics/Collision2D`, and the three flat colliders in
+  `physics/Components.h`.
+- **E2.2.** `Collision2DPushOutSystem`.
+- **E2.3.** `kSceneWalls` in `TutorialIslandLayout.h` with 66 walls, `SpawnWalls`, and a dummy to walk into.
+- **E2.4.** `AddWireCircle`, `AddWireRectangle` and `AddWireCone`, drawn by `DrawCollidersSystem`.
+- **Moved to E3.** The function that answers "who is inside this shape?" and the 2D projectile check, because
+  nothing calls them before the attacks exist.
+- **Not built.** The edge of the island has no wall, so the player can walk off.
+
+### What was checked
+
+`scripts\run-tests.bat` passes in all four configurations, with 325 checks in `PhysicsTests` and 86 in
+`PhysicsSystemTests`. A run with `scripts\run-game.ps1` walked into the dummy and the lagoon wall, with no
+warnings, errors or leaks.
+
+## E3. Abilities and damage areas
+
+**The problem.** Main has one attack: a projectile that `ApplyProjectileHitsSystem` checks as a 3D sphere. In
+the prototype, the animation clip decides when a swing starts, hits and ends, so an attack cannot run without
+a model.
+
+**Settled**
+
+- The attack owns a clock that goes from 0 to 1, and the animation reads it. The cost is that the hit moment
+  must match the clip, and one test per character can check that.
+- The hit moment is a fraction of the swing, so attack speed needs no other change.
+- A swing takes 0.8 s and hits at 0.48 of it. It reaches 2.4 m, and 60 degrees to each side.
+- A swing locks the aim and slows the walk to 30%.
+- A swing hits when it touches the 1.3 m body circle, and it hits each enemy once.
+
+**Proposed**
+
+- Every attack creates a `DamageArea` entity at its hit moment. One system finds who the area touches and
+  writes a list of hits. A second system applies the damage, so the formula lives in one place.
+- A swing, a grenade, a boss slam, a poison cloud and a damaging dash then all use the same path.
+
+**Open**
+
+- What changes a hit: armour, damage types, or the attacker's stage. Critical hits are out for now.
+- Which data describes an attack, so the dash and the projectile can use it too.
+- An area that the command buffer creates exists one step later. The ability can create it one step early.
+- Whether a wall stops a projectile. Water should stop walking and let a shot pass.
+- Whether a fast dash can jump over a thin wall. The thinnest wall today is 0.5 m.
+- How big the circle that blocks is. The player's is 1.0 m today, and the prototype's notes suggested 0.7 m.
+
+## E4. Load a character
+
+**The problem.** The engine loads only OBJ files, and OBJ cannot store a skeleton or clips.
+
+**Settled**
+
+- Load GLB with `cgltf`, over a converter, because a file from Blender then goes into the game with no extra
+  step. The prototype's converter works and is the fallback.
+- Fix `Mesh` in `AssetStore.cpp` first. It casts the vertex count to `uint_fast8_t`, which holds 255 at most,
+  so every bigger mesh gives its shadow structure a wrong count.
+
+**Open**
+
+- Nobody has loaded a GLB in the engine yet, so `cgltf` is untested here.
+
+## E5. Play clips
+
+**The problem.** Nothing in the engine plays a clip, blends two clips or poses a skeleton.
+
+**Settled**
+
+- A character stores its clip, its time and its blend, and a system rebuilds the pose each frame. Bones as
+  entities cost 12% to 17% more per frame, about 60 times more to spawn, and need the hierarchy that main lacks. A
+  game rule that treats many bones as entities would overturn this.
+- Two layers. The legs play one clip, and the torso plays another. The torso is the `spine` joint and
+  everything under it.
+
+## E6. Bend the mesh on the GPU
+
+**The problem.** A pose must move the vertices, and the shadow must follow the bent mesh.
+
+**Settled**
+
+- A compute shader bends the mesh, over the vertex shader, because the shadow rays need the bent vertices.
+- Each character has its own vertex buffer, because each one has its own pose. The brute's is 111 KB.
+- With 100 characters, the prototype spent 0.07 ms to bend them and 0.13 ms on their shadows, on an RTX 4060
+  Laptop in Release.
+
+**Open**
+
+- What a GPU with no ray query does. The prototype turns the skinning off there.
+- Whether a shadow structure gets slower after many updates. The runs lasted under a minute.
+
+## E7. Show the attack
+
+**The problem.** The two halves must meet without the attack reading the animation.
+
+**Settled**
+
+- The animation reads the attack's clock, the velocity, the aim and the health.
+- The waist twists up to 75 degrees, and it only shows. A hit uses the aim.
+- Walking backward plays the run clip in reverse.
+- The orientation holds the torso, from E1.2. The demo's `JoinPoses` turns the chest away from the feet, so here the
+  hips must turn away from the torso instead.
+
+**Open**
+
+- What a client shows over the network. Nothing sends the clip or the attack's clock today.
+
+## E8. Hold a weapon
+
+**The problem.** A weapon must follow the hand of a moving character.
+
+**Settled**
+
+- The weapon has a component with the character and a joint index, over bones as entities, because only a few
+  items follow a joint.
+
+## E9. 2D spatial partitioning
+
+**The problem.** Each attack compares itself with every character, so the cost grows fastest of all the rules.
+In the prototype's `CreatureBench`, the worst case took 0.07 ms with 100 characters and 3.3 ms with 1,000.
+
+**Settled**
+
+- It goes inside E3's function, and no caller changes.
+- 8 players and a few hundred NPCs do not need it.
+
+## E10. On-hit effects
+
+**The problem.** Nothing on screen shows that a hit landed. The numbers come from the Creature brawl demo, and the
+design page adds one effect at a time: https://claude.ai/artifact/SwKkPjkCEzcpwEwEM7zYGC
+
+| task | title |
+|---|---|
+| E10.1 | Remember the last hit |
+| E10.2 | Flash |
+| E10.3 | Squash and lean |
+| E10.4 | Small camera shake when you get hit |
+| E10.5 | Freeze the poses |
+
+The damage code writes the hit once, and every effect only reads it. No effect moves a character or changes the
+fight, so the server runs none of them.
+
+### E10.1. Remember the last hit
+
+`HitReactionComponent` holds the step when the effects started and the direction of that hit. E3's damage system
+writes it.
+
+- **Chose a component that every character always has over one added on each hit,** because the command buffer adds a
+  component only at the end of the phase. In `prototype/game`, a second hit in the same frame did not see the first
+  one.
+- A hit within 20 steps of the last start deals its damage but starts no effects. A crowd then causes at most 3
+  flashes a second. The 20 is a guess, so tune it in a real fight.
+
+### E10.2. Flash
+
+The body turns lighter and fades in 0.14 s. A value `v` falls from 1 to 0, and the shader adds `0.19 * v * v` of white
+to the final colour. The amount goes from `DrawItem` to the push constant, and `phong.vert` hands it to `phong.frag`.
+
+- **Chose a value per draw over a second material,** because a material swap cannot fade, black texels stay black, and
+  each texture needs its own white material. The animation prototype swapped materials.
+- The push constant uses 112 of the 128 bytes that Vulkan guarantees, so 4 more fit. `DrawItem` grows from 76 bytes,
+  and its `static_assert` and the frame arena depend on that size.
+- Vakarian picked 0.19 on the design page, which has no tone mapping, like the engine. The lights there are not the
+  island's lights.
+
+### E10.3. Squash and lean
+
+The body gets 10% shorter and 10% wider, with the same `v` as the flash. It also leans about 5 degrees away from the
+attacker and comes back in 0.18 s. Both change only the drawn matrix, so the shadow follows.
+
+- **Chose the squash over the prototype's 18% growth on every axis,** because it reads as an impact.
+
+### E10.4. Small camera shake when you get hit
+
+`FollowCameraSystem` adds a random offset after its smoothing. It starts at about 6 cm and ends after 0.09 s. The 6 cm
+is an estimate that matches the demo at the engine's camera distance.
+
+- **Chose only the player who got hit over every hit nearby,** because the shake moves the whole view while you aim.
+
+### E10.5. Freeze the poses
+
+The attacker and the victim hold their pose for 3 steps. Then the pose plays at 1.5 speed for 6 steps and catches up.
+
+- **Chose the pose over the attack's clock,** because a stopped clock would delay swings in a fight with 8 players, and
+  the server would have to run it. The demo stops the clock.
+- The attacker needs to know that its swing landed. E3 must store that next to the attack's clock.
+
+**Open**
+
+- How a client learns about a hit. The snapshot carries only the transform and the kind. Proposed: the start step goes
+  in the snapshot, because the next snapshot repeats it when one gets lost.
+
+**Left out for now**
+
+- A shove, because it may break the balance of the fight. It would also need the server.
+- A star flash and sparks, because the engine has no particles.
+- Critical hits.

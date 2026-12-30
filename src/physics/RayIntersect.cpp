@@ -5,7 +5,7 @@
 #include <limits>
 
 #include "Vector.h"
-#include "VMath.h"
+#include "math/VectorMath.h"
 #include "physics/Components.h"
 #include "physics/Quadratic.h"
 #include "physics/Ray.h"
@@ -20,17 +20,17 @@ namespace
                                                 const MATH::Vec3& axis, const float radius)
     {
         /* The ray runs along the cap's plane and never crosses it */
-        const float directionAlongAxis = MATH::VMath::dot(localRay.direction, axis);
+        const float directionAlongAxis = MATH::Dot(localRay.direction, axis);
         if (std::abs(directionAlongAxis) < MATH::kVerySmall) return std::nullopt;
 
         /* t = ((C - S).n) / (V.n), the ray-plane formula */
-        const float t = MATH::VMath::dot(capCentre - localRay.origin, axis) / directionAlongAxis;
+        const float t = MATH::Dot(capCentre - localRay.origin, axis) / directionAlongAxis;
         if (t < 0.0f) return std::nullopt;
 
         /* The plane is hit, but the cap is only the disc of the radius around its centre */
         const MATH::Vec3 point = localRay.PointAt(t);
         const MATH::Vec3 centreToPoint = point - capCentre;
-        if (MATH::VMath::dot(centreToPoint, centreToPoint) > radius * radius) return std::nullopt;
+        if (MATH::Dot(centreToPoint, centreToPoint) > radius * radius) return std::nullopt;
 
         return {
             {
@@ -72,9 +72,9 @@ std::optional<PHYSICS::RayHit> PHYSICS::Intersect(const Ray& localRay, const Sph
      * a = D·D, b = 2(M·D), c = M·M - r², and M = rayStart - centre */
     /* Rays work in local space, so RayStart - Centre is just RayStart */
     const MATH::Vec3 centerToRay = localRay.origin;
-    const float a = MATH::VMath::dot(localRay.direction, localRay.direction);
-    const float b = 2 * MATH::VMath::dot(centerToRay, localRay.direction);
-    const float c = MATH::VMath::dot(centerToRay, centerToRay) - sphereCollider.radius * sphereCollider.radius;
+    const float a = MATH::Dot(localRay.direction, localRay.direction);
+    const float b = 2 * MATH::Dot(centerToRay, localRay.direction);
+    const float c = MATH::Dot(centerToRay, centerToRay) - sphereCollider.radius * sphereCollider.radius;
     const QuadraticRoots solution = SolveQuadratic(a, b, c);
 
     /* Miss */
@@ -155,12 +155,12 @@ std::optional<PHYSICS::RayHit> PHYSICS::Intersect(const Ray& localRay, const Cyl
     * b = 2 (AS . V - (V.AB)(AS.AB))
     * c = AS.AS - (AS.AB)^2 - r^2
     */
-    const float a = MATH::VMath::dot(v, v) - MATH::VMath::dot(v, AB) * MATH::VMath::dot(v, AB);
-    const float b = 2 * (MATH::VMath::dot(AS, v) - MATH::VMath::dot(v, AB) * MATH::VMath::dot(AS, AB));
-    const float c = MATH::VMath::dot(AS, AS) - MATH::VMath::dot(AS, AB) * MATH::VMath::dot(AS, AB) - r2;
+    const float a = MATH::Dot(v, v) - MATH::Dot(v, AB) * MATH::Dot(v, AB);
+    const float b = 2 * (MATH::Dot(AS, v) - MATH::Dot(v, AB) * MATH::Dot(AS, AB));
+    const float c = MATH::Dot(AS, AS) - MATH::Dot(AS, AB) * MATH::Dot(AS, AB) - r2;
 
     /* How far above A the start sits, measured along the axis */
-    const float startHeight = MATH::VMath::dot(AS, AB);
+    const float startHeight = MATH::Dot(AS, AB);
 
     /* c <= 0 means the start is within the radius of the infinite cylinder */
     if (c <= MATH::kVerySmall)
@@ -185,7 +185,7 @@ std::optional<PHYSICS::RayHit> PHYSICS::Intersect(const Ray& localRay, const Cyl
 
     /* Where the ray meets the infinite tube, and how far above A that is */
     const MATH::Vec3 Q = localRay.PointAt(solution.smallerSolution);
-    const float hitHeight = MATH::VMath::dot(Q - A, AB);
+    const float hitHeight = MATH::Dot(Q - A, AB);
 
     /* Between the caps: the ray hit the side */
     if (hitHeight >= 0.0f && hitHeight <= height)
@@ -220,12 +220,12 @@ std::optional<PHYSICS::RayHit> PHYSICS::Intersect(const Ray& localRay, const Cap
     * b = 2 (AS . V - (V.AB)(AS.AB))
     * c = AS.AS - (AS.AB)^2 - r^2
     */
-    const float a = MATH::VMath::dot(v, v) - MATH::VMath::dot(v, AB) * MATH::VMath::dot(v, AB);
-    const float b = 2 * (MATH::VMath::dot(AS, v) - MATH::VMath::dot(v, AB) * MATH::VMath::dot(AS, AB));
-    const float c = MATH::VMath::dot(AS, AS) - MATH::VMath::dot(AS, AB) * MATH::VMath::dot(AS, AB) - r2;
+    const float a = MATH::Dot(v, v) - MATH::Dot(v, AB) * MATH::Dot(v, AB);
+    const float b = 2 * (MATH::Dot(AS, v) - MATH::Dot(v, AB) * MATH::Dot(AS, AB));
+    const float c = MATH::Dot(AS, AS) - MATH::Dot(AS, AB) * MATH::Dot(AS, AB) - r2;
 
     /* How far above A the start sits, measured along the axis */
-    const float startHeight = MATH::VMath::dot(AS, AB);
+    const float startHeight = MATH::Dot(AS, AB);
 
     /* c <= 0 means the start is within the radius of the infinite cylinder */
     if (c <= MATH::kVerySmall)
@@ -250,7 +250,7 @@ std::optional<PHYSICS::RayHit> PHYSICS::Intersect(const Ray& localRay, const Cap
 
     /* Where the ray meets the infinite tube, and how far above A that is */
     const MATH::Vec3 Q = localRay.PointAt(solution.smallerSolution);
-    const float hitHeight = MATH::VMath::dot(Q - A, AB);
+    const float hitHeight = MATH::Dot(Q - A, AB);
 
     /* Between the sphere caps: the ray hit the side */
     if (hitHeight >= 0.0f && hitHeight <= height)

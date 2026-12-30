@@ -965,7 +965,7 @@ int main()
         /* kBeta in RigidBody.cpp */
         constexpr float beta = 0.15f;
         const TransformComponent transform{.position = MATH::Vec3(1.0f, 2.0f, 3.0f)};
-        const auto length = [](const MATH::Vec3& v) { return std::sqrt(MATH::VMath::dot(v, v)); };
+        const auto length = [](const MATH::Vec3& v) { return std::sqrt(MATH::Dot(v, v)); };
 
         /* Mass 1, identity inertia and no gap: the slides' form must give the handout's answer.
          * r = (1, 0, 0), so Meff is diag(1, 2, 2). Worked by hand */
@@ -1079,7 +1079,7 @@ int main()
 
         MATH::Vec3 spinning = spin;
         for (int step = 0; step < 600; ++step) spinning = PHYSICS::ApplyAngularDrag(spinning, deltaTime);
-        const float left = std::sqrt(MATH::VMath::dot(spinning, spinning) / MATH::VMath::dot(spin, spin));
+        const float left = std::sqrt(MATH::Dot(spinning, spinning) / MATH::Dot(spin, spin));
         std::cout << "  after 10 s, " << left * 100.0f << "% of the spin is left\n";
         Check("10 s leaves about e^-2.5 of the spin, 8.2%", std::abs(left - std::exp(-2.5f)) < 0.002f);
     }
@@ -1087,7 +1087,7 @@ int main()
     std::cout << "TEST CASE: grip and the spin limit on a held shape\n";
     {
         constexpr float deltaTime = 1.0f / 60.0f;
-        const auto length = [](const MATH::Vec3& v) { return std::sqrt(MATH::VMath::dot(v, v)); };
+        const auto length = [](const MATH::Vec3& v) { return std::sqrt(MATH::Dot(v, v)); };
         const MATH::Vec3 spin(0.0f, 2.0f, 1.0f);
         const MATH::Vec3 none(0.0f, 0.0f, 0.0f);
 
@@ -1221,8 +1221,8 @@ int main()
         const MATH::Vec3 plainNormal = MATH::Matrix3(model) * normal;
         const MATH::Vec3 fixedNormal = NormalMatrix(model) * normal;
         Check("the plain 3x3 tilts the normal off the squashed surface",
-              std::abs(MATH::VMath::dot(plainNormal, worldAlong)) > 0.1f);
-        Check("the cofactor matrix keeps it perpendicular", Near(MATH::VMath::dot(fixedNormal, worldAlong), 0.0f));
+              std::abs(MATH::Dot(plainNormal, worldAlong)) > 0.1f);
+        Check("the cofactor matrix keeps it perpendicular", Near(MATH::Dot(fixedNormal, worldAlong), 0.0f));
 
         /* Under uniform scale the cofactor matrix points the same way as the plain 3x3 */
         const TransformComponent uniform{

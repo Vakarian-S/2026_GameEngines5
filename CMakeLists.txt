@@ -499,6 +499,26 @@ target_include_directories(ReplicationTests PRIVATE include)
 target_link_libraries(ReplicationTests PRIVATE MathLibrary)
 ge5_apply_common_settings(ReplicationTests)
 
+# =============== FacingTests ===============
+#
+# How a character faces and walks: the three systems that read a command, in the island's order.
+# The ECS and the math library with no SDL, so this builds for both platforms.
+
+add_executable(FacingTests
+        tests/FacingTests.cpp
+        src/game/systems/ChooseFacingSystem.cpp
+        include/game/systems/ChooseFacingSystem.h
+        src/game/systems/RotateCharactersSystem.cpp
+        include/game/systems/RotateCharactersSystem.h
+        src/game/systems/MovePlayersSystem.cpp
+        include/game/systems/MovePlayersSystem.h
+        ${ECS_SOURCES}
+        ${ECS_HEADERS}
+)
+target_include_directories(FacingTests PRIVATE include)
+target_link_libraries(FacingTests PRIVATE MathLibrary)
+ge5_apply_common_settings(FacingTests)
+
 # =============== NetTests ===============
 #
 # A server World and two client Worlds in one program, over loopback. x64 only, because GNS is
@@ -642,6 +662,7 @@ add_test(NAME ArenaTests COMMAND ArenaTests)
 add_test(NAME PhysicsTests COMMAND PhysicsTests)
 add_test(NAME MessageTests COMMAND MessageTests)
 add_test(NAME ReplicationTests COMMAND ReplicationTests)
+add_test(NAME FacingTests COMMAND FacingTests)
 # NetTests exists only where GNS builds, which is x64
 if (TARGET NetTests)
     add_test(NAME NetTests COMMAND NetTests)

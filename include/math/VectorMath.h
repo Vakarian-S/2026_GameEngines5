@@ -63,4 +63,15 @@ namespace MATH
     {
         return a.x * b.x + a.y * b.y;
     }
+
+    /**
+     * Returns the dot product between two Vec3s
+     * @param a First vector
+     * @param b Second vector
+     * @return The resulting float.
+     */
+    inline float Dot(const MATH::Vec3& a, const MATH::Vec3& b)
+    {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    }
 }

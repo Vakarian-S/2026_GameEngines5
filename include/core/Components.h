@@ -5,6 +5,7 @@
 #include "Quaternion.h"
 #include "Vector.h"
 #include "VMath.h"
+#include "math/VectorMath.h"
 
 /** TransformComponent of an entity, required to build a Model Matrix */
 struct TransformComponent
@@ -52,7 +53,7 @@ inline MATH::Matrix3 NormalMatrix(const MATH::Matrix4& model)
     MATH::Vec3 zCofactor = MATH::VMath::cross(x, y);
 
     /* A mirroring scale makes the determinant negative, which would flip every normal inward */
-    if (MATH::VMath::dot(x, xCofactor) < 0.0f)
+    if (MATH::Dot(x, xCofactor) < 0.0f)
     {
         xCofactor = -xCofactor;
         yCofactor = -yCofactor;

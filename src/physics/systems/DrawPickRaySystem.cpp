@@ -2,7 +2,7 @@
 
 #include <cassert>
 
-#include "VMath.h"
+#include "math/VectorMath.h"
 #include "core/debug/DebugLines.h"
 #include "ecs/Archetype.h"
 #include "ecs/SystemContext.h"
@@ -35,7 +35,7 @@ void DrawPickRaySystem::Run(const SystemContext& context)
         {
             const auto& [ray, t, hasHit] = pickRayComponents[row];
             /* A zero direction means nobody has clicked yet */
-            if (MATH::VMath::dot(ray.direction, ray.direction) < MATH::kVerySmall) continue;
+            if (MATH::Dot(ray.direction, ray.direction) < MATH::kVerySmall) continue;
 
             const MATH::Vec3 end = ray.PointAt(t);
             AddLine(debugLines, ray.origin, end, kRayColour);

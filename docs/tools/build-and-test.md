@@ -7,7 +7,7 @@ a script. Taking MemoryMonitor into another project is in tools/memory-monitor.m
 
 ## Layout
 
-Fourteen programs and one library.
+Fifteen programs and one library.
 
 | Target | Kind | Holds |
 |---|---|---|
@@ -21,6 +21,7 @@ Fourteen programs and one library.
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
+| `FacingTests` | program | `tests/FacingTests.cpp`, how a character faces and walks: `ChooseFacingSystem`, `RotateCharactersSystem` and `MovePlayersSystem` on a World, in the tutorial island's order |
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
@@ -114,8 +115,8 @@ From the project root in PowerShell:
 .\scripts\run-tests.bat
 ```
 
-This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and
-`ReplicationTests` targets with CMake and runs them through CTest in Debug and Release, for x64 and
+This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`,
+`ReplicationTests` and `FacingTests` targets with CMake and runs them through CTest in Debug and Release, for x64 and
 Win32. On x64 it also builds and runs `GpuTests`, `NetTests` and `PhysicsSystemTests`. It configures
 a build tree first if there is not one already. CTest prefixes each line of the program's own output with `1:`.
 
@@ -145,9 +146,9 @@ next to the setting.
 
 Each test starts with a `TEST CASE:` header and one plain line saying what it checks. Debug runs 81 checks. Release runs 42, because the checks that need a check value or the leak list are skipped there.
 
-`EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests` and `ReplicationTests` are their own
-programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug` runs
-all six, and `ctest --preset x64-Debug` runs those six, `GpuTests`, `NetTests` and
+`EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`, `ReplicationTests` and `FacingTests` are
+their own programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug`
+runs all seven, and `ctest --preset x64-Debug` runs those seven, `GpuTests`, `NetTests` and
 `PhysicsSystemTests`. `EcsTests` runs 430 checks in every configuration (2026-12-27). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
 `AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
@@ -196,6 +197,12 @@ configuration (2026-12-04):
 - cut-short, too-long and wrong-type messages, and six bad snapshots: cut short, one byte extra, a
   count too big or too small for its bytes, a count of 65,535 in 7 bytes, and a cut header
 - `PeekMessageType` knowing types 1 to 6
+
+`FacingTests` compiles the ECS and the three systems, and links `MathLibrary`, with no SDL, so it builds
+for Win32 too. It runs 32 checks in every configuration (2026-12-30): which way a character faces, the
+speed and the direction of a turn, the angles where walking backward starts and stops, and the walking
+speeds. It adds the systems in the order of `TutorialIslandScene::SetupSystems` by hand, so it does not
+notice a wrong order in the scene.
 
 `ReplicationTests` compiles the ECS, `ServerEntityMap`, `ClientApplySnapshotSystem`,
 `ServerTransformHistory`, `SnapshotInterpolationClock`, `ClientTagLocalPlayerSystem`, the four client systems,
@@ -575,7 +582,7 @@ and blocks the commit when it fails.
 
 ## Files
 
-- `scripts/run-tests.bat`: builds and runs the six test programs, and `GpuTests` and `NetTests` on
+- `scripts/run-tests.bat`: builds and runs the seven test programs, and `GpuTests` and `NetTests` on
   x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
@@ -583,6 +590,7 @@ and blocks the commit when it fails.
 - `tests/ReplicationTests.cpp`: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history
   sampling, the interpolation clock, the local player tag, the four client systems, the
   follow camera and `--fake-network`, on a client World with no GNS.
+- `tests/FacingTests.cpp`: which way a character faces, how it turns, and how fast it walks.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.

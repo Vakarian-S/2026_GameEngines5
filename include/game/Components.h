@@ -57,6 +57,18 @@ struct FigureEightPathComponent
     float halfDepth;
 };
 
+/**
+ * Component that controls the direction a character is facing. It holds the value we need to slowly rotate to said
+ * orientation
+ */
+struct FacingComponent
+{
+    /** Final direction that this entity would be facing */
+    MATH::Vec3 targetDirection = MATH::Vec3(0.f,0.f,1.f);
+    /** True when the character walks away from where it faces. It then walks slower */
+    bool isWalkingBackwards = false;
+};
+
 /** Give the player a gun feature with cooldown between shots*/
 struct GunComponent
 {
