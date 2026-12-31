@@ -14,6 +14,7 @@
 #include "core/Camera.h"
 #include "app/SceneIndex.h"
 #include "core/PresentMode.h"
+#include "core/SceneFrame.h"
 #include "core/TeamColours.h"
 #include "core/time/FixedStep.h"
 #include "net/SnapshotInterpolationClock.h"
@@ -85,33 +86,7 @@ void Application::Run()
         debugLines.reserve(lastDebugLineCount);
         {
             PROFILE_SCOPE("Events");
-            SDL_Event event;
-            inputState.pressed.fill(false);
-            inputState.mousePressed.fill(false);
-
-            while (window.NextEvent(event))
-            {
-                HandleEvent(event);
-            }
-
-            /* Held keys and the mouse are read once, after every event of this frame is in */
-            int keyCount = 0;
-            const bool* keyboard = SDL_GetKeyboardState(&keyCount);
-            std::copy_n(keyboard, std::min(keyCount, static_cast<int>(SDL_SCANCODE_COUNT)), inputState.held.begin());
-            float mouseX = 0.0f;
-            float mouseY = 0.0f;
-            const SDL_MouseButtonFlags mouseButtons = SDL_GetMouseState(&mouseX, &mouseY);
-            /* SDL numbers its buttons from 1, so index 0 stays unused */
-            for (std::size_t button = 1; button < inputState.mouseHeld.size(); ++button)
-            {
-                inputState.mouseHeld[button] = (mouseButtons & SDL_BUTTON_MASK(button)) != 0;
-            }
-
-            inputState.mousePosition = MATH::Vec2(mouseX, mouseY);
-            int windowWidth = 0;
-            int windowHeight = 0;
-            SDL_GetWindowSize(window.GetSDLWindow(), &windowWidth, &windowHeight);
-            inputState.windowSize = MATH::Vec2(static_cast<float>(windowWidth), static_cast<float>(windowHeight));
+            ReadInput();
         }
 
         /* Between frames, so nothing below still uses the old scene */
@@ -122,13 +97,15 @@ void Application::Run()
             timer.Start();
         }
 
-        SystemRegistry& systems = sceneManager.GetCurrentScene().GetSystems();
+        /* Taken after the switch above, so they always belong to the scene that runs this frame */
+        Scene& scene = sceneManager.GetCurrentScene();
+        Resources& resources = scene.GetWorld().GetResources();
+        SystemRegistry& systems = scene.GetSystems();
         /* GNS's connection changes go to the World only when its scene asked for them with a queue */
         if (networkLibrary)
         {
             const std::span<const NET::ConnectionEvent> connectionEvents = networkLibrary->PollConnectionEvents();
-            if (auto* queue = sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<
-                NET::ConnectionEventQueue>())
+            if (auto* queue = resources.TryGet<NET::ConnectionEventQueue>())
             {
                 queue->events.insert(queue->events.end(), connectionEvents.begin(), connectionEvents.end());
             }
@@ -136,54 +113,23 @@ void Application::Run()
         if (window.ShouldClose()) break;
 
         timer.UpdateFrameTicks();
-        if (frameTimeStats.AddFrame(timer.GetDeltaNanoseconds()))
-        {
-            const auto& [fps, averageMs, shortestMs, longestMs] = frameTimeStats.GetReport();
-            std::ostringstream line;
-            line << PresentModeName(renderer.GetPresentMode()) << " | cap ";
-            if (frameCap.GetFramesPerSecond() > 0.0)
-                line << std::fixed << std::setprecision(0) << frameCap.
-                    GetFramesPerSecond();
-            else line << "off";
-            line << std::fixed << std::setprecision(1) << " | " << fps << " fps | "
-                << std::setprecision(2) << averageMs << " ms (min " << shortestMs
-                << ", max " << longestMs << ")";
-            /* One read per second: the read clears the average, so a second read would give 0 */
-
-            if (renderer.MeasuresGPUTime())
-            {
-                line << " | mesh pass " << renderer.GetMeshPassMilliseconds() << " ms";
-                line << " | tlas build " << renderer.GetTlasBuildMilliseconds() << " ms";
-            }
-            /* Only a client's World holds a ClientConnection, so offline and the server show no ping */
-            if (const auto* connection =
-                sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<NET::ClientConnection>())
-            {
-                const std::optional<NET::ConnectionStats> stats = connection->GetConnectionStats();
-                if (stats && stats->pingMs >= 0) line << " | ping " << stats->pingMs << " ms";
-                else line << " | ping --";
-            }
-            window.SetTitle(line.str());
-            std::cout << line.str() << "\n";
-        }
+        if (frameTimeStats.AddFrame(timer.GetDeltaNanoseconds())) ReportFrameTimes(resources);
         {
             PROFILE_SCOPE("Scene::Update");
-            sceneManager.GetCurrentScene().Update(timer.GetDeltaTime(), inputState);
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<InputState>(inputState);
+            scene.Update(timer.GetDeltaTime(), inputState);
+            resources.Set<InputState>(inputState);
             fixedStep.Add(timer.GetDeltaTime());
             while (fixedStep.TakeStep())
             {
                 tickCount++;
-                sceneManager.GetCurrentScene().GetWorld().GetResources().Set<FixedTickCount>({.ticks = tickCount});
+                resources.Set<FixedTickCount>({.ticks = tickCount});
                 systems.RunPhase(
                     Phase::Fixed,
                     FixedStep::kFixedTimeStep
                 );
             }
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<FixedStepAlpha>(
-                {.alpha = fixedStep.Alpha()});
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<NET::SnapshotInterpolationEnabled>(
-                {.on = isSnapshotInterpolationEnabled});
+            resources.Set<FixedStepAlpha>({.alpha = fixedStep.Alpha()});
+            resources.Set<NET::SnapshotInterpolationEnabled>({.on = isSnapshotInterpolationEnabled});
             systems.RunPhase(
                 Phase::Update,
                 timer.GetDeltaTime()
@@ -192,14 +138,13 @@ void Application::Run()
 
         {
             PROFILE_SCOPE("MakeDrawList");
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<DrawListTarget>(DrawListTarget{&drawList});
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<DebugLinesTarget>(
-                DebugLinesTarget{&debugLines});
+            resources.Set<DrawListTarget>(DrawListTarget{&drawList});
+            resources.Set<DebugLinesTarget>(DebugLinesTarget{&debugLines});
             systems.RunPhase(
                 Phase::Extract,
                 timer.GetDeltaTime());
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<DrawListTarget>(DrawListTarget{});
-            sceneManager.GetCurrentScene().GetWorld().GetResources().Set<DebugLinesTarget>(DebugLinesTarget{});
+            resources.Set<DrawListTarget>(DrawListTarget{});
+            resources.Set<DebugLinesTarget>(DebugLinesTarget{});
             /* The grid first, then the axes: lines do not write depth, so the line drawn last wins where they overlap */
             if (showWorldReference)
             {
@@ -211,14 +156,16 @@ void Application::Run()
         lastDebugLineCount = debugLines.size();
         {
             PROFILE_SCOPE("Render");
-            /* A scene without its own table gets the default colours */
-            const TeamColours* teamColours = sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<TeamColours>();
-            renderer.DrawFrame(
-                sceneManager.GetCurrentScene().GetWorld().GetResources().Get<Camera>(),
-                sceneManager.GetCurrentScene().GetLighting(), drawList, debugLines,
-                sceneManager.GetCurrentScene().GetSky(),
-                teamColours != nullptr ? *teamColours : TeamColours{}
-            );
+            const TeamColours* teamColours = resources.TryGet<TeamColours>();
+            renderer.DrawFrame({
+                .camera = resources.Get<Camera>(),
+                .lighting = scene.GetLighting(),
+                .drawList = drawList,
+                .debugLines = debugLines,
+                .sky = scene.GetSky(),
+                /* A scene without its own table gets the default colours */
+                .teamColours = teamColours != nullptr ? *teamColours : TeamColours{}
+            });
         }
 
         {
@@ -252,6 +199,67 @@ void Application::Run()
         << "  frame high water    " << frameStats.highWater << " bytes\n"
         << "  frame resets        " << frameStats.resets
         << " (" << frameMemory.Stats().fromHeap << " fell to the heap)\n";
+}
+
+void Application::ReadInput()
+{
+    SDL_Event event;
+    inputState.pressed.fill(false);
+    inputState.mousePressed.fill(false);
+
+    while (window.NextEvent(event))
+    {
+        HandleEvent(event);
+    }
+
+    /* Held keys and the mouse are read once, after every event of this frame is in */
+    int keyCount = 0;
+    const bool* keyboard = SDL_GetKeyboardState(&keyCount);
+    std::copy_n(keyboard, std::min(keyCount, static_cast<int>(SDL_SCANCODE_COUNT)), inputState.held.begin());
+    float mouseX = 0.0f;
+    float mouseY = 0.0f;
+    const SDL_MouseButtonFlags mouseButtons = SDL_GetMouseState(&mouseX, &mouseY);
+    /* SDL numbers its buttons from 1, so index 0 stays unused */
+    for (std::size_t button = 1; button < inputState.mouseHeld.size(); ++button)
+    {
+        inputState.mouseHeld[button] = (mouseButtons & SDL_BUTTON_MASK(button)) != 0;
+    }
+
+    inputState.mousePosition = MATH::Vec2(mouseX, mouseY);
+    int windowWidth = 0;
+    int windowHeight = 0;
+    SDL_GetWindowSize(window.GetSDLWindow(), &windowWidth, &windowHeight);
+    inputState.windowSize = MATH::Vec2(static_cast<float>(windowWidth), static_cast<float>(windowHeight));
+}
+
+void Application::ReportFrameTimes(Resources& resources)
+{
+    const auto& [fps, averageMs, shortestMs, longestMs] = frameTimeStats.GetReport();
+    std::ostringstream line;
+    line << PresentModeName(renderer.GetPresentMode()) << " | cap ";
+    if (frameCap.GetFramesPerSecond() > 0.0)
+        line << std::fixed << std::setprecision(0) << frameCap.
+            GetFramesPerSecond();
+    else line << "off";
+    line << std::fixed << std::setprecision(1) << " | " << fps << " fps | "
+        << std::setprecision(2) << averageMs << " ms (min " << shortestMs
+        << ", max " << longestMs << ")";
+    /* One read per second: the read clears the average, so a second read would give 0 */
+
+    if (renderer.MeasuresGPUTime())
+    {
+        line << " | mesh pass " << renderer.GetMeshPassMilliseconds() << " ms";
+        line << " | tlas build " << renderer.GetTlasBuildMilliseconds() << " ms";
+    }
+    /* Only a client's World holds a ClientConnection, so offline and the server show no ping */
+    if (const auto* connection = resources.TryGet<NET::ClientConnection>())
+    {
+        const std::optional<NET::ConnectionStats> stats = connection->GetConnectionStats();
+        if (stats && stats->pingMs >= 0) line << " | ping " << stats->pingMs << " ms";
+        else line << " | ping --";
+    }
+    window.SetTitle(line.str());
+    std::cout << line.str() << "\n";
 }
 
 void Application::HandleEvent(const SDL_Event& event)

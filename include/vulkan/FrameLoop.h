@@ -70,9 +70,7 @@ public:
      * @param assetStore where the meshes named in drawList live
      * @param drawList what to draw: one mesh and one model matrix per item
      * @param debugLines the line vertices for this frame, copied into this slot's line buffer
-     * @param camera the view and projection for this frame, copied into this slot's camera buffer
-     * @param lights the lights for this frame, copied into this slot's light buffer
-     * @param teamColours the team colour table for this frame, copied into this slot's team colour buffer
+     * @param uniforms all the uniforms copied each frame.
      * @param sky Cubemap instance for the skybox, nullptr means no sky, showing the clear colour
      */
     void DrawFrame(
@@ -81,9 +79,7 @@ public:
         const AssetStore& assetStore,
         const DrawList& drawList,
         const DebugLines& debugLines,
-        const CameraUniform& camera,
-        const LightUniform& lights,
-        const TeamColourUniform& teamColours,
+        const FrameUniforms& uniforms,
         const CubeMap* sky
     );
 

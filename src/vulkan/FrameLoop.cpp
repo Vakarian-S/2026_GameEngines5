@@ -47,8 +47,7 @@ FrameLoop::~FrameLoop()
 
 void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipelines& pipelines,
                           const AssetStore& assetStore, const DrawList& drawList, const DebugLines& debugLines,
-                          const CameraUniform& camera, const LightUniform& lights,
-                          const TeamColourUniform& teamColours, const CubeMap* sky)
+                          const FrameUniforms& uniforms, const CubeMap* sky)
 {
     /**
     At a high level, rendering a frame in Vulkan consists of a common set of steps:
@@ -79,9 +78,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
     /* =============== 2. Write This Slot's Buffers =============== */
     /* The fence above proves the GPU finished this slot's last frame, so its buffers are free to overwrite */
     topLevelAccelerationStructures.Fill(currentFrame, drawList, assetStore);
-    descriptors.WriteCamera(currentFrame, camera);
-    descriptors.WriteLights(currentFrame, lights);
-    descriptors.WriteTeamColours(currentFrame, teamColours);
+    descriptors.WriteUniforms(currentFrame, uniforms);
     descriptors.
         WriteTopLevelAccelerationStructure(currentFrame, topLevelAccelerationStructures.GetHandle(currentFrame));
     if (sky != nullptr) descriptors.WriteCubeMap(currentFrame, sky->GetImageView(), sky->GetSampler());

@@ -8,13 +8,10 @@
 #include "TemporaryCommandBuffers.h"
 #include "MaterialDescriptors.h"
 #include "TopLevelAccelerationStructures.h"
-#include "core/DrawList.h"
-#include "core/Light.h"
 #include "vulkan/debug/LineBuffers.h"
 
 enum class PresentMode : uint8_t;
-struct Camera;
-
+struct SceneFrame;
 
 class VulkanRenderer
 {
@@ -33,15 +30,9 @@ public:
     VulkanRenderer& operator=(VulkanRenderer&&) = delete;
     /**
     * Draws one frame: every item in the list, seen through the camera.
-    * @param camera the scene's camera. The projection is built from it here, for Vulkan
-    * @param lighting the scene's lights. More than kMaxLights throws
-    * @param drawList what to draw this frame
-    * @param debugLines the line vertices for this fram
-    * @param sky skybox handle to render, it can be null
-    * @param teamColours the colours that draw items pick by their place in the table
+    * @param sceneFrame Information of a frame on the scene to pass to the renderer.
     */
-    void DrawFrame(const Camera& camera, const SceneLighting& lighting, const DrawList& drawList,
-                   const DebugLines& debugLines, CubeMapHandle sky, const TeamColours& teamColours);
+    void DrawFrame(const SceneFrame& sceneFrame);
 
 
     AssetStore& GetAssetStore() { return assetStore; }

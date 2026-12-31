@@ -6,6 +6,8 @@
 #include <memory>
 
 class Buffer;
+
+/* =============== Frame Uniforms =============== */
 /**
  * The camera data that the vertex shader reads. The uniform block in the shader must list the
  * same fields in the same order.
@@ -57,6 +59,16 @@ struct TeamColourUniform
 };
 
 /**
+ * Holds all the frame uniforms passed to the frame
+ */
+struct FrameUniforms
+{
+    CameraUniform camera;
+    LightUniform lights;
+    TeamColourUniform teamColours;
+};
+
+/**
  * A shader cannot read a buffer directly. It reads through a descriptor, which is a pointer to
  * a buffer. Descriptors are grouped into sets. There is one set and one buffer per frame slot,
  * because the GPU may still read one slot's buffer while the CPU writes the other.
@@ -89,25 +101,11 @@ public:
     VkDescriptorSet GetSet(const uint32_t frameSlot) const { return descriptorSets[frameSlot]; }
 
     /**
-     * Copies the camera data into one frame slot's buffer.
+     * Copies all the uniform into their respective frame slot's buffer.
      * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
-     * @param camera the view and projection matrices for this frame
+     * @param uniforms all the frame uniforms
      */
-    void WriteCamera(uint32_t frameSlot, const CameraUniform& camera) const;
-
-    /**
-    * Copies the lights into one frame slot's buffer.
-    * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
-    * @param lights every light this frame, and how many there are
-    */
-    void WriteLights(uint32_t frameSlot, const LightUniform& lights) const;
-
-    /**
-     * Copies the team colour table into one frame slot's buffer.
-     * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
-     * @param teamColours the colours for this frame
-     */
-    void WriteTeamColours(uint32_t frameSlot, const TeamColourUniform& teamColours) const;
+    void WriteUniforms(const uint32_t frameSlot, const FrameUniforms& uniforms) const;
 
     /**
      * Points binding 2 of that slot’s set at the TLAS handle
@@ -142,7 +140,10 @@ private:
      */
     static constexpr std::array<UniformBinding, 3> kUniformBindings{
         {
-            {.binding = 0, .size = sizeof(CameraUniform), .stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
+            {
+                .binding = 0, .size = sizeof(CameraUniform),
+                .stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+            },
             {.binding = 1, .size = sizeof(LightUniform), .stages = VK_SHADER_STAGE_FRAGMENT_BIT},
             {.binding = 4, .size = sizeof(TeamColourUniform), .stages = VK_SHADER_STAGE_FRAGMENT_BIT}
         }
@@ -188,4 +189,25 @@ private:
 
     /** Points each set's bindings at that slot's buffers. CreateDescriptorSets and CreateUniformBuffers must run first. */
     void PointSetsAtBuffers() const;
+
+    /**
+     * Copies the camera data into one frame slot's buffer.
+     * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
+     * @param camera the view and projection matrices for this frame
+     */
+    void WriteCamera(uint32_t frameSlot, const CameraUniform& camera) const;
+
+    /**
+    * Copies the lights into one frame slot's buffer.
+    * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
+    * @param lights every light this frame, and how many there are
+    */
+    void WriteLights(uint32_t frameSlot, const LightUniform& lights) const;
+
+    /**
+     * Copies the team colour table into one frame slot's buffer.
+     * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
+     * @param teamColours the colours for this frame
+     */
+    void WriteTeamColours(uint32_t frameSlot, const TeamColourUniform& teamColours) const;
 };

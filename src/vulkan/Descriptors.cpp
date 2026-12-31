@@ -19,6 +19,13 @@ Descriptors::~Descriptors()
     vkDestroyDescriptorSetLayout(gpuContext.GetDevice(), descriptorSetLayout, nullptr);
 }
 
+void Descriptors::WriteUniforms(const uint32_t frameSlot, const FrameUniforms& uniforms) const
+{
+    WriteCamera(frameSlot, uniforms.camera);
+    WriteLights(frameSlot, uniforms.lights);
+    WriteTeamColours(frameSlot, uniforms.teamColours);
+}
+
 void Descriptors::WriteCamera(const uint32_t frameSlot, const CameraUniform& camera) const
 {
     uniformBuffers[kCameraRow][frameSlot]->Write(&camera, sizeof(CameraUniform));

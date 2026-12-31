@@ -13,6 +13,7 @@
 
 #include <optional>
 
+class Resources;
 union SDL_Event;
 
 class Application
@@ -74,6 +75,15 @@ private:
     ArenaResource frameMemory;
     /** Struct that holds the state of user input */
     InputState inputState;
+
+    /** Handles every waiting event, then reads the keys, the mouse and the window size into inputState */
+    void ReadInput();
+
+    /**
+     * Puts the frame times of the last second in the window title and on the console.
+     * @param resources the running scene's resources. A client's hold the connection, which gives the ping
+     */
+    void ReportFrameTimes(Resources& resources);
 
     /**
     * Sends one event where it belongs. F1 to F4 request a scene switch, and every other event goes to the scene.
