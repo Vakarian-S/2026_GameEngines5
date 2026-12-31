@@ -155,9 +155,10 @@ function readModel(buffer) {
     const [partCount, jointCount, vertexCount, indexCount, clipCount] = [u32(), u32(), u32(), u32(), u32()];
     const texture = text(64);
 
-    need(partCount, 56, 'parts');
+    need(partCount, 76, 'parts');
     const parts = [];
-    for (let i = 0; i < partCount; ++i) parts.push({name: text(32), color: [f32(), f32(), f32()], hasTexture: u32() !== 0, first: u32(), count: u32(), isShown: true});
+    for (let i = 0; i < partCount; ++i) parts.push({name: text(32), color: [f32(), f32(), f32()], hasTexture: u32() !== 0,
+        roughness: f32(), metallic: f32(), emissive: [f32(), f32(), f32()], first: u32(), count: u32(), isShown: true});
     if (parts.some(part => part.first + part.count > indexCount)) throw Error('A part uses triangles that do not exist.');
 
     need(jointCount, 128, 'skeleton');
@@ -399,7 +400,7 @@ function draw() {
         const isTeam = part.name === 'team';
         gl.bindTexture(gl.TEXTURE_2D, part.hasTexture && gpu.texture || whiteTexture);
         gl.uniform3fv(at('color'), isTeam ? team : part.color);
-        gl.uniform3fv(at('glow'), isTeam && $('glow').checked ? team.map(v => v * 0.2) : [0, 0, 0]);
+        gl.uniform3fv(at('glow'), !isTeam ? part.emissive : $('glow').checked ? team.map(v => v * 0.2) : [0, 0, 0]);
         gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
     }
     gl.bindVertexArray(null);

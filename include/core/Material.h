@@ -12,6 +12,6 @@ struct MaterialDesc
     float shininess;
     /** How bright the highlight is, from 0 for none to 1 for the light's full colour. */
     float specularStrength;
-    /** Color value multiplied to the texture, defaults to white */
-    MATH::Vec3 color = MATH::Vec3(1.0f, 1.0f, 1.0f);
+    /** Colour value multiplied to the texture, defaults to white */
+    MATH::Vec3 colour = MATH::Vec3(1.0f, 1.0f, 1.0f);
 };

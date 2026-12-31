@@ -16,7 +16,7 @@ The numbers and decisions come from the `prototype/animation` branch, unless a l
 | E1 | Walk and aim | attack | the player walks one way, aims another way, and walks backward slower | done, `54082af` |
 | E2 | 2D collision | attack | characters block each other and slide along invisible walls | done, `0384e94` |
 | E3 | Abilities and damage areas | attack | one function answers "who is inside this shape?", and the attack tests pass with no model loaded | outline |
-x`| E4 | Load a character | animation | the brute stands on the island in its rest pose | designed |
+| E4 | Load a character | animation | the brute stands on the island in its rest pose | designed |
 | E5 | Play idle on screen | animation | the brute plays its idle clip on the island, and its shadow follows | outline |
 | E6 | Play the other clips | animation | tests pass for blending and two layers, and the brute runs on screen | outline |
 | E7 | Show the attack | both | the clips follow the attack's clock, and the waist twists | outline |
@@ -243,8 +243,12 @@ the script describes the layout.
   new library, and a file with an unsupported feature stops before the game sees it. The cost is one command after each
   export. Daily exports from Blender would overturn this.
 - **Chose a list of parts over the prototype's two fixed materials,** because the stage 10 characters have a third
-  material, "glow". A part is a name, a colour and a range of indices.
-- **Chose a version number in the header over none,** because an old file would load as garbage after a format change.
+  material, "glow". A part is a name, a colour, a roughness, a metallic value, an emissive colour and a range of indices.
+- **Chose to keep the roughness, the metallic value and the emissive colour over only the base colour,** because the GLB
+  has them, and without the roughness somebody must guess one shininess for every character. The first converter dropped
+  them. The engine reads only the roughness in E4. The shader cannot use the other two yet.
+- **Chose a version number in the header over none,** because an old file would load as garbage after a format change. The
+  number stays at 1 while the format is still in progress, so convert again after each change until then.
 - **Chose to keep the GLB in git, outside `assets/`,** because CMake copies all of `assets/` next to the game. With the
   GLB in git, `--check` can convert again and find an old result.
 - **Chose the JPEG inside the GLB over the separate PNG,** because one source file cannot disagree with itself, and it is
@@ -269,10 +273,17 @@ exist.
 ### E4.4. Turn a path into handles
 
 `AssetLoader::CreateModel(path)` calls `PATHS::ReadFile` and `LoadModelFile`, and creates the mesh, the texture and one
-material per part. It returns a `ModelRenderableComponent`, and a shared pointer to the skeleton and the clips.
-`NullAssetLoader` returns empty values, so a server never opens the file.
+material per part. It returns a `ModelAsset` from `core/Model.h`: the mesh handle, up to 3 parts, and a shared pointer to
+the skeleton and the clips. `NullAssetLoader` returns empty values, so a server never opens the file.
 
 - **Chose one call over a call per handle,** because the file already names its texture and its colours.
+- **Chose to calculate the shininess and the specular strength from the file's roughness over two constants,** because
+  painted (0.82) and team (0.62) differ. The shininess is `2 / roughness⁴ - 2`, which gives 2.4 and 11.5. The specular
+  strength is `0.04 * (shininess + 8) / 8`, which gives 0.05 and 0.10. The 0.04 comes from the glTF standard: a surface
+  that is not metal reflects 4% of the light. Both formulas ignore the metallic value.
+- **Chose Blinn-Phong over PBR,** because the characters are painted and matte. ROADMAP.md's "Materials" has PBR.
+- **Chose plain data over an ECS component as the result,** because a component can hold choices about one entity, such as
+  `castsShadow`, and the file knows nothing about those. The scene builds the component, as it does for every other mesh.
 - **Chose one shared copy of the skeleton and the clips over a copy per World,** because nothing changes them after the
   load, like a mesh.
 - The store caches models by path. Scenes load again on each switch, so without the cache each switch would add another
@@ -293,15 +304,16 @@ material per part. It returns a `ModelRenderableComponent`, and a shared pointer
 
 ### E4.6. Put the brute on the island
 
-`TutorialIslandScene` loads the brute and gives its renderable to the dummy. The scene inserts `AnimationLibrary`, a
-resource with the skeleton and the clips of each loaded model. E5 reads it first.
+`TutorialIslandScene` loads the brute, builds a `ModelRenderableComponent` from it and gives that to the dummy. The
+scene inserts `AnimationLibrary`, a resource with the skeleton and the clips of each loaded model. E5 reads it first.
 
 - **Chose the dummy over the player,** because the player would slide around without moving its legs. The player becomes
   the brute in E6, when the run clip plays.
 
 **Left out for now**
 
-- The glow of the team colour. The prototype had none, and nobody missed it.
+- The glow of the team colour. The prototype had none, and nobody missed it. The file already holds it, as the emissive
+  colour.
 
 ## E5. Play idle on screen
 

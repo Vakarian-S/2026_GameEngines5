@@ -48,15 +48,15 @@ namespace
     constexpr std::size_t kIndexCountAt = 20;
     constexpr std::size_t kClipCountAt = 24;
     constexpr std::size_t kPartsAt = 92;
-    constexpr std::size_t kPartBytes = 56;
+    constexpr std::size_t kPartBytes = 76;
     constexpr std::size_t kJointsAt = kPartsAt + kParts * kPartBytes;
     constexpr std::size_t kJointBytes = 128;
     constexpr std::size_t kWeightsAt = kJointsAt + kJoints * kJointBytes + kVertices * sizeof(VKNModelVertex);
     constexpr std::size_t kIndicesAt = kWeightsAt + kVertices * sizeof(VKNModelVertexWeights);
     constexpr std::size_t kClipsAt = kIndicesAt + kIndices * sizeof(std::uint32_t);
     /* These count from the start of one part, joint or clip */
-    constexpr std::size_t kPartFirstIndex = 48;
-    constexpr std::size_t kPartIndexCount = 52;
+    constexpr std::size_t kPartFirstIndex = 68;
+    constexpr std::size_t kPartIndexCount = 72;
     constexpr std::size_t kJointParent = 32;
     constexpr std::size_t kClipSeconds = 32;
     constexpr std::size_t kClipKeyCount = 36;
@@ -69,6 +69,12 @@ namespace
         ++checks;
         if (!held) ++failures;
         std::cout << (held ? "  pass  " : "  FAIL  ") << what << "\n";
+    }
+
+    /** @return true if both numbers are the same, except for float rounding */
+    bool Near(const float a, const float b)
+    {
+        return std::abs(a - b) < 0.0001f;
     }
 
     std::vector<char> ReadBrute()
@@ -140,6 +146,12 @@ namespace
             Check("the parts are 'painted' and 'team'", painted.name == "painted" && team.name == "team");
             Check("both parts have the texture", painted.hasTexture && team.hasTexture);
             Check("the team part is red", team.colour.x > 0.9f && team.colour.y < 0.1f && team.colour.z < 0.1f);
+            Check("painted has roughness 0.82 and no metal", Near(painted.roughness, 0.82f) && Near(painted.metallic, 0.0f));
+            Check("team has roughness 0.62 and a little metal", Near(team.roughness, 0.62f) && Near(team.metallic, 0.05f));
+            Check("painted does not glow", Near(painted.emissive.x, 0.0f) && Near(painted.emissive.y, 0.0f) &&
+                  Near(painted.emissive.z, 0.0f));
+            Check("team glows with 20% of its colour", Near(team.emissive.x, 0.2f * team.colour.x) &&
+                  Near(team.emissive.y, 0.2f * team.colour.y) && Near(team.emissive.z, 0.2f * team.colour.z));
             Check("the parts cover every index once", painted.firstIndex == 0 && team.firstIndex == painted.indexCount &&
                   team.firstIndex + team.indexCount == kIndices);
         }

@@ -1,5 +1,7 @@
 ﻿#pragma once
 
+#include <array>
+
 #include "core/Handles.h"
 #include "MMath.h"
 #include "Quaternion.h"

@@ -1,12 +1,11 @@
 ﻿#include "scenes/TutorialIsland/TutorialIslandScene.h"
 
 #include <SDL3/SDL_scancode.h>
+#include <iostream>
 
 #include "MMath.h"
 #include "core/AssetLoader.h"
 #include "core/InputState.h"
-#include "core/LoadVKNModel.h"
-#include "core/Paths.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
@@ -49,11 +48,6 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     /* =============== Sky =============== */
     sky = assetLoader.CreateCubemap("assets/skyboxes/sunken_ruins/");
     /* =============== Terrain =============== */
-    const std::string brutePath = "assets/models/wolf_lizard_06_brute.vknmodel";
-    const VKNModel brute = LoadModelFile(PATHS::ReadFile(brutePath), brutePath);
-    std::cout << "[Model] " << brute.vertices.size() << " vertices, " << brute.indices.size() << " indices, "
-        << brute.parts.size() << " parts, " << brute.animation.joints.size() << " joints, "
-        << brute.animation.clips.size() << " clips\n";
     const TextureHandle floorTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/ground.png");
     const MeshHandle floorMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/ground.obj");
     const MaterialHandle floorMaterial = assetLoader.CreateMaterial({
@@ -73,6 +67,11 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     const MaterialHandle playerMaterial = assetLoader.CreateMaterial({
         .albedo = playerTexture, .shininess = 32.0f, .specularStrength = 0.5f
     });
+    
+    /* =============== Brute =============== */
+    const ModelAsset brute = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel");
+    std::cout << "[Model] mesh " << brute.meshHandle.index << ", " << brute.partCount << " parts\n";
+    
     playerRenderable = {playerMesh, playerMaterial};
     /* =============== Trees =============== */
     const TextureHandle foliageTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/foliage.png");

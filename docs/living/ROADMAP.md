@@ -22,6 +22,7 @@
   - [Model import settings](#model-import-settings)
   - [Model optimizations](#model-optimizations)
   - [Other textures for a model](#other-textures-for-a-model)
+  - [Materials](#materials)
   - [After ray query shadows](#after-ray-query-shadows)
   - [After the skybox](#after-the-skybox)
   - [ImGui debug UI](#imgui-debug-ui)
@@ -249,6 +250,15 @@ file name links them: `<model>.<name>.jpg` or `.png` next to the `.vknmodel`. Th
 | # | builds | why |
 |---|---|---|
 | 1 | `CreateModel(path, texture)`, where the texture name is optional | Two brutes with different textures share one mesh, one skeleton and one set of clips. Only the texture and the materials are new. The engine loads the second texture only when a scene names it. Each pair of texture and team colour takes a material, and `kMaxMaterials` is 64. Needs E4 |
+
+### Materials
+
+From E4's design talk, 2026-12-30. The shader uses Blinn-Phong, and `CreateModel` calculates its two values from the
+roughness in the `.vknmodel`.
+
+| # | builds | why |
+|---|---|---|
+| 1 | PBR (physically based rendering): `phong.frag` reads the roughness and the metallic value directly, in place of a shininess and a specular strength | Low priority. The characters are painted and matte: all 30 use roughness 0.82 and 0.62, and the highest metallic value is 0.05, so the RTS camera would show little difference (a guess, nobody compared them). It changes the look of every scene, and the 20 materials that the scenes create need new numbers. The `.vknmodel` already holds both values. Start when a model needs real metal or a shiny surface |
 
 ### After ray query shadows
 

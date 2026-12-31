@@ -58,6 +58,12 @@ struct VKNModelPart
     MATH::Vec3 colour;
     /** True when the part uses the model's texture. False means it only has its colour */
     bool hasTexture;
+    /** Roughness of the material for this part */
+    float roughness;
+    /** Metallic value of the material for this part */
+    float metallic;
+    /** Emissive colour of this material */
+    MATH::Vec3 emissive;
     /** Where the part starts in VKNModel::indices */
     std::uint32_t firstIndex;
     /** How many indices the part has. Three make one triangle */
@@ -108,6 +114,7 @@ struct VKNAnimation
 /**
  * The Engines model format, it contains the info for vertices, the weights, the indices, the parts, the
  * texture name, the skeleton and the clips.
+ * @warning The animation gets moved after creation, so its empty
  */
 struct VKNModel
 {

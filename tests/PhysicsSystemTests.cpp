@@ -295,6 +295,7 @@ namespace
     public:
         MeshHandle CreateCube() override { return {0}; }
         MeshHandle CreateMesh(const std::string&) override { return {1}; }
+        ModelAsset CreateModel(const std::string&) override { return {}; }
         TextureHandle CreateTexture(const std::string&) override { return {0}; }
         MaterialHandle CreateMaterial(const MaterialDesc&) override { return {0}; }
         CubeMapHandle CreateCubemap(const std::string&) override { return {}; }

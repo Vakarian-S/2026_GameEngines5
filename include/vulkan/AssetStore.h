@@ -93,7 +93,14 @@ public:
     * @return the handle that names the mesh in draw items
     */
     MeshHandle CreateMesh(const std::string& path) override;
-    
+
+    /**
+     * Reads a .vknmodel file and copies its mesh into GPU memory.
+     * @param path the .vknmodel file, as a path next to the executable, such as "assets/models/wolf_lizard_06_brute.vknmodel"
+     * @return the handle that names the model, its parts, and its animations.
+     */
+    ModelAsset CreateModel(const std::string& path) override;
+
     /**
     * Loads an image file into GPU memory.
     * @param path the image file, as a path next to the executable, such as "assets/textures/skull_texture.jpg"
@@ -161,6 +168,8 @@ private:
     std::optional<MeshHandle> cubeCache;
     /** Cache for the mesh, we search by path */
     std::unordered_map<std::string, MeshHandle> meshCache;
+    /** Cache for the models, we search by path */
+    std::unordered_map<std::string, ModelAsset> modelCache;
     /** Cache for the texture, we search by path */
     std::unordered_map<std::string, TextureHandle> textureCache;
     /** Cache for the materials, we search by values */

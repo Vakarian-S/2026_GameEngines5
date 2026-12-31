@@ -18,7 +18,7 @@ Sixteen programs and one library.
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, the 2D collision shapes, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. |
-| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. |
+| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: `CubeMap`, and `AssetStore::CreateModel`. |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `FacingTests` | program | `tests/FacingTests.cpp`, how a character faces and walks: `ChooseFacingSystem`, `RotateCharactersSystem` and `MovePlayersSystem` on a World, in the tutorial island's order |
@@ -175,10 +175,15 @@ the target's sources in `CMakeLists.txt` when it lives outside `src/physics`.
 `GPUContext` its surface. While a check runs, the
 test sends `std::cerr` into a string, and a validation `[WARNING]` or `[ERROR]` in it fails the check.
 Release has no validation layers, so there the same checks only test what the code returns and
-throws. It runs 9 checks in both configurations (2026-11-17): one folder of six 4x4 faces loads
-cleanly, and a face of the wrong size, a face that is not square and a missing face each throw with
-the file's name. Its images live in `tests/assets/cubemaps/`, and a POST_BUILD step copies them next
-to the executable as `tests/assets/...`.
+throws. It runs 26 checks in both configurations (2026-12-30):
+- one folder of six 4x4 faces loads cleanly, and a face of the wrong size, a face that is not square and a missing face
+  each throw with the file's name
+- the brute becomes one mesh, two materials and one animation, and a second call with the same path returns the same ones
+- a part with no texture, 4 parts and 0 parts each throw, and the store gets no mesh from them
+
+Its images live in `tests/assets/cubemaps/`. A POST_BUILD step copies them next to the executable as `tests/assets/...`,
+with the brute's model and texture from `assets/models/`. No check covers the shininess and the specular strength, because
+they go straight into GPU memory.
 
 `MessageTests` compiles only `ByteWriter`, `ByteReader` and `NetMessages`, which include no GNS header.
 A snapshot entry holds plain
@@ -200,8 +205,8 @@ speeds. It adds the systems in the order of `TutorialIslandScene::SetupSystems` 
 notice a wrong order in the scene.
 
 `ModelFileTests` compiles `LoadVKNModel.cpp` and links `MathLibrary`, with no SDL. It runs
-40 checks in every configuration (2026-12-30):
-- the brute's counts, texture name and parts
+44 checks in every configuration (2026-12-30):
+- the brute's counts, texture name and parts, with their roughness, metallic value and emissive colour
 - the rest pose times the inverse bind matrix is the identity for every joint
 - 22 broken copies of the file, each with the reason it expects in the message
 
@@ -602,6 +607,9 @@ python scripts/convert-models.py --check
 
 The script stops at a feature the engine does not support, such as a scaled joint, morph targets or unevenly spaced keys,
 and names it. The comment at the top of the script describes the `.vknmodel` layout.
+
+Each material becomes a part with its colour, roughness, metallic value and emissive colour. The script also stops at a
+texture for the roughness or the glow, because the file holds one number per part.
 
 ## Looking at a model
 

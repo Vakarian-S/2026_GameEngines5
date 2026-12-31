@@ -281,25 +281,39 @@ add_dependencies(VKN Assets)
 # its surface. It compiles only the engine files those classes reach, so it builds fast.
 #
 # Its test images live under tests/assets/ and are copied next to the executable after
-# each build, as tests/assets/..., so they never mix with the game's assets.
+# each build, as tests/assets/..., so they never mix with the game's assets. The brute's model and
+# texture come from the game's assets, so the repository holds them once.
 
 add_executable(GpuTests
         tests/GpuTests.cpp
+        src/core/LoadVKNModel.cpp
         src/core/Paths.cpp
+        src/vulkan/AccelerationStructure.cpp
+        src/vulkan/AssetStore.cpp
         src/vulkan/Buffer.cpp
         src/vulkan/CubeMap.cpp
         src/vulkan/GPUContext.cpp
         src/vulkan/ImageBarrier.cpp
+        src/vulkan/MaterialDescriptors.cpp
+        src/vulkan/ObjLoader.cpp
         src/vulkan/StbImage.cpp
         src/vulkan/TemporaryCommandBuffers.cpp
+        src/vulkan/Texture.cpp
+        src/vulkan/TinyObjLoader.cpp
+        ${MEMORYMONITOR_SOURCES}
 )
 target_include_directories(GpuTests PRIVATE include)
-target_include_directories(GpuTests SYSTEM PRIVATE external/stb)
-target_link_libraries(GpuTests PRIVATE SDL3::SDL3 Vulkan::Vulkan)
+target_include_directories(GpuTests SYSTEM PRIVATE external/stb external/tinyobjloader)
+target_link_libraries(GpuTests PRIVATE MathLibrary SDL3::SDL3 Vulkan::Vulkan)
 vkn_apply_common_settings(GpuTests)
 add_custom_command(TARGET GpuTests POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets" "${VKN_OUTPUT_DIR}/tests/assets"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${VKN_OUTPUT_DIR}/tests/assets/models"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/wolf_lizard_06_brute.vknmodel"
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/wolf_lizard_06_brute.jpg"
+        "${VKN_OUTPUT_DIR}/tests/assets/models"
         VERBATIM
 )
 

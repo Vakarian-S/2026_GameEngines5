@@ -2,13 +2,18 @@
 #include "vulkan/ObjLoader.h"
 
 #include <iostream>
+#include <memory>
 #include <cassert>
 #include <stdexcept>
 #include <string>
 #include <cstddef>
+#include <algorithm>
+#include <cstring>
+#include <utility>
 
 #include "core/LoadVKNModel.h"
 #include "Vector.h"
+#include "core/Paths.h"
 #include "utils/MemoryMonitor.h"
 
 /* CreateModel hands the file's vertices to the GPU as they are, so the two structs must match */
@@ -17,7 +22,33 @@ static_assert(offsetof(VKNModelVertex, position) == offsetof(Vertex, position));
 static_assert(offsetof(VKNModelVertex, normal) == offsetof(Vertex, normal));
 static_assert(offsetof(VKNModelVertex, uv) == offsetof(Vertex, uv));
 
+namespace
+{
+    /* =============== Constants =============== */
+    /** How much light a surface that is not metal reflects, seen straight on. The glTF standard uses 4% for all of them */
+    constexpr float kNonMetalReflection = 0.04f;
 
+    /**
+     * Turns the roughness of a model file into the shininess that Blinn-Phong needs.
+     * @param roughness from 0 for a mirror to 1 for fully matte
+     * @return the shininess, at least 1
+     */
+    float ShininessFrom(const float roughness)
+    {
+        const float roughness4 = std::max(roughness * roughness * roughness * roughness, 0.0001f);
+        return std::max(2.0f / roughness4 - 2.0f, 1.0f);
+    }
+
+    /**
+     * A tight highlight is brighter than a wide one, because it holds the same light in less space.
+     * @param shininess what ShininessFrom returned
+     * @return the specular strength
+     */
+    float SpecularStrengthFrom(const float shininess)
+    {
+        return kNonMetalReflection * (shininess + 8.0f) / 8.0f;
+    }
+}
 
 Mesh::Mesh(
     const GPUContext& gpuContext,
@@ -220,6 +251,56 @@ MeshHandle AssetStore::CreateMesh(const std::string& path)
     return handle;
 }
 
+ModelAsset AssetStore::CreateModel(const std::string& path)
+{
+    if (const auto it = modelCache.find(path); it != modelCache.end()) return it->second;
+    MEMMON_PAUSE_LOGGING();
+
+    /* Not const, because the animation moves out of it at the end */
+    VKNModel model = LoadModelFile(PATHS::ReadFile(path), path);
+
+    if (model.parts.empty() || model.parts.size() > kMaxModelParts)
+        throw std::runtime_error(
+            path + ": it has " + std::to_string(model.parts.size()) + " parts, and the engine draws 1 to " +
+            std::to_string(kMaxModelParts));
+
+    for (const VKNModelPart& part : model.parts)
+    {
+        if (!part.hasTexture) throw std::runtime_error(path + ": the part '" + part.name + "' has no texture");
+    }
+
+    ModelAsset asset;
+    /* =============== Mesh =============== */
+    std::vector<Vertex> vertices(model.vertices.size());
+    std::memcpy(vertices.data(), model.vertices.data(), vertices.size() * sizeof(Vertex));
+    asset.meshHandle = {static_cast<uint32_t>(meshList.size())};
+    meshList.push_back(std::make_unique<Mesh>(gpuContext, temporaryCommandBuffers, vertices, model.indices));
+
+    /* =============== Texture =============== */
+    const std::string folder = path.substr(0, path.find_last_of("/\\") + 1);
+    const TextureHandle texture = CreateTexture(folder + model.texture);
+
+    /* =============== Materials =============== */
+    for (const VKNModelPart& part : model.parts)
+    {
+        const float shininess = ShininessFrom(part.roughness);
+        const MaterialHandle material = CreateMaterial({
+            .albedo = texture,
+            .shininess = shininess,
+            .specularStrength = SpecularStrengthFrom(shininess),
+            .colour = part.colour
+        });
+        asset.parts[asset.partCount] = {
+            .material = material, .firstIndex = part.firstIndex, .indexCount = part.indexCount
+        };
+        ++asset.partCount;
+    }
+    /* =============== Animation =============== */
+    asset.animation = std::make_shared<const VKNAnimation>(std::move(model.animation));
+    modelCache.emplace(path, asset);
+    return asset;
+}
+
 const Mesh& AssetStore::GetMesh(const MeshHandle mesh) const
 {
     assert(mesh.index < meshList.size());
@@ -252,9 +333,9 @@ MaterialHandle AssetStore::CreateMaterial(const MaterialDesc& desc)
             materialDescription.shininess == desc.shininess &&
             materialDescription.specularStrength == desc.specularStrength &&
             materialDescription.albedo.index == desc.albedo.index &&
-            materialDescription.color.x == desc.color.x &&
-            materialDescription.color.y == desc.color.y &&
-            materialDescription.color.z == desc.color.z
+            materialDescription.colour.x == desc.colour.x &&
+            materialDescription.colour.y == desc.colour.y &&
+            materialDescription.colour.z == desc.colour.z
         )
         {
             return materialHandle;
@@ -270,7 +351,7 @@ MaterialHandle AssetStore::CreateMaterial(const MaterialDesc& desc)
     assert(desc.albedo.index < textureList.size());
 
     const MaterialUniform values{
-        .color = MATH::Vec4(desc.color, 1.0f),
+        .color = MATH::Vec4(desc.colour, 1.0f),
         .shininess = desc.shininess,
         .specularStrength = desc.specularStrength
     };

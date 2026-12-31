@@ -14,7 +14,8 @@ with zero bytes:
 
   header     magic 'VKNM', version, parts, joints, vertices, indices, clips   (4 bytes + 6 x u32)
              texture file name                                                (64 bytes)
-  parts      name 32 bytes, linear colour 3 x f32, has a texture u32, first index u32, index count u32
+  parts      name 32 bytes, linear colour 3 x f32, has a texture u32, roughness f32, metallic f32,
+             linear emissive colour 3 x f32, first index u32, index count u32
   joints     name 32 bytes, parent i32 (-1 for the root), rest rotation xyzw, rest translation xyz,
              inverse bind matrix 16 x f32 in columns
   vertices   position xyz, normal xyz, uv   (8 x f32)
@@ -28,6 +29,7 @@ import json
 import struct
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 VERSION = 1
 NAME_BYTES = 32
@@ -42,6 +44,19 @@ IMAGE_ENDINGS = {"image/jpeg": ".jpg", "image/png": ".png"}
 
 class Unsupported(Exception):
     """The GLB is broken, or uses a feature the engine does not support."""
+
+
+class Part(NamedTuple):
+    """One material of a model, and the range of indices that uses it."""
+
+    name: str
+    color: tuple
+    has_texture: bool
+    roughness: float
+    metallic: float
+    emissive: tuple
+    first: int
+    count: int
 
 
 def require(condition, problem):
@@ -179,9 +194,15 @@ def read_mesh(glb, joint_count):
     for material, corners in zip(materials, corners_of_material):
         if not corners:
             continue
-        surface = material.get("pbrMetallicRoughness", {})
-        color = tuple(surface.get("baseColorFactor", (1, 1, 1, 1))[:3])
-        parts.append((material.get("name", "material"), color, "baseColorTexture" in surface, len(indices), len(corners)))
+        name, surface = material.get("name", "material"), material.get("pbrMetallicRoughness", {})
+        # These two textures would change the numbers below for each pixel
+        require("metallicRoughnessTexture" not in surface, f"'{name}' has a texture for its roughness")
+        require("emissiveTexture" not in material, f"'{name}' has a texture for its glow")
+        require("extensions" not in material, f"'{name}' uses {', '.join(material.get('extensions', {}))}")
+        # A GLB leaves out a value that equals its default, so each default here is the one from the glTF standard
+        parts.append(Part(name, tuple(surface.get("baseColorFactor", (1, 1, 1, 1))[:3]), "baseColorTexture" in surface,
+                          surface.get("roughnessFactor", 1), surface.get("metallicFactor", 1),
+                          tuple(material.get("emissiveFactor", (0, 0, 0))), len(indices), len(corners)))
         indices += corners
     return vertices, weights, indices, parts
 
@@ -237,8 +258,10 @@ def convert(source):
     out = bytearray(b"VKNM")
     out += struct.pack("<6I", VERSION, len(parts), len(skeleton), len(vertices), len(indices), len(clips))
     out += pack_name(texture_name, TEXTURE_NAME_BYTES)
-    for name, color, has_texture, first, count in parts:
-        out += pack_name(name, NAME_BYTES) + struct.pack("<3f3I", *color, has_texture, first, count)
+    for part in parts:
+        out += pack_name(part.name, NAME_BYTES)
+        out += struct.pack("<3fI5f2I", *part.color, part.has_texture, part.roughness, part.metallic, *part.emissive,
+                           part.first, part.count)
     for name, parent, rotation, translation, inverse_bind in skeleton:
         out += pack_name(name, NAME_BYTES) + struct.pack("<i23f", parent, *rotation, *translation, *inverse_bind)
     for vertex in vertices:
