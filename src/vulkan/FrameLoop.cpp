@@ -271,13 +271,40 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         topLevelAccelerationStructures.RecordBuild(commandBuffer, currentFrame);
     }
     /* =============== 2. Prepare The Images =============== */
-    /* Moves the colour image and the depth image into the layouts that drawing needs */
+    RecordImagesForDrawing(imageIndex);
+    
+    /* =============== 3. Do the rendering process =============== */
+    RecordDrawing(imageIndex, clearColor, pipelines, assetStore, drawList, lineVertexCount, drawSky);
 
+    /* =============== 4. Leave the image ready for presenting =============== */
+    /* The finished colour image becomes something the screen can show. Nothing after this frame waits on it */
+    RecordImageBarrier(
+        commandBuffer,
+        swapchain.GetImages()[imageIndex],
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        {
+            .srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstAccessMask = {},
+            .srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT
+        }
+    );
+    if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
+    {
+        throw std::runtime_error("failed to end the command buffer!");
+    }
+}
+
+void FrameLoop::RecordImagesForDrawing(const uint32_t imageIndex)
+{
+    /* Moves the colour image and the depth image into the layouts that drawing needs */
+    const VkCommandBuffer commandBuffer = commandBuffers[currentFrame];
     /*
      * The swapchain image becomes something to draw into. Its old contents are thrown away, so
      * there is no earlier work to wait for
      */
-
     RecordImageBarrier(
         commandBuffer,
         swapchain.GetImages()[imageIndex],
@@ -308,11 +335,16 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
             .dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
         }
     );
+}
 
-    /* =============== 3. Begin Rendering =============== */
+void FrameLoop::RecordDrawing(const uint32_t imageIndex, const VkClearColorValue& clearColour, const FramePipelines& pipelines, const AssetStore&
+                             assetStore, const DrawList& drawList, const uint32_t lineVertexCount, const bool drawSky)
+{
+    /* =============== 1. Begin Rendering =============== */
+    const VkCommandBuffer commandBuffer = commandBuffers[currentFrame];
     /* Names the two images drawn into, clears both, and starts drawing */
 
-    /* The colour attachment. It is cleared to clearColor and kept afterwards, because the screen shows it */
+    /* The colour attachment. It is cleared to clearColour and kept afterwards, because the screen shows it */
     VkRenderingAttachmentInfo attachmentInfo = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .pNext = nullptr,
@@ -324,7 +356,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
         /* Defines the store operation for the attachment */
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        .clearValue = {.color = clearColor},
+        .clearValue = {.color = clearColour},
     };
 
     /* The depth attachment. Clearing to 1.0 means "as far as possible", so every real pixel is nearer */
@@ -354,7 +386,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
     };
     vkCmdBeginRendering(commandBuffer, &renderingInfo);
 
-    /* =============== 4. Shared State =============== */
+    /* =============== 2. Shared State =============== */
     /* The viewport and scissor are dynamic in both pipelines, so they are set once and stay valid across a pipeline switch */
 
     /* The viewport stretches the picture over the whole swapchain image */
@@ -370,7 +402,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
     const VkRect2D scissor{.offset = {.x = 0, .y = 0}, .extent = swapchain.GetExtent()};
     vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 
-    /* =============== 5. Mesh Pass =============== */
+    /* =============== 3. Mesh Pass =============== */
     /* Draws first, so its depth is in the image when the lines test against it */
     /* Scoped by the profiler */
     {
@@ -378,36 +410,16 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         RecordMeshPass(commandBuffer, pipelines.meshPipeline, assetStore, drawList);
     }
 
-    /* =============== 6. Skybox Pass =============== */
+    /* =============== 4. Skybox Pass =============== */
     /* Draws before the Line pass so debug lines are always on top*/
     /* Non scoped on the profiler as its a very simple draw */
     if (drawSky) RecordSkyPass(commandBuffer, pipelines.skyPipeline);
 
-    /* =============== 7. Line Pass =============== */
+    /* =============== 5. Line Pass =============== */
     RecordLinePass(commandBuffer, pipelines.linePipeline, lineVertexCount);
 
-    /* =============== 8. Finish =============== */
-    /* Ends drawing, readies the colour image for the screen, and closes the command buffer */
+    /* =============== 6. Finish =============== */
     vkCmdEndRendering(commandBuffer);
-
-    /* The finished colour image becomes something the screen can show. Nothing after this frame waits on it */
-    RecordImageBarrier(
-        commandBuffer,
-        swapchain.GetImages()[imageIndex],
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-        {
-            .srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-            .dstAccessMask = {},
-            .srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT
-        }
-    );
-    if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
-    {
-        throw std::runtime_error("failed to end the command buffer!");
-    }
 }
 
 void FrameLoop::RecordMeshPass(const VkCommandBuffer commandBuffer, const Pipeline& pipeline,

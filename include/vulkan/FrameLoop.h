@@ -94,7 +94,7 @@ public:
 
     /** @return The average time in milliseconds the mesh pass took */
     double GetMeshPassMilliseconds() { return gpuQueries.TakeAverageMilliseconds(GPUTimerName::MeshPass); }
-    
+
     /** @return The average time in milliseconds the top level acceleration structure took */
     double GetTlasBuildMilliseconds() { return gpuQueries.TakeAverageMilliseconds(GPUTimerName::TlasBuild); }
 
@@ -176,11 +176,10 @@ private:
 
     /**
      * Records this frame's commands into the current slot's command buffer:
-     *   1. Change the image's layout so the GPU can draw into it.
-     *   2. Begin rendering, which clears the image to clearColor.
-     *   3. Set the viewport and scissor, which both passes share.
-     *   4. Record the mesh pass, the sky pass, then the line pass.
-     *   5. End rendering, and change the image's layout so it can be presented.
+     *   1. Build the top level acceleration structure, which the shadow rays read.
+     *   2. Change the layout of the colour and depth images so the GPU can draw into them.
+     *   3. Draw every pass.
+     *   4. Change the colour image's layout so it can be presented.
      *
      * @param imageIndex which swapchain image to draw into
      * @param clearColor the color the image is cleared to
@@ -199,6 +198,29 @@ private:
         uint32_t lineVertexCount,
         bool drawSky
     );
+
+    /**
+     * Records the layout changes that let the GPU draw into the colour image and the depth image.
+     * Both lose their old contents. Call it before RecordDrawing.
+     * @param imageIndex which swapchain image to draw into
+     */
+    void RecordImagesForDrawing(uint32_t imageIndex);
+    
+    /**
+     * Records everything between begin rendering and end rendering. It clears both images, sets the viewport
+     * and the scissor, then records the mesh pass, the sky pass and the line pass.
+     * Vulkan allows no compute work and no acceleration structure build in here.
+     * @param imageIndex which swapchain image to draw into
+     * @param clearColour the colour the image is cleared to
+     * @param pipelines the pipelines to draw with: one per pass
+     * @param assetStore where the meshes named in drawList live
+     * @param drawList what to draw: one mesh and one model matrix per item
+     * @param lineVertexCount how many line vertices this slot's line buffer holds
+     * @param drawSky true records the sky pass. false leaves the clear colour as the background
+     */
+    void RecordDrawing(uint32_t imageIndex, const VkClearColorValue& clearColour, const FramePipelines& pipelines, const AssetStore&
+                      assetStore, const DrawList& drawList, uint32_t lineVertexCount, bool drawSky);
+    
 
     /**
     * Records the meshes: binds the mesh pipeline and set 0, then one push and one indexed draw per item.

@@ -1,6 +1,6 @@
 # Plan
 
-**Last updated:** 2026-12-30.
+**Last updated:** 2026-12-31.
 
 This initiative builds the fight of the survival game. Characters walk, aim, block each other, attack and
 play their animations. It has two halves. The attack half decides what happens. The animation half shows
@@ -16,8 +16,8 @@ The numbers and decisions come from the `prototype/animation` branch, unless a l
 | E1 | Walk and aim | attack | the player walks one way, aims another way, and walks backward slower | done, `54082af` |
 | E2 | 2D collision | attack | characters block each other and slide along invisible walls | done, `0384e94` |
 | E3 | Abilities and damage areas | attack | one function answers "who is inside this shape?", and the attack tests pass with no model loaded | outline |
-| E4 | Load a character | animation | the brute stands on the island in its rest pose | designed |
-| E5 | Play idle on screen | animation | the brute plays its idle clip on the island, and its shadow follows | outline |
+| E4 | Load a character | animation | the brute stands on the island in its rest pose | done, `6c494e6` |
+| E5 | Play idle on screen | animation | the brute plays its idle clip on the island, and its shadow follows | designed |
 | E6 | Play the other clips | animation | tests pass for blending and two layers, and the brute runs on screen | outline |
 | E7 | Show the attack | both | the clips follow the attack's clock, and the waist twists | outline |
 | E8 | Hold a weapon | animation | a weapon follows the hand joint | outline |
@@ -347,26 +347,98 @@ to the GPU once per frame, at set 0, binding 4. It is only a colour, and says no
 **The problem.** Nothing in the engine plays a clip or poses a skeleton. A pose must move the vertices, and the shadow
 must follow the bent mesh.
 
-This epic takes one clip from the file to the screen. The old plan had all the clip math first and the GPU part second, so
-its first half ended with nothing to see.
+| task | title |
+|---|---|
+| E5.1 | Split `RecordCommandBuffer` |
+| E5.2 | Turn a clip into joint matrices |
+| E5.3 | Move the clip's time |
+| E5.4 | Send the joints to the renderer |
+| E5.5 | Bend the mesh in a compute shader |
+| E5.6 | Make the shadow follow |
+| E5.7 | Measure a long run |
 
-**Settled**
+The design page plays idle on two brutes, and it can turn off each part. It also holds the build hints:
+https://claude.ai/artifact/84itrUmkgLqFVnmzg8esDx
 
-- A character stores its clip, its time and its blend, and a system rebuilds the pose each frame. Bones as
-  entities cost 12% to 17% more per frame, about 60 times more to spawn, and need the hierarchy that main lacks. A
-  game rule that treats many bones as entities would overturn this.
-- A compute shader bends the mesh, over the vertex shader, because the shadow rays need the bent vertices.
-- Each character has its own vertex buffer, because each one has its own pose. The brute's is 111 KB.
-- With 100 characters, the prototype spent 0.07 ms to bend them and 0.13 ms on their shadows, on an RTX 4060
-  Laptop in Release.
+Three choices hold for the whole epic:
 
-**Open**
+- **Chose the clip and its progress on the character, and a pose rebuilt each frame, over bones as entities,** because
+  bones as entities cost 12% to 17% more per frame, about 60 times more to spawn, and need the hierarchy that main lacks.
+  A game rule that treats many bones as entities would overturn this.
+- **Chose a compute shader over the vertex shader,** because the shadow rays need the bent vertices in a buffer.
+- **Chose no tags and no general state machine for clips,** because the game's state already says what a character does.
+  E6 adds one system that asks "dead? swinging? walking?" in order, and the first yes picks the clip. A tag cannot say
+  which of E6's two layers it means. Transitions that somebody edits without code would overturn this.
 
-- What a GPU with no ray query does. The prototype turns the skinning off there.
-- Whether a shadow structure gets slower after many updates. The runs lasted under a minute.
-- How the engine knows that a clip repeats. Neither the GLB nor the `.vknmodel` says it. The prototype used the clip names.
-- Who owns the vertex buffer of each character. The store frees meshes only at exit, so a respawn or a scene switch must
-  not create new ones each time.
+### E5.1. Split `RecordCommandBuffer`
+
+`FrameLoop::RecordCommandBuffer` took 160 lines. `RecordImagesForDrawing` now holds the two image barriers, and
+`RecordDrawing` holds everything from "begin rendering" to "end rendering". Nothing changes on screen. The compute pass
+of E5.5 goes before the shadow structures, because Vulkan allows no compute work inside `RecordDrawing`.
+
+- **Chose one function for the whole drawing over one that only begins it,** because the begin and the end then sit
+  together.
+
+### E5.2. Turn a clip into joint matrices
+
+`SamplePose` and `BuildJointMatrices` are free functions in `core/animation/Pose.h`. They need no World and no GPU.
+
+- **Chose the engine's `Matrix4` over the prototype's 3 rows of 4,** because the math library and GLSL already share that
+  layout. The cost is 2,368 bytes per brute over 1,776. Poses that take much longer than the prototype's 0.21 ms for 100
+  characters would overturn this.
+
+### E5.3. Move the clip's time
+
+`AnimatorComponent` holds the clip, the progress from 0 to 1, and `repeats`. `AdvanceAnimatorsSystem` moves the progress.
+`AssetLoader::FindClip` turns a clip's name into its number once, when the scene loads. The dummy starts at 0.45, so it
+never matches the player.
+
+- **Chose Update over Fixed,** because the clip only feeds the screen. The prototype used Fixed because the clip decided
+  the hits, and then it had to step each clip back in time to draw it. A server runs only Fixed, so it does no animation
+  work. A game rule that reads the clip's time would overturn this.
+- **Chose a progress from 0 to 1 over seconds,** because E7 copies the attack's progress into it.
+- **Chose `repeats` on the character over a tag, the file or the clip's name,** because the code that starts a clip knows
+  if it repeats. The keys cannot say it: attack also ends where it starts.
+
+### E5.4. Send the joints to the renderer
+
+`DrawModelsSystem` builds the pose of each model that has an `AnimatorComponent`, and adds it to a `SkinningList` in the
+frame arena. Both draw items of a brute point at the same skin item. A model with no animator keeps its rest pose.
+
+- **Chose one system that poses and draws over two systems,** because two systems need a place on the entity for a number
+  that lives one frame. Poses on several CPU threads would overturn this.
+
+### E5.5. Bend the mesh in a compute shader
+
+`CreateModel` uploads the weights. `BentMeshPool` owns the bent vertex buffers. `SkinningPass` records one dispatch per
+character, and `skin.comp` moves one vertex per run.
+
+- **Chose a pool in the renderer over a buffer that the entity owns,** because components have no destructor, so a respawn
+  or a scene switch would leak the buffer. Each character borrows a buffer for one frame, because the shader fills it again
+  anyway. The pool grows to the most characters drawn at once, at 111 KB of vertices per brute. Far characters that skip
+  frames would overturn this, because each one must then keep its own buffer.
+- **Chose to bend on every GPU over turning it off without ray query,** because Vulkan 1.3 requires buffer addresses, and
+  the engine requires 1.3. `GPUContext` turns them on only with ray query today.
+- **Chose buffer addresses in the push constant over descriptor sets,** because each character would need its own set.
+- `RecordMeshPass` skips the bind when the mesh handle stays the same. Two brutes share a handle, so it must also compare
+  the skin item.
+
+### E5.6. Make the shadow follow
+
+Each buffer in the pool gets its own shadow structure, built in the frame's command buffer from the bent mesh. One small
+function picks a build or an update for each structure. It starts with "build when new, update after that".
+
+- **Chose an update over a full build each frame, until E5.7 says otherwise,** because 100 updates took 0.13 ms in the
+  prototype. NVIDIA recommends "allow update + prefer fast trace" for main characters. The prototype used "fast build".
+
+### E5.7. Measure a long run
+
+An update keeps the old boxes and stretches them. NVIDIA says the rays slow down when the pose is far from the pose of the
+last full build. Idle returns to the same poses, so the guess is that nothing slows down.
+
+Measure in Release with a close camera, for 10 minutes. Compare the time of the mesh pass plus the shadow structures for
+three rules: update always, build every N frames, and build always. Compare the "fast trace" and "fast build" flags too.
+Keep "update always" when the total stays within 0.1 ms of the best rule.
 
 ## E6. Play the other clips
 
@@ -377,7 +449,7 @@ torso swings.
 
 - Two layers. The legs play one clip, and the torso plays another. The torso is the `spine` joint and
   everything under it.
-- The player becomes the brute here, because its legs can move.
+- The player is already the brute, and it slides. Here its legs start to move.
 
 ## E7. Show the attack
 
