@@ -22,6 +22,7 @@ Fifteen programs and one library.
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `FacingTests` | program | `tests/FacingTests.cpp`, how a character faces and walks: `ChooseFacingSystem`, `RotateCharactersSystem` and `MovePlayersSystem` on a World, in the tutorial island's order |
+| `ModelFileTests` | program | `tests/ModelFileTests.cpp`, the `.vknmodel` loader on the brute's real file, and on broken copies of its bytes |
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
@@ -116,8 +117,8 @@ From the project root in PowerShell:
 ```
 
 This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`,
-`ReplicationTests` and `FacingTests` targets with CMake and runs them through CTest in Debug and Release, for x64 and
-Win32. On x64 it also builds and runs `GpuTests`, `NetTests` and `PhysicsSystemTests`. It configures
+`ReplicationTests`, `FacingTests` and `ModelFileTests` targets with CMake and runs them through CTest in Debug and
+Release, for x64 and Win32. On x64 it also builds and runs `GpuTests`, `NetTests` and `PhysicsSystemTests`. It configures
 a build tree first if there is not one already. CTest prefixes each line of the program's own output with `1:`.
 
 The script builds a fixed list of targets, the `TARGETS` line in `run-tests.bat`. A new test program
@@ -146,9 +147,9 @@ next to the setting.
 
 Each test starts with a `TEST CASE:` header and one plain line saying what it checks. Debug runs 81 checks. Release runs 42, because the checks that need a check value or the leak list are skipped there.
 
-`EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`, `ReplicationTests` and `FacingTests` are
+`EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`, `ReplicationTests`, `FacingTests` and `ModelFileTests` are
 their own programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug`
-runs all seven, and `ctest --preset x64-Debug` runs those seven, `GpuTests`, `NetTests` and
+runs all eight, and `ctest --preset x64-Debug` runs those eight, `GpuTests`, `NetTests` and
 `PhysicsSystemTests`. `EcsTests` runs 430 checks in every configuration (2026-12-27). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
 `AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
@@ -203,6 +204,15 @@ for Win32 too. It runs 32 checks in every configuration (2026-12-30): which way 
 speed and the direction of a turn, the angles where walking backward starts and stops, and the walking
 speeds. It adds the systems in the order of `TutorialIslandScene::SetupSystems` by hand, so it does not
 notice a wrong order in the scene.
+
+`ModelFileTests` compiles `LoadVKNModel.cpp` and links `MathLibrary`, with no SDL, so it builds for Win32 too. It runs
+40 checks in every configuration (2026-12-30):
+- the brute's counts, texture name and parts
+- the rest pose times the inverse bind matrix is the identity for every joint
+- 22 broken copies of the file, each with the reason it expects in the message
+
+It reads the brute from `assets/models/` in the source tree. The brute's counts are constants at the top of the test, so a
+new export of the brute with another mesh needs new numbers there.
 
 `ReplicationTests` compiles the ECS, `ServerEntityMap`, `ClientApplySnapshotSystem`,
 `ServerTransformHistory`, `SnapshotInterpolationClock`, `ClientTagLocalPlayerSystem`, the four client systems,
@@ -629,8 +639,8 @@ does not use the engine's lights and shaders, so trust the game for the final lo
 - `scripts/convert-models.py`: GLB to `.vknmodel`.
 - `tools/view-models.cmd`, `tools/view-models.py`: open the viewer with `assets/models`.
 - `tools/model-viewer.html`: the viewer for `.vknmodel` files. Its textures and fonts sit in `tools/model-viewer-art/`.
-- `scripts/run-tests.bat`: builds and runs the seven test programs, and `GpuTests` and `NetTests` on
-  x64.
+- `scripts/run-tests.bat`: builds and runs the eight test programs, and `GpuTests`, `NetTests` and
+  `PhysicsSystemTests` on x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
   leaving, input, snapshots, shooting and connection stats over loopback, and the input rules with a filled inbox.
@@ -638,6 +648,7 @@ does not use the engine's lights and shaders, so trust the game for the final lo
   sampling, the interpolation clock, the local player tag, the four client systems, the
   follow camera and `--fake-network`, on a client World with no GNS.
 - `tests/FacingTests.cpp`: which way a character faces, how it turns, and how fast it walks.
+- `tests/ModelFileTests.cpp`: what the `.vknmodel` loader reads, and which broken files it refuses.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.

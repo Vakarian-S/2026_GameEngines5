@@ -5,9 +5,19 @@
 #include <cassert>
 #include <stdexcept>
 #include <string>
+#include <cstddef>
 
+#include "core/LoadVKNModel.h"
 #include "Vector.h"
 #include "utils/MemoryMonitor.h"
+
+/* CreateModel hands the file's vertices to the GPU as they are, so the two structs must match */
+static_assert(sizeof(VKNModelVertex) == sizeof(Vertex));
+static_assert(offsetof(VKNModelVertex, position) == offsetof(Vertex, position));
+static_assert(offsetof(VKNModelVertex, normal) == offsetof(Vertex, normal));
+static_assert(offsetof(VKNModelVertex, uv) == offsetof(Vertex, uv));
+
+
 
 Mesh::Mesh(
     const GPUContext& gpuContext,
@@ -40,7 +50,7 @@ Mesh::Mesh(
     if (gpuContext.SupportsRayQuery())
     {
         blas = BuildBottomLevelAccelerationStructure(gpuContext, temporaryCommandBuffers, vertexBuffer,
-                                                     static_cast<uint_fast8_t>(vertices.size()),
+                                                     static_cast<std::uint32_t>(vertices.size()),
                                                      indexBuffer, indexCount);
     }
 }

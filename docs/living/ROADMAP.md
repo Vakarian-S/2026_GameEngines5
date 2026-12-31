@@ -427,6 +427,7 @@ no Fixed system changes. dev-notes/physics-scene.md has the input design it buil
 | # | builds | why |
 |---|---|---|
 | 1 | File I/O | Effort small to medium (a guess from 2026-09-27). Does not change the ECS |
+| 3 | Remove the Win32 build: the `Win32` presets, two of the four runs in `run-tests.bat`, the platform branches in `CMakeLists.txt`, and the docs that name it | The game cannot run on it, because the Vulkan SDK ships no 32-bit library. Only tests and demos build for it, and no doc records a bug that it caught. A commit of its own, after E4's design and build session |
 
 Row 2, DLLs, was dropped on 2026-12-16: nothing in the plan needs them.
 

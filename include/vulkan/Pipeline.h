@@ -138,14 +138,7 @@ private:
     VkFormat colorFormat = VK_FORMAT_UNDEFINED;
     /** The format of the depth image the pipeline tests against. It must match the swapchain's depth format. */
     VkFormat depthFormat = VK_FORMAT_UNDEFINED;
-
-    /**
-     * Reads a whole file into memory.
-     * @param filename a path next to the executable, such as "shaders/triangle.vert.spv"
-     * @return the bytes of the file
-     */
-    static std::vector<char> ReadFile(const std::string& filename);
-
+    
     /**
      * Wraps compiled shader bytes in a Vulkan object, so a pipeline can be built from them.
      * @param code the bytes of one .spv file

@@ -5,6 +5,8 @@
 #include "MMath.h"
 #include "core/AssetLoader.h"
 #include "core/InputState.h"
+#include "core/LoadVKNModel.h"
+#include "core/Paths.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
@@ -47,6 +49,11 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     /* =============== Sky =============== */
     sky = assetLoader.CreateCubemap("assets/skyboxes/sunken_ruins/");
     /* =============== Terrain =============== */
+    const std::string brutePath = "assets/models/wolf_lizard_06_brute.vknmodel";
+    const VKNModel brute = LoadModelFile(PATHS::ReadFile(brutePath), brutePath);
+    std::cout << "[Model] " << brute.vertices.size() << " vertices, " << brute.indices.size() << " indices, "
+        << brute.parts.size() << " parts, " << brute.animation.joints.size() << " joints, "
+        << brute.animation.clips.size() << " clips\n";
     const TextureHandle floorTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/ground.png");
     const MeshHandle floorMesh = assetLoader.CreateMesh("assets/meshes/sunken_ruins/ground.obj");
     const MaterialHandle floorMaterial = assetLoader.CreateMaterial({

@@ -1,6 +1,5 @@
 ﻿#include "vulkan/Pipeline.h"
 
-#include <fstream>
 #include <stdexcept>
 
 #include "core/Paths.h"
@@ -18,22 +17,6 @@ Pipeline::~Pipeline()
 {
     vkDestroyPipeline(gpuContext.GetDevice(), pipeline, nullptr);
     vkDestroyPipelineLayout(gpuContext.GetDevice(), pipelineLayout, nullptr);
-}
-
-std::vector<char> Pipeline::ReadFile(const std::string& filename)
-{
-    const std::string filepathFromExecutable = PATHS::FromExecutable(filename);
-    std::ifstream file(filepathFromExecutable, std::ios::ate | std::ios::binary);
-    if (!file.is_open())
-    {
-        throw std::runtime_error("failed to open file: " + filepathFromExecutable);
-    }
-    const size_t fileSize = file.tellg();
-    std::vector<char> buffer(fileSize);
-    file.seekg(0);
-    file.read(buffer.data(), fileSize);
-    file.close();
-    return buffer;
 }
 
 VkShaderModule Pipeline::CreateShaderModule(const std::vector<char>& code) const
@@ -80,7 +63,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
 
     /* =============== 3. Vertex Shader =============== */
     /* Runs once per vertex and gives each one its position on screen */
-    const std::vector<char> vertShaderCode = ReadFile(settings.vertexShader.file);
+    const std::vector<char> vertShaderCode = PATHS::ReadFile(settings.vertexShader.file);
     const VkShaderModule vertShaderModule = CreateShaderModule(vertShaderCode);
 
     VkPipelineShaderStageCreateInfo vertShaderStageInfo{};
@@ -132,7 +115,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
 
     /* =============== 8. Fragment Shader =============== */
     /* Runs once per pixel the triangle covers and gives each one its color */
-    const std::vector<char> fragShaderCode = ReadFile(settings.fragmentShader.file);
+    const std::vector<char> fragShaderCode = PATHS::ReadFile(settings.fragmentShader.file);
     const VkShaderModule fragShaderModule = CreateShaderModule(fragShaderCode);
 
     VkPipelineShaderStageCreateInfo fragShaderStageInfo{};

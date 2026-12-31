@@ -72,7 +72,7 @@ public:
     * @param materialDescriptors_ Allocates one set per material. It must outlive this object
     */
     AssetStore(const GPUContext& gpuContext_, const TemporaryCommandBuffers& temporaryCommandBuffers_,
-                  const MaterialDescriptors& materialDescriptors_);
+               const MaterialDescriptors& materialDescriptors_);
 
     /* Holds Vulkan handles that the destructor destroys, so no copies or moves */
     AssetStore(const AssetStore&) = delete;
@@ -93,7 +93,7 @@ public:
     * @return the handle that names the mesh in draw items
     */
     MeshHandle CreateMesh(const std::string& path) override;
-
+    
     /**
     * Loads an image file into GPU memory.
     * @param path the image file, as a path next to the executable, such as "assets/textures/skull_texture.jpg"

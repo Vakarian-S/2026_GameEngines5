@@ -252,23 +252,25 @@ the script describes the layout.
 
 ### E4.3. Read a `.vknmodel` into memory
 
-`LoadModelFile` in `core/ModelFile.h` takes a full path and returns the vertices, the weights, the indices, the parts, the
-texture name, the skeleton and the clips. It uses no GPU and no SDL, so a test runs it on Win32 too. It throws when the
-file is not a `.vknmodel`, has another version, ends too early, has bytes left over, or names a vertex or a joint that
-does not exist.
+`LoadModelFile` in `core/LoadVKNModel.h` takes the bytes of a file and a name for the error messages. It returns the
+vertices, the weights, the indices, the parts, the texture name, the skeleton and the clips. It throws when the file is
+not a `.vknmodel`, has another version, ends too early, has bytes left over, or names a vertex or a joint that does not
+exist.
 
 - **Chose to load the skeleton, the weights and the clips now over only the mesh,** because the prototype proved their
   shape. The cost: a wrong clip can hide until E5 plays it.
-- The loader compares each count with the bytes that are left before it uses the count. It divides, because a
-  multiplication can overflow on Win32.
+- **Chose a loader that takes bytes over one that opens the file,** because a test can then break the bytes in memory.
+  `PATHS::ReadFile` reads the file. The code moved there from `Pipeline`, so it exists once.
+- The loader compares each count with the bytes that are left before it uses the count. `firstIndex + indexCount` can pass
+  the biggest `uint32`, so the loader subtracts there.
 - `Vertex` lives in `vulkan/`, and `core` may not include it. The loader has its own 32-byte vertex, and a
   `static_assert` in the store compares the two.
 
 ### E4.4. Turn a path into handles
 
-`AssetLoader::CreateModel(path)` calls `LoadModelFile` and creates the mesh, the texture and one material per part. It
-returns a `ModelRenderableComponent`, and a shared pointer to the skeleton and the clips. `NullAssetLoader` returns empty
-values, so a server never opens the file.
+`AssetLoader::CreateModel(path)` calls `PATHS::ReadFile` and `LoadModelFile`, and creates the mesh, the texture and one
+material per part. It returns a `ModelRenderableComponent`, and a shared pointer to the skeleton and the clips.
+`NullAssetLoader` returns empty values, so a server never opens the file.
 
 - **Chose one call over a call per handle,** because the file already names its texture and its colours.
 - **Chose one shared copy of the skeleton and the clips over a copy per World,** because nothing changes them after the

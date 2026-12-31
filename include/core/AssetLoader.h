@@ -25,6 +25,8 @@ public:
     * @return the handle that names the mesh in draw items
     */
     virtual MeshHandle CreateMesh(const std::string& path) = 0;
+
+
     
     /**
     * Loads an image file into GPU memory.

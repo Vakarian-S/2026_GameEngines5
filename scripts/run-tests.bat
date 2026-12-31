@@ -1,7 +1,8 @@
 @echo off
 setlocal
 REM Builds and runs MemoryMonitorTests, EcsTests, ArenaTests, PhysicsTests, MessageTests,
-REM ReplicationTests and FacingTests in every configuration, and GpuTests, NetTests and PhysicsSystemTests on x64.
+REM ReplicationTests, FacingTests and ModelFileTests in every configuration, and GpuTests, NetTests and
+REM PhysicsSystemTests on x64.
 REM
 REM Each suite is its own program. The monitor's tests make deliberate mistakes (double free,
 REM writing before an allocation) and that output does not belong in the demo. The ECS tests
@@ -64,7 +65,7 @@ if not "%EXIT_CODE%"=="0" (
 :configured
 
 REM GpuTests needs Vulkan, NetTests GNS and PhysicsSystemTests SDL, which only the x64 tree builds
-set "TARGETS=MemoryMonitorTests EcsTests ArenaTests PhysicsTests MessageTests ReplicationTests FacingTests"
+set "TARGETS=MemoryMonitorTests EcsTests ArenaTests PhysicsTests MessageTests ReplicationTests FacingTests ModelFileTests"
 if /i "%PLAT%"=="x64" set "TARGETS=%TARGETS% GpuTests NetTests PhysicsSystemTests"
 
 cmake --build --preset %PLAT%-%CFG% --target %TARGETS%

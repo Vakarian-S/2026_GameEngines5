@@ -519,6 +519,23 @@ target_include_directories(FacingTests PRIVATE include)
 target_link_libraries(FacingTests PRIVATE MathLibrary)
 vkn_apply_common_settings(FacingTests)
 
+# =============== ModelFileTests ===============
+#
+# The .vknmodel loader on the brute's real file, and on broken copies of its bytes. The loader and
+# the math library with no SDL, so this builds for both platforms. The test reads the brute from
+# the source tree, so it needs no copy next to the executable.
+
+add_executable(ModelFileTests
+        tests/ModelFileTests.cpp
+        src/core/LoadVKNModel.cpp
+        include/core/LoadVKNModel.h
+)
+target_include_directories(ModelFileTests PRIVATE include)
+target_link_libraries(ModelFileTests PRIVATE MathLibrary)
+target_compile_definitions(ModelFileTests PRIVATE
+        VKN_TEST_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/assets/models/wolf_lizard_06_brute.vknmodel")
+vkn_apply_common_settings(ModelFileTests)
+
 # =============== NetTests ===============
 #
 # A server World and two client Worlds in one program, over loopback. x64 only, because GNS is
@@ -663,6 +680,7 @@ add_test(NAME PhysicsTests COMMAND PhysicsTests)
 add_test(NAME MessageTests COMMAND MessageTests)
 add_test(NAME ReplicationTests COMMAND ReplicationTests)
 add_test(NAME FacingTests COMMAND FacingTests)
+add_test(NAME ModelFileTests COMMAND ModelFileTests)
 # NetTests exists only where GNS builds, which is x64
 if (TARGET NetTests)
     add_test(NAME NetTests COMMAND NetTests)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 /**
  * Finding files that ship next to the program.
@@ -33,4 +34,11 @@ namespace PATHS
      *         SDL could not answer
      */
     std::string ExecutableDirectory();
+
+    /**
+     * Reads a whole file into memory.
+     * @param filename a path next to the executable, such as "shaders/triangle.vert.spv"
+     * @return the bytes of the file
+     */
+    std::vector<char> ReadFile(const std::string& filename);
 }
