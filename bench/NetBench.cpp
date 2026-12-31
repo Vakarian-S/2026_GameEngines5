@@ -17,7 +17,7 @@
  * byte counts move from run to run. scripts/check-lag.ps1 runs it.
  *
  * It listens on port 27099, so a game server on 27020 or NetTests on 27098 does not get in the way.
- * x64 only, because it links GNS.
+ * It links GNS.
  */
 
 #include <algorithm>

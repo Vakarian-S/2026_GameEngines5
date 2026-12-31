@@ -1,7 +1,7 @@
 /*
  * Joining and leaving over GNS, with a server World and two client Worlds in one program.
  *
- * x64 only, because it links GNS. Each World gets every connection event, as the applications
+ * It links GNS. Each World gets every connection event, as the applications
  * hand them over, so each World's systems must pick out their own. Each World's prints go to
  * its own log, so the checks can read what each side said.
  *

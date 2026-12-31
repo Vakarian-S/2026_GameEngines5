@@ -17,9 +17,9 @@
  */
 
 /*
- * Run this in both x64 and Win32. The default new alignment is 16 on x64 and 8 on Win32,
- * so Vec4 (alignas(16)) is the one type that changes path between the two builds:
- * plain new on x64, aligned new on Win32.
+ * The default new alignment is 16. A type that needs 16 or less goes through plain new,
+ * and a type that needs more goes through aligned new.
+ * Vec4 (alignas(16)) is the biggest one that still takes the plain path.
  */
 
 
@@ -39,13 +39,13 @@ struct Plain4
 
 struct Plain8
 {
-    /** alignof 8, the Win32 limit: 8 is not greater than 8, so still the plain path */
+    /** alignof 8 */
     double value;
 };
 
 struct alignas(16) Vec4
 {
-    /** alignof 16: plain path on x64, aligned path on Win32 */
+    /** alignof 16, the limit: 16 is not greater than 16, so still the plain path */
     float x, y, z, w;
 };
 
@@ -198,7 +198,7 @@ int main(int argc, char* argv[])
     std::cout << std::endl;
 
 
-    /* =============== Plain path in both builds =============== */
+    /* =============== Plain path =============== */
 
     TestType<Tiny>("Tiny, char");
     TestType<Plain4>("Plain4, four ints");
@@ -206,16 +206,16 @@ int main(int argc, char* argv[])
     TestType<WithDtor>("WithDtor, array cookie");
 
 
-    /* =============== The build-dependent case =============== */
+    /* =============== The limit =============== */
 
     /*
-     * x64: alignof 16 is not greater than 16, so plain new, and the 16 byte Header keeps it aligned.
-     * Win32: 16 is greater than 8, so the compiler calls new(size_t, align_val_t) instead.
+     * alignof 16 is not greater than 16, so the compiler calls plain new.
+     * The 16 byte Header keeps it aligned.
      */
-    TestType<Vec4>("Vec4, alignas(16)  <-- switches path between builds");
+    TestType<Vec4>("Vec4, alignas(16)  <-- the biggest on the plain path");
 
 
-    /* =============== Aligned path in both builds =============== */
+    /* =============== Aligned path =============== */
 
     TestType<Wide>("Wide, alignas(32)");
     TestType<CacheLine>("CacheLine, alignas(64)");

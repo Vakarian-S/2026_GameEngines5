@@ -63,30 +63,28 @@ Each module has one folder in `include/` and one in `src/`:
 
 Build targets:
 
-| target                                                                                             | what it is                                                      | folder                         | platforms  |
-|----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|--------------------------------|------------|
-| `VKN`                                                                                     | the engine and the game                                         | `Main.cpp`, `src/`, `include/` | x64        |
-| `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`, `ReplicationTests` | test programs                                                   | `tests/`                       | x64, Win32 |
-| `GpuTests`, `NetTests`                                                                             | test programs                                                   | `tests/`                       | x64        |
-| `MemoryMonitorDemo`, `ArenaDemo`                                                                   | demos                                                           | `demo/`                        | x64, Win32 |
-| `EcsBench`                                                                                         | a benchmark load for the profiler                               | `bench/`                       | x64, Win32 |
-| `NetBench`                                                                                         | measures bandwidth with one server and 8 clients on one machine | `bench/`                       | x64        |
-| `MathLibrary`                                                                                      | Humber's math library and glm 0.9.9                             | `external/`                    | x64, Win32 |
+| target                           | what it is                                                      | folder                         |
+|----------------------------------|-----------------------------------------------------------------|--------------------------------|
+| `VKN`                            | the engine and the game                                         | `Main.cpp`, `src/`, `include/` |
+| eleven programs, `*Tests`        | the test programs                                               | `tests/`                       |
+| `MemoryMonitorDemo`, `ArenaDemo` | demos                                                           | `demo/`                        |
+| `EcsBench`                       | a benchmark load for the profiler                               | `bench/`                       |
+| `NetBench`                       | measures bandwidth with one server and 8 clients on one machine | `bench/`                       |
+| `MathLibrary`                    | Humber's math library and glm 0.9.9                             | `external/`                    |
 
-Programs build to `bin/<platform>/<configuration>/`.
+Programs build to `bin/x64/<configuration>/`.
 
 ## Building
 
-The project builds on Windows with Visual Studio and CMake.
+The project builds on 64-bit Windows with Visual Studio and CMake.
 
-The x64 build needs GNS, and GNS needs protobuf. vcpkg builds protobuf. Before the first x64
-configure:
+The build needs GNS, and GNS needs protobuf. vcpkg builds protobuf. Before the first configure:
 
 1. Install Visual Studio Build Tools 2026 with the C++ workload and the "vcpkg package manager".
 2. Set the `VCPKG_ROOT` environment variable to that vcpkg folder, then open a new terminal.
 
-The first x64 configure takes about 8 minutes, because vcpkg builds protobuf and Abseil. Later
-configures reuse them. The Win32 preset needs no vcpkg.
+The first configure takes about 8 minutes, because vcpkg builds protobuf and Abseil. Later
+configures reuse them.
 
 From the project root:
 
@@ -95,9 +93,8 @@ cmake --preset x64
 cmake --build --preset x64-Debug
 ```
 
-The presets are `x64` and `Win32`. The build presets add the configuration: `x64-Debug`,
-`x64-Release`, `Win32-Debug` and `Win32-Release`. In Rider or Visual Studio, open
-`CMakeLists.txt` and pick one of these presets. [docs/tools/build-and-test.md](docs/tools/build-and-test.md)
+The configure preset is `x64`. The build presets are `x64-Debug` and `x64-Release`. In Rider or
+Visual Studio, open `CMakeLists.txt` and pick one of these presets. [docs/tools/build-and-test.md](docs/tools/build-and-test.md)
 has the full setup.
 
 ## Running
@@ -140,8 +137,8 @@ says nothing about a shipped build.
 .\scripts\run-tests.bat
 ```
 
-This builds the test programs and runs them in Debug and Release on x64 and Win32. To run one
-platform and configuration, add both as arguments: `.\scripts\run-tests.bat x64 Debug`. Some tests
+This builds the test programs and runs them in Debug and Release. To run one configuration,
+name it: `.\scripts\run-tests.bat x64 Debug`. Some tests
 make mistakes on purpose and print red lines. Only `FAIL` means something broke.
 
 Other scripts in `scripts/`:

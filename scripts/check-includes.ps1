@@ -40,7 +40,7 @@ $allowedOutside = @{
 }
 
 # Files that stay free of every outside header in $allowedOutside, so targets without GNS or
-# Vulkan, Win32 included, can compile them. Paths are relative to the repo root.
+# Vulkan can compile them. Paths are relative to the repo root.
 $standardOnlyFiles = @(
     "include/net/ByteWriter.h", "src/net/ByteWriter.cpp",
     "include/net/ByteReader.h", "src/net/ByteReader.cpp",

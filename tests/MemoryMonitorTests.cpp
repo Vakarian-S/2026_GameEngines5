@@ -79,10 +79,10 @@ namespace
         Section("header shape",
                 "We check that the hidden label in front of every block has the size we planned.");
 
-        /* Debug: the leak list fields round up to 64 on x64 and 32 on Win32, measured by probe */
+        /* Debug: the leak list fields round up to 64, measured by probe */
         const std::size_t size = MemoryMonitor::HeaderOverhead();
         const std::size_t expected = MemoryMonitor::HasCheckedHeaders()
-                                         ? (sizeof(void*) == 8 ? 64 : 32)
+                                         ? 64
                                          : __STDCPP_DEFAULT_NEW_ALIGNMENT__;
 
         Expect(size == expected, "header is the expected size for this build");

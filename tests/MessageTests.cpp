@@ -1,8 +1,7 @@
 /*
  * Tests for ByteWriter, ByteReader and the step 3 messages, built as their own program.
  *
- * These files include no GNS header, so this target builds on Win32 as well as x64, and the
- * byte layout is checked on both.
+ * These files include no GNS header.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */

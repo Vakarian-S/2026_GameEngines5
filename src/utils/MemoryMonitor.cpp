@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <atomic>
-/* std::bit_ceil */
-#include <bit>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -65,36 +63,6 @@ namespace
 
     /** Stamped on the way out, so a second delete of the same block can be caught */
     constexpr std::uint32_t kFreedMagic = 0xDEAD5EEDu;
-
-    /**
-     * Bytes used by the Debug fields: 3 pointers, 3 size_t and 2 uint32.
-     * 56 on x64, 32 on Win32.
-     */
-    constexpr std::size_t kCheckedFieldBytes =
-        3 * sizeof(void*) + 3 * sizeof(std::size_t) + 2 * sizeof(std::uint32_t);
-
-    /**
-     * Rounded up to a power of two: 64 on x64, 32 on Win32.
-     * It MUST be a power of two, or _aligned_malloc kills the process.
-     */
-    constexpr std::size_t kCheckedHeaderSize = std::bit_ceil(kCheckedFieldBytes);
-
-    /** Spare bytes, filled so that magic ends up last: 2 words on x64, 0 on Win32 */
-    constexpr std::size_t kHeaderPadBytes = kCheckedHeaderSize - kCheckedFieldBytes;
-    static_assert(kHeaderPadBytes % sizeof(std::uint32_t) == 0);
-    constexpr std::size_t kHeaderPadWords = kHeaderPadBytes / sizeof(std::uint32_t);
-
-    /** C++ does not allow an array of size 0, so Pad<0> is an empty type instead */
-    template <std::size_t Words>
-    struct Pad
-    {
-        std::uint32_t words[Words];
-    };
-
-    template <>
-    struct Pad<0>
-    {
-    };
 #endif
 
     /**
@@ -124,15 +92,8 @@ namespace
         /** Source line of the new, 0 if unknown */
         std::uint32_t line;
 
-        /**
-         * Filler, keeps magic last.
-         *
-         * [[msvc::no_unique_address]]: normally every field takes at least 1 byte, even an
-         * empty one, so an empty Pad<0> would still cost 1 byte plus padding and push magic
-         * off the end. This attribute lets an empty field take 0 bytes.
-         * It is MSVC's spelling of the standard [[no_unique_address]], which MSVC ignores.
-         */
-        [[msvc::no_unique_address]] Pad<kHeaderPadWords> reserved;
+        /** Filler. It rounds the header up to 64 bytes and keeps magic last */
+        std::uint32_t reserved[2];
 
         /** LiveMagic or FreedMagic. Last, so writing just before the block hits it */
         std::uint32_t magic;
@@ -146,10 +107,11 @@ namespace
 
 
     static_assert(sizeof(Header) >= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
+    /* _aligned_malloc kills the process when the size is not a power of two */
     static_assert((sizeof(Header) & (sizeof(Header) - 1)) == 0, "Header size must be a power of two");
 #if MEMMON_CHECKED_HEADER
-    /* Fails if the fields change, or if the compiler adds hidden padding between them */
-    static_assert(sizeof(Header) == kCheckedHeaderSize, "Header fields no longer add up to CheckedHeaderSize");
+    /* Fails if the fields change. Then resize reserved, so the header is a power of two again */
+    static_assert(sizeof(Header) == 64, "Header fields no longer add up to 64 bytes");
     static_assert(offsetof(Header, magic) + sizeof(Header::magic) == sizeof(Header),
                   "magic must be the last bytes of the header, so a small underrun lands on it");
 #endif
@@ -250,8 +212,8 @@ namespace
     /**
      * True if a block's serial came after the baseline.
      * Subtracting first keeps it right even when serial rolls over, like reading a clock face.
-     * That holds while the baseline is less than half the counter's range old: never a problem
-     * on x64, about 2 billion allocations on Win32.
+     * That holds while the baseline is less than half the counter's range old. The counter has
+     * 64 bits, so no run gets that far.
      * @param serial the block's serial
      * @param baseline allocationCount from the baseline, cut to the same size as serial
      */

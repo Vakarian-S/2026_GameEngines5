@@ -213,8 +213,8 @@ rules use only the ones it shows, as tested on 2026-12-05.
 ## Checks
 
 - **A task is checked** by building, running, closing the window and reading the error stream: no
-  `[WARNING]`, no `[ERROR]`, and 0 leaked blocks. `scripts\run-tests.bat` passes in all four
-  configurations.
+  `[WARNING]`, no `[ERROR]`, and 0 leaked blocks. `scripts\run-tests.bat` passes in Debug
+  and Release.
 - **The include rules are checked** with `scripts\check-includes.ps1`, which exits 0 when every
   `#include` follows STATE.md rule 2. The git hook `.githooks/pre-commit` runs it on every commit
   and blocks the commit when an include breaks a rule. tools/build-and-test.md, "Checking the

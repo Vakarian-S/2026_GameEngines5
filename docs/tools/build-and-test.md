@@ -7,26 +7,26 @@ a script. Taking MemoryMonitor into another project is in tools/memory-monitor.m
 
 ## Layout
 
-Fifteen programs and one library.
+Sixteen programs and one library.
 
 | Target | Kind | Holds |
 |---|---|---|
-| `VKN` | program | `Main.cpp`, and everything under `src/` and `include/`. Links GNS (GameNetworkingSockets). x64 only |
+| `VKN` | program | `Main.cpp`, and everything under `src/` and `include/`. Links GNS (GameNetworkingSockets). |
 | `MemoryMonitorDemo` | program | `demo/MemoryMonitorDemo.cpp`, a walk through every path the monitor watches |
 | `MemoryMonitorTests` | program | `tests/MemoryMonitorTests.cpp`, the monitor's checks |
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, the 2D collision shapes, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
-| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. x64 only |
-| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. x64 only |
+| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. |
+| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: today `CubeMap`. |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `FacingTests` | program | `tests/FacingTests.cpp`, how a character faces and walks: `ChooseFacingSystem`, `RotateCharactersSystem` and `MovePlayersSystem` on a World, in the tutorial island's order |
 | `ModelFileTests` | program | `tests/ModelFileTests.cpp`, the `.vknmodel` loader on the brute's real file, and on broken copies of its bytes |
-| `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. x64 only |
+| `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
-| `NetBench` | program | `bench/NetBench.cpp`, one server and 8 clients over loopback, measuring snapshot size, KB/s and peak slots. Links GNS. x64 only |
+| `NetBench` | program | `bench/NetBench.cpp`, one server and 8 clients over loopback, measuring snapshot size, KB/s and peak slots. Links GNS. |
 | `MathLibrary` | static library | `external/MathLibrary/include/` |
 
 `EcsBench`, `NetBench` and `ArenaDemo` are not tests. They measure rather than check, so CTest never
@@ -52,29 +52,28 @@ because they want the monitor and not the renderer.
 Everything under `src/` and `include/` belongs to the engine, so adding a file there needs no
 change to `CMakeLists.txt`. The build re-reads those folders each time.
 
-Output goes to `bin/<platform>/<configuration>/`.
+Output goes to `bin/x64/<configuration>/`.
 
 ### Building
 
-CMake, one build tree per platform, each holding both configurations:
+CMake, with one build tree that holds both configurations:
 
 ```powershell
 cmake --preset x64
 cmake --build --preset x64-Debug
 ```
 
-The engine target is x64 only: the Vulkan SDK ships no 32-bit `vulkan-1.lib`, so
-`find_package(Vulkan)` fails on Win32. The presets are `x64` and `Win32`, and the build and test presets add the configuration:
-`x64-Debug`, `x64-Release`, `Win32-Debug`, `Win32-Release`.
+Everything builds for x64 only. The configure preset is `x64`, and the build and test presets add the configuration:
+`x64-Debug` and `x64-Release`.
 
 `CMakePresets.json` pins the generator (`Visual Studio 18 2026`), the toolset (`v145`) and the
 build directory. The toolset is pinned on purpose: vcpkg builds protobuf with the newest compiler on
 the machine, and the engine must link with the same one. The toolset was `v143` until 2026-11-24, so
 output snapshots saved before then came from `v143`.
 
-### Setting up a machine for x64
+### Setting up a machine
 
-The x64 build needs GNS, and GNS needs protobuf, which vcpkg builds. Before the first x64 configure:
+The build needs GNS, and GNS needs protobuf, which vcpkg builds. Before the first configure:
 
 1. Install Visual Studio Build Tools 2026 with the C++ workload and the "vcpkg package manager"
    component.
@@ -83,14 +82,14 @@ The x64 build needs GNS, and GNS needs protobuf, which vcpkg builds. Before the 
 The x64 preset loads vcpkg's toolchain file from `VCPKG_ROOT`, and `CMakeLists.txt` stops with a
 clear error when it is missing. `vcpkg.json` lists only `protobuf`. The preset sets both vcpkg
 triplets to `x64-windows-static-md`, so protobuf and Abseil link into the exe and ship no DLL. The
-first cold x64 configure takes about 7.6 min, mostly vcpkg building protobuf and Abseil; later
-configures reuse them. The Win32 preset uses no vcpkg and needs no network access.
+first cold configure takes about 7.6 min, mostly vcpkg building protobuf and Abseil; later
+configures reuse them.
 
 ### Opening it in an IDE
 
 Open `CMakeLists.txt`, not a solution file. Rider and Visual Studio both read
-`CMakePresets.json`, so the profile list offers `x64` and `Win32` already filled in. Pick one of
-those rather than letting the IDE invent a profile of its own: left to choose, it picks its own
+`CMakePresets.json`, so the profile list offers `x64` already filled in. Pick
+it rather than letting the IDE invent a profile of its own: left to choose, it picks its own
 build directory and whichever compiler is newest, and then a demo run out of the IDE can differ
 from `scripts/capture-output.sh` for no visible reason.
 
@@ -116,10 +115,8 @@ From the project root in PowerShell:
 .\scripts\run-tests.bat
 ```
 
-This builds the `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`,
-`ReplicationTests`, `FacingTests` and `ModelFileTests` targets with CMake and runs them through CTest in Debug and
-Release, for x64 and Win32. On x64 it also builds and runs `GpuTests`, `NetTests` and `PhysicsSystemTests`. It configures
-a build tree first if there is not one already. CTest prefixes each line of the program's own output with `1:`.
+This builds the eleven test programs with CMake and runs them through CTest in Debug and Release. It configures
+the build tree first if there is not one already. CTest prefixes each line of the program's own output with `1:`.
 
 The script builds a fixed list of targets, the `TARGETS` line in `run-tests.bat`. A new test program
 must join that list as well as `add_test` in `CMakeLists.txt`. Otherwise CTest runs an old exe, or
@@ -147,17 +144,14 @@ next to the setting.
 
 Each test starts with a `TEST CASE:` header and one plain line saying what it checks. Debug runs 81 checks. Release runs 42, because the checks that need a check value or the leak list are skipped there.
 
-`EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`, `ReplicationTests`, `FacingTests` and `ModelFileTests` are
-their own programs, registered with CTest next to `MemoryMonitorTests`, so `ctest --preset Win32-Debug`
-runs all eight, and `ctest --preset x64-Debug` runs those eight, `GpuTests`, `NetTests` and
-`PhysicsSystemTests`. `EcsTests` runs 430 checks in every configuration (2026-12-27). Some cover core code that needs nothing else: 5 for `FixedStep`,
+Each test is its own program, registered with CTest, so `ctest --preset x64-Debug` runs all eleven. `EcsTests` runs 430 checks in every configuration (2026-12-27). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
 `AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
 
 `PhysicsTests` compiles the `PHYSICS` math files, plus `game/FigureEightPath.cpp` and
-`game/PlayerCommand.cpp`, and links `MathLibrary`, with no ECS systems, SDL or Vulkan, so it builds
-for Win32 too. A `game` function that needs `InputState`, such as `HeldActionsFromInput`, stays out,
+`game/PlayerCommand.cpp`, and links `MathLibrary`, with no ECS systems, SDL or Vulkan.
+A `game` function that needs `InputState`, such as `HeldActionsFromInput`, stays out,
 because `InputState.h` includes SDL. It runs 325 checks in every configuration (2026-12-28): the ray,
 `SolveQuadratic` (including a touching root that float rounding pushes below 0), ray against
 sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the forces, drag, position,
@@ -168,7 +162,7 @@ rectangles and cones, with a grid of spots per pair that checks the push is exac
 and two light touches that only a true arc finds. Floats are compared with `Near`, within `1e-4`.
 
 `PhysicsSystemTests` runs the physics systems through a `SystemRegistry`, with the mouse set by hand in
-`InputState`. It needs SDL's headers, so it is x64 only, but it opens no window. It runs 86 checks in
+`InputState`. It needs SDL's headers, but it opens no window. It runs 86 checks in
 both configurations (2026-12-28). The 2D push-out cases include a walk around the tutorial island: it
 loads the real `kSceneWalls` table, so a wall that blocks a gate or a plaza fails the test. Another case sends a creature into the gap
 between a round wall and a standing creature, which fails when the walls are not checked last. Its last case creates the real `PhysicsScene`, picks the six shapes in
@@ -178,7 +172,7 @@ checks `kWorldArenaBytes` after a shape is added to the scene. A new system in `
 the target's sources in `CMakeLists.txt` when it lives outside `src/physics`.
 
 `GpuTests` needs a GPU and a desktop session, because it opens a hidden SDL window to give
-`GPUContext` its surface. Only the x64 tree builds Vulkan, so it is x64 only. While a check runs, the
+`GPUContext` its surface. While a check runs, the
 test sends `std::cerr` into a string, and a validation `[WARNING]` or `[ERROR]` in it fails the check.
 Release has no validation layers, so there the same checks only test what the code returns and
 throws. It runs 9 checks in both configurations (2026-11-17): one folder of six 4x4 faces loads
@@ -186,8 +180,8 @@ cleanly, and a face of the wrong size, a face that is not square and a missing f
 the file's name. Its images live in `tests/assets/cubemaps/`, and a POST_BUILD step copies them next
 to the executable as `tests/assets/...`.
 
-`MessageTests` compiles only `ByteWriter`, `ByteReader` and `NetMessages`, which include no GNS header,
-so it builds for Win32 too and checks the byte layout on both platforms. A snapshot entry holds plain
+`MessageTests` compiles only `ByteWriter`, `ByteReader` and `NetMessages`, which include no GNS header.
+A snapshot entry holds plain
 float arrays, not `MATH` types, so the target needs no `MathLibrary`. It runs 55 checks in every
 configuration (2026-12-04):
 - round trips of every width, and a read past the end returning 0 and staying failed
@@ -199,13 +193,13 @@ configuration (2026-12-04):
   count too big or too small for its bytes, a count of 65,535 in 7 bytes, and a cut header
 - `PeekMessageType` knowing types 1 to 6
 
-`FacingTests` compiles the ECS and the three systems, and links `MathLibrary`, with no SDL, so it builds
-for Win32 too. It runs 32 checks in every configuration (2026-12-30): which way a character faces, the
+`FacingTests` compiles the ECS and the three systems, and links `MathLibrary`, with no SDL.
+It runs 32 checks in every configuration (2026-12-30): which way a character faces, the
 speed and the direction of a turn, the angles where walking backward starts and stops, and the walking
 speeds. It adds the systems in the order of `TutorialIslandScene::SetupSystems` by hand, so it does not
 notice a wrong order in the scene.
 
-`ModelFileTests` compiles `LoadVKNModel.cpp` and links `MathLibrary`, with no SDL, so it builds for Win32 too. It runs
+`ModelFileTests` compiles `LoadVKNModel.cpp` and links `MathLibrary`, with no SDL. It runs
 40 checks in every configuration (2026-12-30):
 - the brute's counts, texture name and parts
 - the rest pose times the inverse bind matrix is the identity for every joint
@@ -216,7 +210,7 @@ new export of the brute with another mesh needs new numbers there.
 
 `ReplicationTests` compiles the ECS, `ServerEntityMap`, `ClientApplySnapshotSystem`,
 `ServerTransformHistory`, `SnapshotInterpolationClock`, `ClientTagLocalPlayerSystem`, the four client systems,
-`FollowCameraSystem` and `NetworkArguments.cpp`, and links `MathLibrary`, with no GNS, so it builds for Win32 too. Its `Client`
+`FollowCameraSystem` and `NetworkArguments.cpp`, and links `MathLibrary`, with no GNS. Its `Client`
 helper builds a client World the way `BossFightScene` does: the snapshot inbox, `ServerEntityMap`,
 `MaxSnapshotTick`, `LocalPlayerServerEntity`, a `KindVisualTable` with empty renderables, and
 `ClientApplySnapshotSystem` and `ClientTagLocalPlayerSystem` in Update.
@@ -279,14 +273,14 @@ an Input the server sends it. When A leaves, B's copy of A's
 player is destroyed. A bare `ClientConnection` with no World sends a
 Hello with the next protocol version and is closed with "wrong protocol version". Another sends two
 Hellos at once, and the server drops the second and spawns one player. A third client, while 2 are
-in, is closed with "Server full". No refused client keeps a player or a connection entity. It links GNS, so it is x64 only, and it fails if
+in, is closed with "Server full". No refused client keeps a player or a connection entity. It links GNS, and it fails if
 something else holds port 27098.
 
 Four of the tests start threads: they hammer the counters and the leak list from 4 threads at once, ask for reports while that happens, and race two frees on the same block. They repeat their work 3 times per run. Timing bugs do not show up every run, so it is worth running the tests a few times in a row.
 
 ## Checking that a refactor changed nothing
 
-`scripts/capture-output.sh` builds all four configurations of `MemoryMonitorDemo`, runs them, and
+`scripts/capture-output.sh` builds `MemoryMonitorDemo` in Debug and Release, runs both, and
 saves the output. It replaces heap addresses with `0xADDR`, so runs can be compared.
 
 One thing to know: in Debug the demo prints its own file name and line numbers, from `MEMMON_NEW`
@@ -393,7 +387,7 @@ ROADMAP.md, "Automated game tests", moves this inside the engine.
 
 ## Checking joining and leaving
 
-`scripts/check-join.ps1` runs a real server and three real clients and reads their logs. Build x64
+`scripts/check-join.ps1` runs a real server and three real clients and reads their logs. Build it
 first; it runs whatever exe is there.
 
 ```powershell
@@ -422,7 +416,7 @@ gone and the client drop check added.
 ## Checking input over the network
 
 `scripts/check-input.ps1` runs a real server and two real clients, presses D in one of them, and
-reads the server's log. Build x64 first; it runs whatever exe is there.
+reads the server's log. Build first; it runs whatever exe is there.
 
 ```powershell
 .\scripts\check-input.ps1
@@ -452,7 +446,7 @@ someone typed, not a bug.
 ## Checking what the clients draw
 
 `scripts/check-snapshot.ps1` runs a real server and two real clients, moves one and fires from it,
-and takes screenshots of both windows. Build x64 first; it runs whatever exe is there.
+and takes screenshots of both windows. Build first; it runs whatever exe is there.
 
 ```powershell
 .\scripts\check-snapshot.ps1
@@ -483,7 +477,7 @@ focus; run it again.
 ## Checking interpolation
 
 `scripts/check-interpolation.ps1` runs a real server and one real client in three passes, and reads
-the client's `[Replicas]` line. Build x64 first; it runs whatever exe is there.
+the client's `[Replicas]` line. Build first; it runs whatever exe is there.
 
 ```powershell
 .\scripts\check-interpolation.ps1
@@ -510,7 +504,7 @@ pass held 0 frames with 0 resets; bad wifi read delay 3.8 and 6 guessed.
 ## Checking the network under lag
 
 `scripts/check-lag.ps1` is E8's lag test. It runs a real server and one real client in three passes,
-reading the `[Net]`, `[Input]` and `[Replicas]` lines, then runs `NetBench`. Build x64 first, the
+reading the `[Net]`, `[Input]` and `[Replicas]` lines, then runs `NetBench`. Build first, the
 `NetBench` target included.
 
 ```powershell
@@ -639,8 +633,7 @@ does not use the engine's lights and shaders, so trust the game for the final lo
 - `scripts/convert-models.py`: GLB to `.vknmodel`.
 - `tools/view-models.cmd`, `tools/view-models.py`: open the viewer with `assets/models`.
 - `tools/model-viewer.html`: the viewer for `.vknmodel` files. Its textures and fonts sit in `tools/model-viewer-art/`.
-- `scripts/run-tests.bat`: builds and runs the eight test programs, and `GpuTests`, `NetTests` and
-  `PhysicsSystemTests` on x64.
+- `scripts/run-tests.bat`: builds and runs the eleven test programs.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.
 - `tests/MessageTests.cpp`: the network messages' byte layout. `tests/NetTests.cpp`: joining,
   leaving, input, snapshots, shooting and connection stats over loopback, and the input rules with a filled inbox.
@@ -661,4 +654,4 @@ does not use the engine's lights and shaders, so trust the game for the final lo
 - `scripts/check-includes.ps1`: the include rules.
 - `scripts/check-legacy-docs.ps1`: finished dev-notes never change.
 - `scripts/check-doc-tags.ps1` and `include/core/IDEDocs.h`: the doc tags and their dictionary.
-- `vcpkg.json`: the packages vcpkg builds for x64, today only `protobuf`.
+- `vcpkg.json`: the packages vcpkg builds, today only `protobuf`.

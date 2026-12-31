@@ -114,7 +114,7 @@ namespace MEM_COLOR
  */
 struct MemoryStats
 {
-    /* Running totals, they only grow. 64-bit so they can't wrap on Win32. */
+    /* Running totals, they only grow. */
 
     /** Total calls to new */
     std::uint64_t allocationCount = 0;

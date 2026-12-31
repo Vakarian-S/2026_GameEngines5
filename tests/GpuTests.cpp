@@ -2,7 +2,7 @@
  * Tests for the Vulkan classes that need a real GPU: today, CubeMap.
  *
  * A hidden SDL window gives GPUContext its surface, so the test needs a GPU and a desktop
- * session but shows nothing. x64 only, like the engine itself.
+ * session but shows nothing.
  *
  * In Debug the validation layers run, and every message they print during a check goes to a
  * captured stream. A check fails if that stream holds a [WARNING] or an [ERROR]. Release has no

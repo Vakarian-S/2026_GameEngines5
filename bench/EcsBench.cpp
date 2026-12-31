@@ -7,7 +7,7 @@
  *
  * Release only, for numbers worth keeping. Debug is roughly fifteen times slower here.
  *
- * Nothing in it touches SDL or Vulkan, so it builds on Win32 as well as x64.
+ * Nothing in it touches SDL or Vulkan.
  */
 
 #include <cstddef>

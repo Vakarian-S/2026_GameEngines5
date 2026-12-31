@@ -2,7 +2,7 @@
  * Tests for the ECS, built as their own program.
  *
  * They moved out of Main.cpp once Main had to become a real program rather than a test
- * runner. Nothing here touches SDL or Vulkan, so this target builds on Win32 as well as x64.
+ * runner. Nothing here touches SDL or Vulkan.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */

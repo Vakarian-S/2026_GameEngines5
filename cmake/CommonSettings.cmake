@@ -6,21 +6,6 @@
 
 include_guard(GLOBAL)
 
-# The folder name for the target architecture, x64 or Win32.
-#
-# A Visual Studio generator hands it over. Every other generator leaves
-# CMAKE_VS_PLATFORM_NAME empty, including the NMake Makefiles that Rider reaches for when it
-# is left to choose. Empty used to collapse bin/<platform>/<configuration> into
-# bin/<configuration> and skip the 32 bit settings below without saying anything, so the
-# pointer size answers when the generator will not.
-if(CMAKE_VS_PLATFORM_NAME)
-    set(VKN_PLATFORM "${CMAKE_VS_PLATFORM_NAME}")
-elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
-    set(VKN_PLATFORM "Win32")
-else()
-    set(VKN_PLATFORM "x64")
-endif()
-
 #
 # Applies the shared build settings to one target.
 #
@@ -46,11 +31,6 @@ function(vkn_apply_common_settings target)
         $<$<CONFIG:Debug>:_DEBUG>
     )
 
-    # The old project defined WIN32 on the 32 bit builds only. Kept, so nothing shifts.
-    if(VKN_PLATFORM STREQUAL "Win32")
-        target_compile_definitions(${target} PRIVATE WIN32)
-    endif()
-
     target_compile_options(${target} PRIVATE
         /W3
         /permissive-
@@ -62,12 +42,6 @@ function(vkn_apply_common_settings target)
         $<$<CONFIG:Release>:/Oi>
         $<$<CONFIG:Release>:/Gy>
     )
-
-    # 32 bit MSBuild builds kept the frame pointer. /O2 would drop it otherwise, so this
-    # one is not cosmetic in Release.
-    if(VKN_PLATFORM STREQUAL "Win32")
-        target_compile_options(${target} PRIVATE /Oy-)
-    endif()
 
     if(ARG_SDL_CHECK)
         target_compile_options(${target} PRIVATE /sdl)

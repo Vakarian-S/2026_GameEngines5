@@ -4,8 +4,7 @@
  * The Memory Monitor counts every call to new. This program does the same work twice, once on
  * the heap and once from an arena, and prints both counts side by side.
  *
- * Nothing here is a test and nothing here touches SDL or Vulkan, so it builds on Win32 as well
- * as x64.
+ * Nothing here is a test and nothing here touches SDL or Vulkan.
  */
 
 #include <cstddef>

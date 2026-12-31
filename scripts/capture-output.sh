@@ -31,9 +31,7 @@ mkdir -p "$OUT_DIR"
 # config|platform|path to the exe that configuration produces
 CONFIGS=(
     "Debug|x64|bin/x64/Debug/MemoryMonitorDemo.exe"
-    "Debug|Win32|bin/Win32/Debug/MemoryMonitorDemo.exe"
     "Release|x64|bin/x64/Release/MemoryMonitorDemo.exe"
-    "Release|Win32|bin/Win32/Release/MemoryMonitorDemo.exe"
 )
 
 # Strip color codes and pin down the addresses that move between runs
@@ -41,9 +39,9 @@ normalize() {
     sed -E 's/\x1b\[[0-9;]*m//g; s/address = 0x[0-9a-fA-F]+/address = 0xADDR/g'
 }
 
-# One build tree per platform, each holding both configurations. Written once and reused.
+# One build tree holds both configurations. Written once and reused.
 #
-# The preset names are the platform names. CMakePresets.json is where the generator, the
+# CMakePresets.json is where the generator, the
 # toolset and the build directory are pinned, and that pinning is the point: a snapshot is
 # only worth comparing against another one built by the same compiler.
 configure_tree() {

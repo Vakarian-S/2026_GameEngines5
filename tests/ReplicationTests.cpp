@@ -3,7 +3,7 @@
  * ClientApplySnapshotSystem as E5 adds them. Also FollowCameraSystem, which follows a replica on a client and the
  * local player offline. Built as their own program.
  *
- * They use the ECS and the net messages but no GNS, so this target builds on Win32 as well as x64.
+ * They use the ECS and the net messages but no GNS.
  * EcsTests stays about the ECS itself.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.

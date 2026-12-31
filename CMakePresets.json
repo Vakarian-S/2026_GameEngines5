@@ -25,21 +25,6 @@
         "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
         "VCPKG_HOST_TRIPLET": "x64-windows-static-md"
       }
-    },
-    {
-      "name": "Win32",
-      "displayName": "Win32",
-      "description": "32 bit. Same generator and toolset as x64. SDL3 calls this folder x86.",
-      "generator": "Visual Studio 18 2026",
-      "architecture": {
-        "value": "Win32",
-        "strategy": "set"
-      },
-      "toolset": {
-        "value": "v145",
-        "strategy": "set"
-      },
-      "binaryDir": "${sourceDir}/build/cmake-Win32"
     }
   ],
   "buildPresets": [
@@ -51,16 +36,6 @@
     {
       "name": "x64-Release",
       "configurePreset": "x64",
-      "configuration": "Release"
-    },
-    {
-      "name": "Win32-Debug",
-      "configurePreset": "Win32",
-      "configuration": "Debug"
-    },
-    {
-      "name": "Win32-Release",
-      "configurePreset": "Win32",
       "configuration": "Release"
     }
   ],
@@ -76,22 +51,6 @@
     {
       "name": "x64-Release",
       "configurePreset": "x64",
-      "configuration": "Release",
-      "output": {
-        "verbosity": "verbose"
-      }
-    },
-    {
-      "name": "Win32-Debug",
-      "configurePreset": "Win32",
-      "configuration": "Debug",
-      "output": {
-        "verbosity": "verbose"
-      }
-    },
-    {
-      "name": "Win32-Release",
-      "configurePreset": "Win32",
       "configuration": "Release",
       "output": {
         "verbosity": "verbose"

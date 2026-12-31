@@ -2,7 +2,7 @@
  * Tests for the physics math: the ray, the quadratic solver and, later, the ray-shape tests.
  * Also the engine's own Lerp, Slerp, ExponentialDecay and BlendTransforms, until a MathTests target exists.
  *
- * Nothing here touches SDL, Vulkan or the ECS, so this target builds on Win32 as well as x64.
+ * Nothing here touches SDL, Vulkan or the ECS.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */

@@ -2,7 +2,7 @@
  * Tests for how a character faces and walks: ChooseFacingSystem, RotateCharactersSystem and MovePlayersSystem, run
  * together in the order the tutorial island adds them. Built as their own program.
  *
- * They use the ECS and the math library but no SDL, so this target builds on Win32 as well as x64.
+ * They use the ECS and the math library but no SDL.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */

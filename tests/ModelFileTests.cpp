@@ -2,7 +2,7 @@
  * Tests for LoadModelFile, on the brute's real .vknmodel. Some checks break a copy of its bytes in memory first.
  * Built as their own program.
  *
- * They use the loader and the math library but no SDL, so this target builds on Win32 as well as x64.
+ * They use the loader and the math library but no SDL.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */
@@ -214,11 +214,10 @@ namespace
         longer.push_back('\0');
         CheckThrows("one byte too many", longer, "1 bytes too many");
 
-        /* 134217729 vertices of 32 bytes take 2^32 + 32 bytes, and a 32 bit size_t turns that into 32 */
         std::cout << "\n===== Counts that are too big =====\n";
         CheckThrows("parts", With(good, kPartCountAt, kBiggest), endsEarly);
         CheckThrows("joints", With(good, kJointCountAt, kBiggest), endsEarly);
-        CheckThrows("vertices, with a size that wraps on Win32", With(good, kVertexCountAt, 134217729u), endsEarly);
+        CheckThrows("vertices", With(good, kVertexCountAt, kBiggest), endsEarly);
         CheckThrows("indices", With(good, kIndexCountAt, kBiggest), endsEarly);
         CheckThrows("clips", With(good, kClipCountAt, kBiggest), endsEarly);
         CheckThrows("keys", With(good, kClipsAt + kClipKeyCount, kBiggest), endsEarly);

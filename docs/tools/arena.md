@@ -50,8 +50,8 @@ The engine uses two of them:
   sat empty. Now an archetype hands an emptied chunk back to the World's `ChunkPool`, and any
   archetype reuses it. `EcsBench` at 100,000 entities: the arena peak fell from 10,548 KB to 4,759 KB
   with 16 KB chunks.
-- **`ArenaResource` raises every request to the default `new` alignment** (16 bytes on x64, 8 on
-  Win32). A byte vector asks for alignment 1, and an arena honours that exactly. Without the raise,
+- **`ArenaResource` raises every request to the default `new` alignment** (16 bytes).
+  A byte vector asks for alignment 1, and an arena honours that exactly. Without the raise,
   a byte buffer could start at an odd address.
 - **A chunk starts aligned like plain `new`.** The pool asks for `alignof(std::max_align_t)`, and
   each archetype rounds every column's offset up to its type's alignment.

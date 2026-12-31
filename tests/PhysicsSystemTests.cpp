@@ -6,7 +6,7 @@
  *
  * The last case runs the real PhysicsScene with a fake asset loader and prints what its World's arena needs.
  *
- * InputState.h includes SDL, so this target builds on x64 only. It opens no window and needs no GPU.
+ * InputState.h includes SDL, so this target links it. It opens no window and needs no GPU.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */
