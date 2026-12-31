@@ -13,10 +13,13 @@ struct DrawItem
     MATH::Matrix4 transform;
     /** False leaves the item out of the top level acceleration structure, so it casts no shadow */
     bool castsShadow = true;
+    std::uint32_t firstIndex = 0;
+    /** The amount of indices to draw for this item. 0 If its the whole mesh */
+    std::uint32_t indexCount = 0;
 };
 
 /* Two 4-byte handles, 16 floats of matrix and a bool padded to 4 bytes. The frame arena in Application is sized from this */
-static_assert(sizeof(DrawItem) == 76);
+static_assert(sizeof(DrawItem) == 84);
 
 /** Everything to draw this frame. The caller picks the memory, so a frame arena can stand behind it. */
 using DrawList = std::pmr::vector<DrawItem>;

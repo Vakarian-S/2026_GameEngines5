@@ -57,7 +57,7 @@ private:
 
 private:
     /* =============== Private Renderables =============== */
-    RenderableComponent playerRenderable;
+    ModelRenderableComponent playerModelRenderable;
     RenderableComponent floorRenderable;
     RenderableComponent lagoonRenderable;
     std::array<RenderableComponent, static_cast<size_t>(PropKind::Count)> propRenderables;

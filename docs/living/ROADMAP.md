@@ -23,6 +23,7 @@
   - [Model optimizations](#model-optimizations)
   - [Other textures for a model](#other-textures-for-a-model)
   - [Materials](#materials)
+  - [Many trees and props](#many-trees-and-props)
   - [After ray query shadows](#after-ray-query-shadows)
   - [After the skybox](#after-the-skybox)
   - [ImGui debug UI](#imgui-debug-ui)
@@ -177,7 +178,7 @@ reaches systems: it is a resource, read with `context.Get<Camera>()`.
 |---|---|---|
 | 1 | `StaticMatrix`, a matrix component built once at load. Holding it means the entity never moves, so the TRS build skips it with the query's `none` mask and the draw system reads it straight | Culling is its second reader. To weigh: a 64-byte matrix in the same archetype as gameplay data halves the rows per block, which raises the copy cost of every structural change. Unity stores `LocalToWorld` and Bevy `GlobalTransform`, both derived, both written by one system, both documented as stale for part of the frame. Cache only what never moves: a mover pays the build either way, and 4,001 of them cost 0.124 ms |
 | 2 | Parent and child transforms, on the `parent+depth` hierarchy (ECS, Relationships row 1): a depth-ordered query builds each parent's world matrix before its children's. A child reads its parent's world matrix, so every parent stores one: a world-matrix component rebuilt every step, as Bevy's `GlobalTransform` | Scene3's turrets copy their parent's transform by hand. Parents must update before children, and archetypes group by which components an entity has, not by a value such as depth (house rule 10). Prototype 2 (2026-12-14) settled how: depth is a `(ParentDepthTag, n)` pair in the archetype key, so it is part of archetype identity as in DOTS, and the query walks shallow archetypes first. Needs the hierarchy, not row 1: `StaticMatrix` is for things that never move, and a weapon on a walking NPC moves every step |
-| 3 | Shared fragments, and one instanced draw per archetype | Scene3 drew 2,944 items one draw at a time. A survival map holds many trees and rocks of one mesh, so the instanced draw matters for the game. It sits next to "After ray query shadows" row 2, the GPU scene buffer: weigh the two together. The shared fragments are the component sharing cut from templates on 2026-12-16 (ECS, Worth weighing row 2) |
+| 3 | Shared fragments, and one instanced draw per archetype | Scene3 drew 2,944 items one draw at a time. A survival map holds many trees and rocks of one mesh, so the instanced draw matters for the game. "Many trees and props" has the measured cost. It sits next to "After ray query shadows" row 2, the GPU scene buffer: weigh the two together. The shared fragments are the component sharing cut from templates on 2026-12-16 (ECS, Worth weighing row 2) |
 | 4 | Frustum culling | Effort medium (a guess from 2026-09-27). Does not change the ECS: it is a system |
 
 Rejected 2026-10-26 for row 1, after reading how Unity, Bevy and Legion do this. **A per-frame dirty
@@ -260,6 +261,36 @@ roughness in the `.vknmodel`.
 |---|---|---|
 | 1 | PBR (physically based rendering): `phong.frag` reads the roughness and the metallic value directly, in place of a shininess and a specular strength | Low priority. The characters are painted and matte: all 30 use roughness 0.82 and 0.62, and the highest metallic value is 0.05, so the RTS camera would show little difference (a guess, nobody compared them). It changes the look of every scene, and the 20 materials that the scenes create need new numbers. The `.vknmodel` already holds both values. Start when a model needs real metal or a shiny surface |
 
+### Many trees and props
+
+From E4's design talk, measured 2026-12-31 on the tutorial island. Release, 1280 × 720, RTX 4060 Laptop, one or two runs
+per number. The second column has 10 copies of each prop, close together, so its props overlap more than a real forest.
+
+| | 306 props | 3,060 props |
+|---|---|---|
+| CPU, the draw loop | 0.05 ms | 0.36 ms |
+| GPU, the mesh pass | 1.00 ms | 4.59 ms |
+| GPU, nearest props first | 0.84 ms | 3.18 ms |
+| GPU, no shadows | 0.08 ms | 0.28 ms |
+
+The shadow rays take about 92% of the mesh pass. Each pixel sends up to one ray per light, also when a nearer leaf covers
+that pixel later.
+
+**The screen size matters as much as the props.** 2560 × 1440 has 4 times the pixels of this test, so the shadows may cost
+up to 4 times as much: about 4 ms with today's 306 props (arithmetic, not measured). Measure at 1440p before and after
+each row.
+
+| # | builds | why |
+|---|---|---|
+| 1 | A depth pass before the mesh pass. It draws every solid object with no colour and no shadow rays, and then the mesh pass shades only the nearest surface of each pixel | No hidden pixel sends a shadow ray. Drawing the nearest props first is the cheap version, and it already saves 16% with 306 props and 31% with 3,060. The depth pass should save more, because it also covers the leaves inside one palm (a guess, not measured). The cost is a second draw per item. Weigh both when this starts |
+| 2 | A light that casts no shadow | The island's fill light sends a ray per pixel too, and its shadows are faint. One flag per light removes those rays. Not measured |
+| 3 | Instanced draws for the props: "Frustum culling and transforms", row 3 | One draw per mesh in place of one per prop, so 12 draws for the island's 306 props. It saves CPU time only: the GPU still shades the same pixels. Start when the draw loop takes a real share of the frame, at some thousands of props |
+| 4 | A cached shadow map for what never moves. The engine draws the shadows of the trees and the props once, from the sun, and each frame only reads the map. Rays, or a second small map, cover the characters | The trees and the sun stand still, so today's rays find the same answer every frame. A pixel then pays a texture read, and that cost barely grows with the number of trees. The price is a second shadow system, and softer or blockier edges than the rays give. A light that moves, such as a day and night cycle, makes the engine draw the map again. "After ray query shadows", row 1 needs shadow maps too, so build the two together. Start when rows 1 and 2 are in and 1440p is still too slow |
+
+Rejected 2026-12-31: **sorting the draw list by material and mesh.** The island needs 3 material binds and 149 mesh binds
+in today's order. The sort changed neither the CPU time nor the GPU time beyond the noise between two runs. An instanced
+draw groups the props anyway.
+
 ### After ray query shadows
 
 From the ray query shadow design talk, 2026-11-11, and what its plan found (ended 2026-11-14,
@@ -269,7 +300,7 @@ means a step of that plan.
 
 | # | builds | why |
 |---|---|---|
-| 1 | Shadow maps as a second body for `shadowFactor`, picked by the shadows switch (Ctrl+K) | Ray query needs a GPU with ray tracing support, so players on older cards get no shadows without a fallback: about 16% or more of Steam players in October 2026. Shadow maps are not always faster: they pay a depth pass per light, ray query pays per pixel per light (0.26 ms in Scene1 with its floor), so the GPU timers decide |
+| 1 | Shadow maps as a second body for `shadowFactor`, picked by the shadows switch (Ctrl+K) | Ray query needs a GPU with ray tracing support, so players on older cards get no shadows without a fallback: about 16% or more of Steam players in October 2026. Shadow maps are not always faster: they pay a depth pass per light, ray query pays per pixel per light (0.26 ms in Scene1 with its floor), so the GPU timers decide. "Many trees and props", row 4 uses the same maps for the trees |
 | 2 | A GPU scene buffer: one storage buffer with every object's transform and material index, written only where an object changed, read by index in the shaders | Today each `DrawItem` costs one push constant and one draw, and the CPU sends every transform every frame. The buffer allows one draw for many objects and GPU culling, and lets raster, the TLAS and compute read one copy. Only once `Scene0` shows draw call cost. Rendering row 3 of "Frustum culling and transforms" (instanced draws) is a neighbour |
 | 3 | A compute shader that fills the TLAS instances from the GPU scene buffer | Moves the per-frame instance loop off the CPU, so transforms never travel back through it. The TLAS build reads only the instance buffer, so it does not change. Needs row 2: without it, the CPU uploads the transforms anyway. No source confirmed this as common practice; Unreal has a flag for a GPU copy of instance transforms |
 | 4 | Batched BLAS builds with compaction: every mesh's build in one command buffer with one shared scratch buffer, then a compacted copy of each BLAS | Step 4 builds one BLAS per mesh with its own submit, wait and scratch buffer. Batching waits once and shares the scratch, which NVIDIA's tutorial does mainly to stay inside a memory budget. Compaction copies each built BLAS into a smaller buffer; NVIDIA claims 20 to 50% savings without measurements, and it fits a batch: build, query the compacted sizes, copy. With a handful of cached meshes neither shows (a guess, not measured). Start when load time rises with mesh count, when streaming arrives, or when BLAS memory becomes a concern |

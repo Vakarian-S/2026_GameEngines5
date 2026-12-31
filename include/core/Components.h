@@ -4,6 +4,7 @@
 
 #include "core/Handles.h"
 #include "MMath.h"
+#include "Model.h"
 #include "Quaternion.h"
 #include "Vector.h"
 #include "VMath.h"
@@ -75,6 +76,14 @@ struct RenderableComponent
     MaterialHandle materialHandle;
     /** False keeps the entity out of the shadow rays, so it casts no shadow but still receives them */
     bool castsShadow = true;
+};
+
+/** Marks an entity as renderable using a vknmodel */
+struct ModelRenderableComponent
+{
+    MeshHandle meshHandle{};
+    std::array<ModelRenderablePart, kMaxModelParts> parts{};
+    std::uint32_t partCount = 0;
 };
 
 /** Gives the entity a fixed lifespan before being deleted*/

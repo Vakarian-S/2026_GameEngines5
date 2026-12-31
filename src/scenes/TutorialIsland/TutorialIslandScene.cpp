@@ -6,6 +6,7 @@
 #include "MMath.h"
 #include "core/AssetLoader.h"
 #include "core/InputState.h"
+#include "core/systems/DrawModelsSystem.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
 #include "game/Components.h"
@@ -62,17 +63,10 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     });
     lagoonRenderable = {lagoonMesh, lagoonMaterial};
     /* =============== Player =============== */
-    const TextureHandle playerTexture = assetLoader.CreateTexture("assets/textures/puckbot_palette.png");
-    const MeshHandle playerMesh = assetLoader.CreateMesh("assets/meshes/puckbot_full.obj");
-    const MaterialHandle playerMaterial = assetLoader.CreateMaterial({
-        .albedo = playerTexture, .shininess = 32.0f, .specularStrength = 0.5f
-    });
-    
-    /* =============== Brute =============== */
-    const ModelAsset brute = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel");
-    std::cout << "[Model] mesh " << brute.meshHandle.index << ", " << brute.partCount << " parts\n";
-    
-    playerRenderable = {playerMesh, playerMaterial};
+    const ModelAsset wolfLizard = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel");
+    playerModelRenderable = {
+        .meshHandle = wolfLizard.meshHandle, .parts = wolfLizard.parts, .partCount = wolfLizard.partCount
+    };
     /* =============== Trees =============== */
     const TextureHandle foliageTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/foliage.png");
     const MaterialHandle foliageMaterial = assetLoader.CreateMaterial({
@@ -136,6 +130,7 @@ void TutorialIslandScene::SetupSystems()
     systems.Add(Phase::Update, std::make_unique<ApplyLocalInputSystem>(world));
     systems.Add(Phase::Update, std::make_unique<FollowCameraSystem>(world));
     /* =============== Extract =============== */
+    systems.Add(Phase::Extract, std::make_unique<DrawModelsSystem>(world));
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
     drawColliders = systems.Add(Phase::Extract, std::make_unique<DrawCollidersSystem>(world));
 }
@@ -152,7 +147,7 @@ void TutorialIslandScene::SpawnStartingEntities()
         },
         PHYSICS::VelocityComponent{},
         FacingComponent{},
-        playerRenderable,
+        playerModelRenderable,
         PlayerCommandComponent{},
         LocalPlayerTag{}
     );
@@ -165,7 +160,7 @@ void TutorialIslandScene::SpawnStartingEntities()
         PHYSICS::CircleColliderComponent{
             .radius = 1.0f,
         },
-        playerRenderable
+        playerModelRenderable
     );
 }
 

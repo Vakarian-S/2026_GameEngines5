@@ -378,7 +378,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         PROFILE_GPU_SCOPE(gpuQueries, commandBuffer, GPUTimerName::MeshPass);
         RecordMeshPass(commandBuffer, pipelines.meshPipeline, assetStore, drawList);
     }
-    
+
     /* =============== 6. Skybox Pass =============== */
     /* Draws before the Line pass so debug lines are always on top*/
     /* Non scoped on the profiler as its a very simple draw */
@@ -460,7 +460,9 @@ void FrameLoop::RecordMeshPass(const VkCommandBuffer commandBuffer, const Pipeli
         };
         vkCmdPushConstants(commandBuffer, pipeline.GetLayout(), VK_SHADER_STAGE_VERTEX_BIT, 0,
                            sizeof(ModelMatrixPushConstant), &pushConstant);
-        vkCmdDrawIndexed(commandBuffer, mesh.indexCount, 1, 0, 0, 0);
+        /* A count of 0 means the whole mesh */
+        const uint32_t indexCount = item.indexCount == 0 ? mesh.indexCount : item.indexCount;
+        vkCmdDrawIndexed(commandBuffer, indexCount, 1, item.firstIndex, 0, 0);
     }
 }
 
