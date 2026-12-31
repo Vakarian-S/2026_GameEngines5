@@ -70,7 +70,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
     }
 
     /* Read Query information for this frame */
-#if GE5_PROFILING
+#if VKN_PROFILING
     gpuQueries.ReadResults(currentFrame);
 #endif
 
@@ -263,7 +263,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
     }
 
     /* Start recording data for the GPU Profiler */
-#if GE5_PROFILING
+#if VKN_PROFILING
     gpuQueries.RecordReset(commandBuffer, currentFrame);
 #endif
 

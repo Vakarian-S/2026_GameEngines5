@@ -100,8 +100,8 @@ void World::CreateReserved(const Entity entity, const std::span<const ComponentV
     entitySlots[entity.index].archetype = archetypeIndex;
     entitySlots[entity.index].row = row;
 
-    GE5_ECS_COUNT(frameStats, entitiesCreated, 1);
-    GE5_ECS_COUNT(frameStats, componentsAdded, componentValues.size());
+    VKN_ECS_COUNT(frameStats, entitiesCreated, 1);
+    VKN_ECS_COUNT(frameStats, componentsAdded, componentValues.size());
 }
 
 void World::ReleaseReserved(const Entity entity)
@@ -141,7 +141,7 @@ void World::DestroyEntity(const Entity entity)
     /* Store the previous first free slot in this one */
     entitySlots[entity.index].row = firstFreeEntitySlot;
     firstFreeEntitySlot = entity.index;
-    GE5_ECS_COUNT(frameStats, entitiesDestroyed, 1);
+    VKN_ECS_COUNT(frameStats, entitiesDestroyed, 1);
 }
 
 bool World::DoesEntityExist(const Entity entity) const
@@ -226,7 +226,7 @@ void World::AddComponentById(const Entity entity, const ComponentId id, const st
 {
     assert(id < kMaxComponents);
     if (!DoesEntityExist(entity)) return;
-    GE5_ECS_COUNT(frameStats, componentsAdded, 1);
+    VKN_ECS_COUNT(frameStats, componentsAdded, 1);
 
     const ComponentMask currentArchetypeMask = archetypes[entitySlots[entity.index].archetype]->Mask();
     /* Zero bytes are not a valid value for every component, so a component with data must come with its bytes */
@@ -250,7 +250,7 @@ void World::RemoveComponentById(const Entity entity, const ComponentId id)
 {
     assert(id < kMaxComponents);
     if (!DoesEntityExist(entity)) return;
-    GE5_ECS_COUNT(frameStats, componentsRemoved, 1);
+    VKN_ECS_COUNT(frameStats, componentsRemoved, 1);
 
     const ComponentMask currentArchetypeMask = archetypes[entitySlots[entity.index].archetype]->Mask();
     MoveEntity(entity, currentArchetypeMask & ~(ComponentMask{1} << id));
@@ -276,7 +276,7 @@ void World::Clear()
         firstFreeEntitySlot = index;
         if (wasAlive) destroyed++;
     }
-    GE5_ECS_COUNT(frameStats, entitiesDestroyed, destroyed);
+    VKN_ECS_COUNT(frameStats, entitiesDestroyed, destroyed);
 }
 
 bool World::CheckFreeList() const
@@ -312,7 +312,7 @@ uint16_t World::ArchetypeIndexFor(const ComponentMask mask)
     void* place = memory.allocate(sizeof(Archetype), alignof(Archetype));
     archetypes.push_back(new(place) Archetype(mask, &memory, &chunkPool));
     archetypeGeneration++;
-    GE5_ECS_COUNT(frameStats, archetypesCreated, 1);
+    VKN_ECS_COUNT(frameStats, archetypesCreated, 1);
     return static_cast<uint16_t>(archetypes.size() - 1);
 }
 
@@ -324,7 +324,7 @@ void World::MoveEntity(const Entity entity, const ComponentMask newMask)
     const ComponentMask sourceMask = archetypes[sourceIndex]->Mask();
 
     if (sourceMask == newMask) return;
-    GE5_ECS_COUNT(frameStats, migrations, 1);
+    VKN_ECS_COUNT(frameStats, migrations, 1);
 
     const uint16_t destinationIndex = ArchetypeIndexFor(newMask);
     const uint32_t destinationRow = archetypes[destinationIndex]->AddRow(entity);
@@ -337,7 +337,7 @@ void World::MoveEntity(const Entity entity, const ComponentMask newMask)
         if (source && destination)
         {
             std::memcpy(destination, source, COMPONENTS::InfoOf(id).size);
-            GE5_ECS_COUNT(frameStats, bytesCopied, COMPONENTS::InfoOf(id).size);
+            VKN_ECS_COUNT(frameStats, bytesCopied, COMPONENTS::InfoOf(id).size);
         }
     }
 

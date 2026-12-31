@@ -10,8 +10,8 @@ class World;
 /* =============== Switch =============== */
 
 /* On in Debug and Release. Set to 0 to remove the macros at the bottom of this file. */
-#ifndef GE5_PROFILING
-#define GE5_PROFILING 1
+#ifndef VKN_PROFILING
+#define VKN_PROFILING 1
 #endif
 
 /* =============== Console colors =============== */
@@ -177,19 +177,19 @@ private:
 /* =============== Macros =============== */
 
 /* Two steps, so __LINE__ becomes a number before it is pasted on. */
-#define GE5_PROFILE_JOIN_INNER(a, b) a##b
-#define GE5_PROFILE_JOIN(a, b) GE5_PROFILE_JOIN_INNER(a, b)
+#define VKN_PROFILE_JOIN_INNER(a, b) a##b
+#define VKN_PROFILE_JOIN(a, b) VKN_PROFILE_JOIN_INNER(a, b)
 
-#if GE5_PROFILING
+#if VKN_PROFILING
 
 /** Times the enclosing block under a name of your own */
-#define PROFILE_SCOPE(name) const ScopedTimer GE5_PROFILE_JOIN(profileScope, __LINE__)(name)
+#define PROFILE_SCOPE(name) const ScopedTimer VKN_PROFILE_JOIN(profileScope, __LINE__)(name)
 
 /** Times the enclosing function, named after it */
 #define PROFILE_FUNCTION() PROFILE_SCOPE(__FUNCTION__)
 
 /** Times the enclosing block and counts the structural changes it caused in one world */
-#define PROFILE_SCOPE_ECS(world, name) const ScopedEcsTimer GE5_PROFILE_JOIN(profileScope, __LINE__)(world, name)
+#define PROFILE_SCOPE_ECS(world, name) const ScopedEcsTimer VKN_PROFILE_JOIN(profileScope, __LINE__)(world, name)
 
 #else
 

@@ -1,4 +1,4 @@
-# GameEngines5
+# VKN
 #
 # Three programs and the vendored math library. Each program has its own main(), which is why
 # each one is its own target. The memory monitor is not a target: it is two files, and each
@@ -18,7 +18,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 # C is here for SDL3, which is a C library. Our own code is all C++.
-project(GameEngines5 LANGUAGES CXX C)
+project(VKN LANGUAGES CXX C)
 
 if (NOT MSVC)
     message(FATAL_ERROR
@@ -34,7 +34,7 @@ endif ()
 
 # CMake hands MSVC /DWIN32 and /D_WINDOWS on every platform. The old build defined WIN32 on
 # 32 bit only and never defined _WINDOWS, so they are taken out here and WIN32 is put back
-# per platform in ge5_apply_common_settings.
+# per platform in vkn_apply_common_settings.
 string(REGEX REPLACE "[-/]D[ ]*WIN32" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 string(REGEX REPLACE "[-/]D[ ]*_WINDOWS" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 string(STRIP "${CMAKE_CXX_FLAGS}" CMAKE_CXX_FLAGS)
@@ -43,19 +43,19 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CommonSettings)
 
 # Programs and libraries land here, one folder per platform and configuration, exactly where
-# MSBuild put them. GE5_PLATFORM comes from CommonSettings.cmake and holds x64 or Win32 under
+# MSBuild put them. VKN_PLATFORM comes from CommonSettings.cmake and holds x64 or Win32 under
 # any generator. The $<CONFIG> is written out so CMake does not append a second config folder
 # of its own.
-set(GE5_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin/${GE5_PLATFORM}/$<CONFIG>")
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${GE5_OUTPUT_DIR}")
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${GE5_OUTPUT_DIR}")
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${GE5_OUTPUT_DIR}")
-set(CMAKE_PDB_OUTPUT_DIRECTORY "${GE5_OUTPUT_DIR}")
+set(VKN_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin/${VKN_PLATFORM}/$<CONFIG>")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${VKN_OUTPUT_DIR}")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${VKN_OUTPUT_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${VKN_OUTPUT_DIR}")
+set(CMAKE_PDB_OUTPUT_DIRECTORY "${VKN_OUTPUT_DIR}")
 
 # Start the IDE on something that runs. The engine is 64 bit only, so on Win32 it is the demo
 # that the IDE opens on.
-if (GE5_PLATFORM STREQUAL "x64")
-    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GameEngines5)
+if (VKN_PLATFORM STREQUAL "x64")
+    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT VKN)
 else ()
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT MemoryMonitorDemo)
 endif ()
@@ -101,10 +101,10 @@ add_library(MathLibrary STATIC
         ${MATHLIBRARY_HEADERS}
 )
 target_link_libraries(MathLibrary PUBLIC MathLibraryHeaders)
-ge5_apply_common_settings(MathLibrary)
+vkn_apply_common_settings(MathLibrary)
 
 
-# =============== GameEngines5 ===============
+# =============== VKN ===============
 #
 # The engine. Everything under src/ and include/ belongs to it, the memory monitor included.
 #
@@ -114,7 +114,7 @@ ge5_apply_common_settings(MathLibrary)
 # demo and the tests still build for both platforms, and those are what
 # scripts/capture-output.sh and scripts/run-tests.bat measure.
 
-if (GE5_PLATFORM STREQUAL "x64")
+if (VKN_PLATFORM STREQUAL "x64")
 
     # Vulkan comes from the installed SDK and is never vendored. There is nothing to ship
     # either: vulkan-1.dll already sits in System32, put there by the graphics driver, and the
@@ -125,7 +125,7 @@ if (GE5_PLATFORM STREQUAL "x64")
                 "The Vulkan SDK was not found. Install it from https://vulkan.lunarg.com, then open "
                 "a new terminal so that VULKAN_SDK is set.
 "
-                "GameEngines5 is the only target that needs it. MemoryMonitorDemo and "
+                "VKN is the only target that needs it. MemoryMonitorDemo and "
                 "MemoryMonitorTests build without it, and the Win32 preset skips the engine "
                 "altogether.")
     endif ()
@@ -141,7 +141,7 @@ if (GE5_PLATFORM STREQUAL "x64")
                 "vcpkg was not loaded. Clone https://github.com/microsoft/vcpkg, run its "
                 "bootstrap-vcpkg.bat, set VCPKG_ROOT to its folder, then open a new terminal and "
                 "configure with the x64 preset on a fresh build tree.\n"
-                "Only GameEngines5 needs it. The Win32 preset builds without vcpkg.")
+                "Only VKN needs it. The Win32 preset builds without vcpkg.")
     endif ()
 
     # SDL3 is built from source at a pinned tag rather than vendored as binaries, so a fresh
@@ -192,29 +192,29 @@ if (GE5_PLATFORM STREQUAL "x64")
     file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
     file(GLOB_RECURSE ENGINE_HEADERS CONFIGURE_DEPENDS "include/*.h")
 
-    add_executable(GameEngines5
+    add_executable(VKN
             Main.cpp
             ${ENGINE_SOURCES}
             ${ENGINE_HEADERS}
     )
 
     # Its own headers, reached as "core/Window.h" and "utils/MemoryMonitor.h"
-    target_include_directories(GameEngines5 PRIVATE include)
+    target_include_directories(VKN PRIVATE include)
     # stb_image and tiny_obj_loader, reached as "stb_image.h" and "tiny_obj_loader.h" respectively. SYSTEM marks them as someone else's code, so its
     # warnings stay out of our build output.
-    target_include_directories(GameEngines5 SYSTEM PRIVATE external/stb)
-    target_include_directories(GameEngines5 SYSTEM PRIVATE external/tinyobjloader)
-    target_link_libraries(GameEngines5 PRIVATE MathLibrary SDL3::SDL3 Vulkan::Vulkan GameNetworkingSockets::static)
+    target_include_directories(VKN SYSTEM PRIVATE external/stb)
+    target_include_directories(VKN SYSTEM PRIVATE external/tinyobjloader)
+    target_link_libraries(VKN PRIVATE MathLibrary SDL3::SDL3 Vulkan::Vulkan GameNetworkingSockets::static)
 
     # glm defaults to the OpenGL depth range of -1 to 1. Vulkan's is 0 to 1, and a projection
     # matrix built for the wrong one is wrong quietly: things still draw, at the wrong depth.
     # GLM_FORCE_RADIANS only removes a deprecated degrees path, but it is worth being explicit.
-    target_compile_definitions(GameEngines5 PRIVATE
+    target_compile_definitions(VKN PRIVATE
             GLM_FORCE_DEPTH_ZERO_TO_ONE
             GLM_FORCE_RADIANS
     )
 
-    ge5_apply_common_settings(GameEngines5)
+    vkn_apply_common_settings(VKN)
 
     # Shaders. Drop a .vert or .frag into shaders/ and the next build compiles it to SPIR-V, the
     # same way a new .cpp under src/ is picked up. Change one shader and only that one is
@@ -235,7 +235,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     set(SPIRV_FILES "")
     foreach (shader IN LISTS SHADER_SOURCES)
         file(RELATIVE_PATH shader_relative "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${shader}")
-        set(spirv "${GE5_OUTPUT_DIR}/shaders/${shader_relative}.spv")
+        set(spirv "${VKN_OUTPUT_DIR}/shaders/${shader_relative}.spv")
         get_filename_component(spirv_directory "${spirv}" DIRECTORY)
         add_custom_command(
                 OUTPUT "${spirv}"
@@ -252,10 +252,10 @@ if (GE5_PLATFORM STREQUAL "x64")
     # shadow code. A module that declares ray query cannot load on a GPU without it, so the plain
     # phong.frag.spv above stays for those GPUs. Vulkan 1.3 SPIR-V is 1.6, which ray query needs.
     set(phong_source "${CMAKE_CURRENT_SOURCE_DIR}/shaders/phong.frag")
-    set(phong_ray_query_spirv "${GE5_OUTPUT_DIR}/shaders/phong_ray_query.frag.spv")
+    set(phong_ray_query_spirv "${VKN_OUTPUT_DIR}/shaders/phong_ray_query.frag.spv")
     add_custom_command(
             OUTPUT "${phong_ray_query_spirv}"
-            COMMAND "${CMAKE_COMMAND}" -E make_directory "${GE5_OUTPUT_DIR}/shaders"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${VKN_OUTPUT_DIR}/shaders"
             COMMAND "${Vulkan_GLSLC_EXECUTABLE}" --target-env=vulkan1.3 -DRAY_QUERY "${phong_source}" -o "${phong_ray_query_spirv}"
             DEPENDS "${phong_source}"
             COMMENT "glslc shaders/phong.frag with RAY_QUERY"
@@ -265,7 +265,7 @@ if (GE5_PLATFORM STREQUAL "x64")
 
     # SOURCES puts the shaders in the IDE tree, where they can be opened and edited.
     add_custom_target(Shaders DEPENDS ${SPIRV_FILES} SOURCES ${SHADER_SOURCES})
-    add_dependencies(GameEngines5 Shaders)
+    add_dependencies(VKN Shaders)
 
     # Assets. Every file under assets/ is copied next to the executable with its folder layout:
     # assets/textures/skull_texture.jpg lands in bin/<platform>/<config>/assets/textures/. Like
@@ -275,7 +275,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     set(ASSET_COPIES "")
     foreach (asset IN LISTS ASSET_SOURCES)
         file(RELATIVE_PATH asset_relative "${CMAKE_CURRENT_SOURCE_DIR}" "${asset}")
-        set(asset_copy "${GE5_OUTPUT_DIR}/${asset_relative}")
+        set(asset_copy "${VKN_OUTPUT_DIR}/${asset_relative}")
         get_filename_component(asset_directory "${asset_copy}" DIRECTORY)
         add_custom_command(
                 OUTPUT "${asset_copy}"
@@ -289,7 +289,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     endforeach ()
 
     add_custom_target(Assets DEPENDS ${ASSET_COPIES} SOURCES ${ASSET_SOURCES})
-    add_dependencies(GameEngines5 Assets)
+    add_dependencies(VKN Assets)
 
     # =============== GpuTests ===============
     #
@@ -312,17 +312,17 @@ if (GE5_PLATFORM STREQUAL "x64")
     target_include_directories(GpuTests PRIVATE include)
     target_include_directories(GpuTests SYSTEM PRIVATE external/stb)
     target_link_libraries(GpuTests PRIVATE SDL3::SDL3 Vulkan::Vulkan)
-    ge5_apply_common_settings(GpuTests)
+    vkn_apply_common_settings(GpuTests)
     add_custom_command(TARGET GpuTests POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets" "${GE5_OUTPUT_DIR}/tests/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets" "${VKN_OUTPUT_DIR}/tests/assets"
             VERBATIM
     )
 
 else ()
 
     message(STATUS
-            "GameEngines5 and SDL3 are skipped on ${GE5_PLATFORM}. The Vulkan SDK has no 32 bit "
+            "VKN and SDL3 are skipped on ${VKN_PLATFORM}. The Vulkan SDK has no 32 bit "
             "vulkan-1.lib. MathLibrary, the demo and the tests still build.")
 
 endif ()
@@ -340,7 +340,7 @@ add_executable(MemoryMonitorDemo
 )
 target_include_directories(MemoryMonitorDemo PRIVATE include)
 target_link_libraries(MemoryMonitorDemo PRIVATE MathLibraryHeaders)
-ge5_apply_common_settings(MemoryMonitorDemo)
+vkn_apply_common_settings(MemoryMonitorDemo)
 
 
 # =============== MemoryMonitorTests ===============
@@ -361,7 +361,7 @@ add_executable(MemoryMonitorTests
         ${MEMORYMONITOR_SOURCES}
 )
 target_include_directories(MemoryMonitorTests PRIVATE include)
-ge5_apply_common_settings(MemoryMonitorTests SDL_CHECK OFF)
+vkn_apply_common_settings(MemoryMonitorTests SDL_CHECK OFF)
 
 
 # =============== EcsTests ===============
@@ -402,7 +402,7 @@ add_executable(EcsTests
 )
 target_include_directories(EcsTests PRIVATE include)
 target_link_libraries(EcsTests PRIVATE MathLibrary)
-ge5_apply_common_settings(EcsTests)
+vkn_apply_common_settings(EcsTests)
 
 # =============== ArenaTests ===============
 #
@@ -416,7 +416,7 @@ add_executable(ArenaTests
         include/utils/ArenaResource.h
 )
 target_include_directories(ArenaTests PRIVATE include)
-ge5_apply_common_settings(ArenaTests)
+vkn_apply_common_settings(ArenaTests)
 
 # =============== PhysicsTests ===============
 #
@@ -442,7 +442,7 @@ add_executable(PhysicsTests
         include/physics/RigidBody.h)
 target_include_directories(PhysicsTests PRIVATE include)
 target_link_libraries(PhysicsTests PRIVATE MathLibrary)
-ge5_apply_common_settings(PhysicsTests)
+vkn_apply_common_settings(PhysicsTests)
 
 # =============== MessageTests ===============
 #
@@ -459,7 +459,7 @@ add_executable(MessageTests
         include/net/NetMessages.h
 )
 target_include_directories(MessageTests PRIVATE include)
-ge5_apply_common_settings(MessageTests)
+vkn_apply_common_settings(MessageTests)
 
 # =============== ReplicationTests ===============
 #
@@ -497,7 +497,7 @@ add_executable(ReplicationTests
 )
 target_include_directories(ReplicationTests PRIVATE include)
 target_link_libraries(ReplicationTests PRIVATE MathLibrary)
-ge5_apply_common_settings(ReplicationTests)
+vkn_apply_common_settings(ReplicationTests)
 
 # =============== FacingTests ===============
 #
@@ -517,14 +517,14 @@ add_executable(FacingTests
 )
 target_include_directories(FacingTests PRIVATE include)
 target_link_libraries(FacingTests PRIVATE MathLibrary)
-ge5_apply_common_settings(FacingTests)
+vkn_apply_common_settings(FacingTests)
 
 # =============== NetTests ===============
 #
 # A server World and two client Worlds in one program, over loopback. x64 only, because GNS is
 # built only there. It sits here, not in the engine's x64 branch, because it needs ECS_SOURCES.
 
-if (GE5_PLATFORM STREQUAL "x64")
+if (VKN_PLATFORM STREQUAL "x64")
     file(GLOB NET_SOURCES CONFIGURE_DEPENDS "src/net/*.cpp")
     add_executable(NetTests
             tests/NetTests.cpp
@@ -548,7 +548,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     )
     target_include_directories(NetTests PRIVATE include)
     target_link_libraries(NetTests PRIVATE MathLibrary GameNetworkingSockets::static)
-    ge5_apply_common_settings(NetTests)
+    vkn_apply_common_settings(NetTests)
 
     # E8.6: one server and 8 clients over loopback, measuring snapshot size, KB/s and peak slots.
     # Not a test: scripts/check-lag.ps1 runs it, since it takes about 15 s and its byte counts move.
@@ -588,7 +588,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     )
     target_include_directories(NetBench PRIVATE include)
     target_link_libraries(NetBench PRIVATE MathLibrary GameNetworkingSockets::static)
-    ge5_apply_common_settings(NetBench)
+    vkn_apply_common_settings(NetBench)
 endif ()
 
 
@@ -597,7 +597,7 @@ endif ()
 # The physics systems on a World, and the real PhysicsScene with a fake asset loader. x64 only,
 # because InputState.h and FlyCameraController.cpp include SDL. It opens no window.
 
-if (GE5_PLATFORM STREQUAL "x64")
+if (VKN_PLATFORM STREQUAL "x64")
     file(GLOB_RECURSE PHYSICS_SYSTEM_TEST_SOURCES CONFIGURE_DEPENDS "src/physics/*.cpp")
     add_executable(PhysicsSystemTests
             tests/PhysicsSystemTests.cpp
@@ -612,7 +612,7 @@ if (GE5_PLATFORM STREQUAL "x64")
     )
     target_include_directories(PhysicsSystemTests PRIVATE include)
     target_link_libraries(PhysicsSystemTests PRIVATE MathLibrary SDL3::SDL3)
-    ge5_apply_common_settings(PhysicsSystemTests)
+    vkn_apply_common_settings(PhysicsSystemTests)
 endif ()
 
 
@@ -628,7 +628,7 @@ add_executable(ArenaDemo
         ${ECS_HEADERS}
 )
 target_include_directories(ArenaDemo PRIVATE include)
-ge5_apply_common_settings(ArenaDemo)
+vkn_apply_common_settings(ArenaDemo)
 
 
 # =============== EcsBench ===============
@@ -647,7 +647,7 @@ add_executable(EcsBench
         ${ECS_HEADERS}
 )
 target_include_directories(EcsBench PRIVATE include)
-ge5_apply_common_settings(EcsBench)
+vkn_apply_common_settings(EcsBench)
 
 
 # One program per test. Each counts its own checks and returns non zero if any of them fail.

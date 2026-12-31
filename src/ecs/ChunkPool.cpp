@@ -22,7 +22,7 @@ ChunkPool::~ChunkPool()
 
 std::byte* ChunkPool::TakeChunk()
 {
-    GE5_ECS_COUNT(stats, chunksTaken, 1);
+    VKN_ECS_COUNT(stats, chunksTaken, 1);
 
     if (listHead != nullptr)
     {
@@ -42,5 +42,5 @@ void ChunkPool::ReturnChunk(std::byte* chunk)
     std::memcpy(chunk, &listHead, sizeof(std::byte*));
     listHead = chunk;
     chunksFree++;
-    GE5_ECS_COUNT(stats, chunksReturned, 1);
+    VKN_ECS_COUNT(stats, chunksReturned, 1);
 }

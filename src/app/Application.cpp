@@ -34,7 +34,7 @@ namespace
 
 Application::Application(const int argc, char* argv[]) :
     networkSettings(ReadNetworkSettings(argc, argv)),
-    window("GameEngines5", 1280, 720),
+    window("Galapagore", 1280, 720),
     renderer(window.GetSDLWindow(), kStartPresentMode),
     sceneManager(Scenes(), renderer.GetAssetStore(), networkSettings),
     frameArena(kFrameArenaBytes),

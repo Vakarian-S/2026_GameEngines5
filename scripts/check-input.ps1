@@ -21,15 +21,15 @@ windows and takes focus, so leave the PC alone for about 30 s.
 #>
 param(
     [ValidateSet("Debug", "Release")] [string]$Config = "Debug",
-    [string]$OutDir = "$env:TEMP\ge5-check-input",
+    [string]$OutDir = "$env:TEMP\vkn-check-input",
     [int]$Ticks = 1500,
     [int]$HoldMs = 1500
 )
 $ErrorActionPreference = "Stop"
-$exe = Join-Path (Split-Path $PSScriptRoot) "bin\x64\$Config\GameEngines5.exe"
+$exe = Join-Path (Split-Path $PSScriptRoot) "bin\x64\$Config\VKN.exe"
 if (-not (Test-Path $exe)) { throw "No exe at $exe. Build first: cmake --build --preset x64-$Config" }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-$env:GE5_NO_DIALOGS = "1"
+$env:VKN_NO_DIALOGS = "1"
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $failures = [System.Collections.Generic.List[string]]::new()
 

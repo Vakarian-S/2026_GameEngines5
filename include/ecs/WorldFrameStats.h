@@ -4,16 +4,16 @@
 /* =============== Switch =============== */
 
 /* On in Debug and Release. Set to 0 to stop the counting. */
-#ifndef GE5_ECS_STATS
-#define GE5_ECS_STATS 1
+#ifndef VKN_ECS_STATS
+#define VKN_ECS_STATS 1
 #endif
 
-#if GE5_ECS_STATS
+#if VKN_ECS_STATS
 /** Adds to one counter. Takes the struct by name, so the counting site stays readable. */
-#define GE5_ECS_COUNT(stats, field, amount) ((stats).field += (amount))
+#define VKN_ECS_COUNT(stats, field, amount) ((stats).field += (amount))
 #else
 /** Counting off - does nothing */
-#define GE5_ECS_COUNT(stats, field, amount) ((void)0)
+#define VKN_ECS_COUNT(stats, field, amount) ((void)0)
 #endif
 
 /**

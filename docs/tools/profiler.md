@@ -83,7 +83,7 @@ Profiler::EndFrame();
 - **Numbers are per frame, not per call.** A block entered 500 times in one frame counts as one
   sample: its total for that frame. At 60 fps the question is what a block costs per frame.
 - **It stays on in Release.** Debug timings describe the debugger: one startup block measured
-  38.8 ms in Debug and 2.5 ms in Release. Set `GE5_PROFILING` to 0 to remove it completely.
+  38.8 ms in Debug and 2.5 ms in Release. Set `VKN_PROFILING` to 0 to remove it completely.
 
 ## Questions a reader might ask
 

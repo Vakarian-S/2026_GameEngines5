@@ -20,7 +20,7 @@ Measured on 2026-11-13 in Scene0 (1,000 cubes), x64 Release, RTX 4060, with
 build 0.120 ms under IMMEDIATE. Under FIFO a single second of the mesh pass reads anywhere from 0.05
 to 0.29 ms, because the GPU idles between frames and lowers its clock.
 
-A GPU without timestamps, or a build with `GE5_PROFILING` at 0, prints no GPU times.
+A GPU without timestamps, or a build with `VKN_PROFILING` at 0, prints no GPU times.
 
 ## How it works
 
@@ -80,7 +80,7 @@ through `FrameLoop` and `VulkanRenderer` only when something prints it.
 
 ## Decisions while building
 
-- **The same switch as the CPU profiler.** With `GE5_PROFILING` at 0 the macro expands to nothing, and
+- **The same switch as the CPU profiler.** With `VKN_PROFILING` at 0 the macro expands to nothing, and
   `#if` blocks remove the read and the reset.
 - **One pool per frame slot.** The CPU reads one slot's pool while the GPU may write the other's.
 - **Reset in the command buffer, not from the CPU.** It needs no feature, and it matches the Khronos

@@ -56,7 +56,7 @@ public:
     double GetTlasBuildMilliseconds() { return frameLoop.GetTlasBuildMilliseconds(); }
 
     /** @return true when GPU times are measured: profiling is on and the GPU writes timestamps */
-    bool MeasuresGPUTime() const { return GE5_PROFILING && gpuContext.SupportsTimestamps(); }
+    bool MeasuresGPUTime() const { return VKN_PROFILING && gpuContext.SupportsTimestamps(); }
 
     /**
      * @return Whether shadows are enabled or not

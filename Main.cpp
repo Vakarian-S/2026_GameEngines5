@@ -30,7 +30,7 @@
  * become a program rather than a test runner.
  *
  * Programs in this repository:
- *   GameEngines5        this file, the engine
+ *   VKN        this file, the engine
  *   MemoryMonitorDemo   demo\MemoryMonitorDemo.cpp, every path the monitor watches
  *   MemoryMonitorTests  tests\MemoryMonitorTests.cpp, the monitor's checks
  *   EcsTests            tests\EcsTests.cpp, the ECS checks
@@ -43,14 +43,14 @@
 namespace
 {
     /**
-     * When GE5_NO_DIALOGS is set, a failed assert, an abort or a crash prints to stderr and ends
+     * When VKN_NO_DIALOGS is set, a failed assert, an abort or a crash prints to stderr and ends
      * the process, instead of opening a window that waits for a click. scripts\run-game.ps1 sets it;
      * a run from the IDE does not, so the IDE keeps the window and its Retry into the debugger.
      */
     void TurnOffErrorWindowsWhenAsked()
     {
         char value[2]{};
-        if (GetEnvironmentVariableA("GE5_NO_DIALOGS", value, sizeof(value)) == 0) return;
+        if (GetEnvironmentVariableA("VKN_NO_DIALOGS", value, sizeof(value)) == 0) return;
 
         /* abort() opens no window and sends no crash report. */
         _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
@@ -110,7 +110,7 @@ int main(const int argc, char* argv[])
      */
     leakReportAtExit.baseline = MemoryMonitor::GetStats();
 
-    std::cout << "GameEngines5\n";
+    std::cout << "VKN\n";
     try
     {
         if (HasServerFlag(argc, argv))

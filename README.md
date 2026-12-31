@@ -1,4 +1,4 @@
-# GameEngines5
+# VKN Engine
 
 A custom C++20 game engine from scratch.
 
@@ -65,7 +65,7 @@ Build targets:
 
 | target                                                                                             | what it is                                                      | folder                         | platforms  |
 |----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|--------------------------------|------------|
-| `GameEngines5`                                                                                     | the engine and the game                                         | `Main.cpp`, `src/`, `include/` | x64        |
+| `VKN`                                                                                     | the engine and the game                                         | `Main.cpp`, `src/`, `include/` | x64        |
 | `MemoryMonitorTests`, `EcsTests`, `ArenaTests`, `PhysicsTests`, `MessageTests`, `ReplicationTests` | test programs                                                   | `tests/`                       | x64, Win32 |
 | `GpuTests`, `NetTests`                                                                             | test programs                                                   | `tests/`                       | x64        |
 | `MemoryMonitorDemo`, `ArenaDemo`                                                                   | demos                                                           | `demo/`                        | x64, Win32 |
@@ -105,19 +105,19 @@ has the full setup.
 To play offline in one window:
 
 ```powershell
-.\bin\x64\Release\GameEngines5.exe --scene 4
+.\bin\x64\Release\VKN.exe --scene 4
 ```
 
 To play over the network, start a server. The server opens no window:
 
 ```powershell
-.\bin\x64\Release\GameEngines5.exe --server --scene 4
+.\bin\x64\Release\VKN.exe --server --scene 4
 ```
 
 Then start a client in a second terminal:
 
 ```powershell
-.\bin\x64\Release\GameEngines5.exe --connect 127.0.0.1 --scene 4
+.\bin\x64\Release\VKN.exe --connect 127.0.0.1 --scene 4
 ```
 
 The flags:

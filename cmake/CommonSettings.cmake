@@ -14,22 +14,22 @@ include_guard(GLOBAL)
 # bin/<configuration> and skip the 32 bit settings below without saying anything, so the
 # pointer size answers when the generator will not.
 if(CMAKE_VS_PLATFORM_NAME)
-    set(GE5_PLATFORM "${CMAKE_VS_PLATFORM_NAME}")
+    set(VKN_PLATFORM "${CMAKE_VS_PLATFORM_NAME}")
 elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
-    set(GE5_PLATFORM "Win32")
+    set(VKN_PLATFORM "Win32")
 else()
-    set(GE5_PLATFORM "x64")
+    set(VKN_PLATFORM "x64")
 endif()
 
 #
 # Applies the shared build settings to one target.
 #
-#   ge5_apply_common_settings(<target> [SDL_CHECK ON|OFF])
+#   vkn_apply_common_settings(<target> [SDL_CHECK ON|OFF])
 #
 # SDL_CHECK defaults to ON. Only MemoryMonitorTests passes OFF, and the reason is written
 # at that call in the top level CMakeLists.txt.
 #
-function(ge5_apply_common_settings target)
+function(vkn_apply_common_settings target)
     cmake_parse_arguments(ARG "" "SDL_CHECK" "" ${ARGN})
     if(NOT DEFINED ARG_SDL_CHECK)
         set(ARG_SDL_CHECK ON)
@@ -47,7 +47,7 @@ function(ge5_apply_common_settings target)
     )
 
     # The old project defined WIN32 on the 32 bit builds only. Kept, so nothing shifts.
-    if(GE5_PLATFORM STREQUAL "Win32")
+    if(VKN_PLATFORM STREQUAL "Win32")
         target_compile_definitions(${target} PRIVATE WIN32)
     endif()
 
@@ -65,7 +65,7 @@ function(ge5_apply_common_settings target)
 
     # 32 bit MSBuild builds kept the frame pointer. /O2 would drop it otherwise, so this
     # one is not cosmetic in Release.
-    if(GE5_PLATFORM STREQUAL "Win32")
+    if(VKN_PLATFORM STREQUAL "Win32")
         target_compile_options(${target} PRIVATE /Oy-)
     endif()
 

@@ -11,7 +11,7 @@ Fifteen programs and one library.
 
 | Target | Kind | Holds |
 |---|---|---|
-| `GameEngines5` | program | `Main.cpp`, and everything under `src/` and `include/`. Links GNS (GameNetworkingSockets). x64 only |
+| `VKN` | program | `Main.cpp`, and everything under `src/` and `include/`. Links GNS (GameNetworkingSockets). x64 only |
 | `MemoryMonitorDemo` | program | `demo/MemoryMonitorDemo.cpp`, a walk through every path the monitor watches |
 | `MemoryMonitorTests` | program | `tests/MemoryMonitorTests.cpp`, the monitor's checks |
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
@@ -93,7 +93,7 @@ those rather than letting the IDE invent a profile of its own: left to choose, i
 build directory and whichever compiler is newest, and then a demo run out of the IDE can differ
 from `scripts/capture-output.sh` for no visible reason.
 
-`build/cmake-x64/GameEngines5.sln` is generated, so Visual Studio has a solution to open if you
+`build/cmake-x64/VKN.slnx` is generated, so Visual Studio has a solution to open if you
 want one. Never change project settings inside it. It is rewritten on every reconfigure, and it
 is not in version control. `CMakeLists.txt` is the file to edit.
 
@@ -290,7 +290,7 @@ even when nothing else changed. Release prints no file tags, so it stays a clean
 
 ## Running the game from a script
 
-`scripts/run-game.ps1` starts `GameEngines5.exe`, plays a list of steps into its window, closes it the
+`scripts/run-game.ps1` starts `VKN.exe`, plays a list of steps into its window, closes it the
 way the X button does, and prints a summary. It checks a change that shows on screen without a
 person at the keys.
 
@@ -306,7 +306,7 @@ person at the keys.
 | `-Scene` | the scene row, passed to the exe as `--scene N` | none, which starts the last scene |
 | `-Steps` | the steps, one per string | none |
 | `-Config` | `Debug` or `Release` | `Debug` |
-| `-OutDir` | where the logs and screenshots go | `%TEMP%\ge5-run` |
+| `-OutDir` | where the logs and screenshots go | `%TEMP%\vkn-run` |
 | `-StartWait` | milliseconds to wait for the window | 4000 |
 | `-Server` | runs the headless server, passing `--server` and `--ticks N` | off |
 | `-Ticks` | the server's tick limit, 60 ticks a second | 600 |
@@ -349,7 +349,7 @@ fits. In Debug the loader prints one `[WARNING]` for the hidden driver.
 Frame-time runs on the 4060 need the NVIDIA driver's power saving off. With the default setting, a
 light scene lets the driver drop the GPU to a slow power state and switch states while the game runs,
 and frames miss their refresh (dev-notes/frame-cap-and-timer.md, step 5). For such a run, set NVIDIA Control Panel →
-Manage 3D Settings → Program Settings → `bin\x64\Release\GameEngines5.exe` → Power management mode →
+Manage 3D Settings → Program Settings → `bin\x64\Release\VKN.exe` → Power management mode →
 Prefer maximum performance. Set it back to the default afterwards; the machine keeps the default
 setting between runs.
 
@@ -366,7 +366,7 @@ How it works:
 - Screenshots copy the window's area of the screen. The script turns on DPI awareness first, or the
   area comes out at the wrong size.
 - The close is a real close request, so the game shuts down normally and prints its leak report.
-- The script sets `GE5_NO_DIALOGS=1` for the game. `main` then turns off the Debug runtime's assert
+- The script sets `VKN_NO_DIALOGS=1` for the game. `main` then turns off the Debug runtime's assert
   and abort windows and the Windows crash window, so a failed assert prints its line to `err.txt`
   and the game exits with code 3 instead of waiting for a click. A run from Rider leaves it unset
   and keeps the window, with Retry into the debugger.
@@ -404,7 +404,7 @@ at 19 s, starts client C at 21 s, and lets the server stop on its own at about 3
 - all four show 0 leaked blocks and no `[WARNING]`
 
 It opens three game windows for about 45 s, so leave the desktop alone while it runs. The logs land
-in `-OutDir`, `%TEMP%\ge5-check-join` by default, one `.out` and one `.err` per process. The first
+in `-OutDir`, `%TEMP%\vkn-check-join` by default, one `.out` and one `.err` per process. The first
 run passed 15 of 15 checks (2026-11-25), the run after connection entities 17 of 17 (2026-11-28),
 and the run after snapshots 16 of 16 (2026-12-04), with the client "hears joined or left" checks
 gone and the client drop check added.
@@ -432,7 +432,7 @@ the server stop on its own at about 25 s. It passes when:
 
 The script sends keys only while A's window holds focus. If another window keeps focus, it sends
 nothing, and the move checks fail instead of typing D into that window. Leave the desktop alone for
-about 30 s. The logs land in `-OutDir`, `%TEMP%\ge5-check-input` by default. The first run passed 13
+about 30 s. The logs land in `-OutDir`, `%TEMP%\vkn-check-input` by default. The first run passed 13
 of 13 checks (2026-12-02), and the run after snapshots 14 of 14 (2026-12-04).
 
 Keystrokes typed while it runs go to whichever client window has focus. On 2026-12-03 a user's
@@ -463,7 +463,7 @@ passes when:
 - the server, A and B exit 0, show 0 leaked blocks, and print no `[WARNING]`
 
 A script cannot see what a window draws, so open the screenshots in `-OutDir`,
-`%TEMP%\ge5-check-snapshot` by default. Each client shows one boss and no local doubles. Both
+`%TEMP%\vkn-check-snapshot` by default. Each client shows one boss and no local doubles. Both
 players spawn at the same point, so before the move their two Marios overlap. In `clientA-after`, A's
 Mario stands to the right, and `clientB-after` shows it in the same place. `clientA-firing` and
 `clientB-after` show projectiles leaving A's Mario upward. The first run with firing passed 17 of 17
@@ -494,7 +494,7 @@ Every pass also needs the client to print "Snapshot Interpolation: Off", both pr
 with 0 leaked blocks, and no `[WARNING]`. The raw count proves the check can see jitter. GNS draws
 its fake network's random numbers on real time, so the home and bad wifi numbers change from run to
 run. Leave the PC alone for about 2 minutes: Ctrl+I goes to the client only while its window has
-focus. The logs land in `-OutDir`, `%TEMP%\ge5-check-interpolation` by default. On 2026-12-09 every
+focus. The logs land in `-OutDir`, `%TEMP%\vkn-check-interpolation` by default. On 2026-12-09 every
 pass held 0 frames with 0 resets; bad wifi read delay 3.8 and 6 guessed.
 
 ## Checking the network under lag
@@ -521,7 +521,7 @@ each kind. GNS reads loss as unknown until its first 5 s window ends, so the `[N
 Every pass also needs `[Net]` lines on both sides, both processes to exit 0 with 0 leaked blocks, and
 no `[WARNING]`. `NetBench` must exit 0 with 0 leaked blocks. The script sends no keys, so a client
 window that takes focus does no harm. It takes about 105 s. The logs land in `-OutDir`,
-`%TEMP%\ge5-check-lag` by default.
+`%TEMP%\vkn-check-lag` by default.
 
 The miss-run limit is 4, not 3: at 5% loss, 3 in a row show up from chance in about 1 read in 9, and 4
 in about 1 in 180. dev-notes/lag-test.md, E8.5, has the numbers. The homeloss pass reads a ping of about 30 ms and loss

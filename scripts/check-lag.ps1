@@ -27,7 +27,7 @@ window, which may take focus; the script sends no keys, so focus does not matter
 #>
 param(
     [ValidateSet("Debug", "Release")] [string]$Config = "Debug",
-    [string]$OutDir = "$env:TEMP\ge5-check-lag",
+    [string]$OutDir = "$env:TEMP\vkn-check-lag",
     [ValidateSet("clean", "loss", "homeloss")] [string[]]$Passes = @("clean", "loss", "homeloss"),
     [int]$WarmSeconds = 6,
     [int]$Seconds = 15,
@@ -36,12 +36,12 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $bin = Join-Path (Split-Path $PSScriptRoot) "bin\x64\$Config"
-$exe = Join-Path $bin "GameEngines5.exe"
+$exe = Join-Path $bin "VKN.exe"
 $bench = Join-Path $bin "NetBench.exe"
 if (-not (Test-Path $exe)) { throw "No exe at $exe. Build first: cmake --build --preset x64-$Config" }
 if (-not $SkipBench -and -not (Test-Path $bench)) { throw "No NetBench at $bench. Build it: cmake --build --preset x64-$Config --target NetBench" }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-$env:GE5_NO_DIALOGS = "1"
+$env:VKN_NO_DIALOGS = "1"
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $failures = [System.Collections.Generic.List[string]]::new()
 

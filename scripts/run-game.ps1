@@ -1,5 +1,5 @@
 <#
-Runs GameEngines5.exe, plays a list of steps into its window, closes it the way the X button does,
+Runs VKN.exe, plays a list of steps into its window, closes it the way the X button does,
 and prints a summary of the run: exit code, warnings, errors, leaks and frame arena overflows.
 
 Needs the desktop: the game takes focus while it runs, so a click elsewhere can steal a step.
@@ -30,7 +30,7 @@ param(
     [string]$Scene = "",
     [string[]]$Steps = @(),
     [ValidateSet("Debug", "Release")] [string]$Config = "Debug",
-    [string]$OutDir = "$env:TEMP\ge5-run",
+    [string]$OutDir = "$env:TEMP\vkn-run",
     [int]$StartWait = 4000,
     [switch]$Server,
     [int]$Ticks = 600
@@ -110,7 +110,7 @@ function Save-Shot([string]$name) {
 
 $root = Split-Path -Parent $PSScriptRoot
 $binDir = Join-Path $root "bin\x64\$Config"
-$exe = Join-Path $binDir "GameEngines5.exe"
+$exe = Join-Path $binDir "VKN.exe"
 if (-not (Test-Path $exe)) { throw "No $exe. Build first: cmake --build --preset x64-$Config" }
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
@@ -118,7 +118,7 @@ $outFile = Join-Path $OutDir "out.txt"
 $errFile = Join-Path $OutDir "err.txt"
 
 <# The game inherits this, so a failed assert or a crash exits with a line in err.txt instead of a window that waits for a click #>
-$env:GE5_NO_DIALOGS = "1"
+$env:VKN_NO_DIALOGS = "1"
 $startArgs = @{ FilePath = $exe; WorkingDirectory = $binDir; RedirectStandardOutput = $outFile; RedirectStandardError = $errFile; PassThru = $true }
 $gameArgs = @()
 if ($Server) { $gameArgs += "--server", "--ticks", "$Ticks" }

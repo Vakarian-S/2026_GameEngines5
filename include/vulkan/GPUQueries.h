@@ -101,11 +101,11 @@ private:
 
 /* =============== Macros =============== */
 
-#if GE5_PROFILING
+#if VKN_PROFILING
 
 /** Times the enclosing block of GPU commands under one GPUTimerName */
 #define PROFILE_GPU_SCOPE(queries, commandBuffer, name) \
-const ScopedGPUTimer GE5_PROFILE_JOIN(gpuTimer, __LINE__)(queries, commandBuffer, name)
+const ScopedGPUTimer VKN_PROFILE_JOIN(gpuTimer, __LINE__)(queries, commandBuffer, name)
 
 #else
 
