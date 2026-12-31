@@ -17,11 +17,16 @@ layout (location = 1) out vec3 fragNormal;
 
 layout (location = 2) out vec2 fragUV;
 
+/* Flat, because the whole draw uses one entry. */
+layout (location = 3) flat out uint fragTeamColour;
+
 /* One object's matrices, set by vkCmdPushConstants before each draw. The fields match ModelMatrixPushConstant */
 layout (push_constant) uniform PushConstants {
     mat4 modelMatrix;
     /* The inverse transpose of the model matrix, built once per object on the CPU */
     mat3 normalMatrix;
+    /* Which entry of the team colour table tints this draw. 0 is white */
+    uint teamColour;
 } pushConstants;
 
 /* The camera, read from the uniform buffer bound at set 0, binding 0. The fields match CameraUniform */
@@ -39,4 +44,5 @@ void main()
     fragWorldPosition = worldPosition.xyz;
     fragNormal = pushConstants.normalMatrix * inNormal;
     fragUV = inUV;
+    fragTeamColour = pushConstants.teamColour;
 }

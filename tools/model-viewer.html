@@ -155,10 +155,10 @@ function readModel(buffer) {
     const [partCount, jointCount, vertexCount, indexCount, clipCount] = [u32(), u32(), u32(), u32(), u32()];
     const texture = text(64);
 
-    need(partCount, 76, 'parts');
+    need(partCount, 80, 'parts');
     const parts = [];
     for (let i = 0; i < partCount; ++i) parts.push({name: text(32), color: [f32(), f32(), f32()], hasTexture: u32() !== 0,
-        roughness: f32(), metallic: f32(), emissive: [f32(), f32(), f32()], first: u32(), count: u32(), isShown: true});
+        usesTeamColor: u32() !== 0, roughness: f32(), metallic: f32(), emissive: [f32(), f32(), f32()], first: u32(), count: u32(), isShown: true});
     if (parts.some(part => part.first + part.count > indexCount)) throw Error('A part uses triangles that do not exist.');
 
     need(jointCount, 128, 'skeleton');
@@ -397,7 +397,7 @@ function draw() {
     gl.uniformMatrix4fv(at('camera'), false, matrix);
     gl.uniform3fv(at('eye'), eyePosition());
     for (const part of shown) {
-        const isTeam = part.name === 'team';
+        const isTeam = part.usesTeamColor;
         gl.bindTexture(gl.TEXTURE_2D, part.hasTexture && gpu.texture || whiteTexture);
         gl.uniform3fv(at('color'), isTeam ? team : part.color);
         gl.uniform3fv(at('glow'), !isTeam ? part.emissive : $('glow').checked ? team.map(v => v * 0.2) : [0, 0, 0]);
@@ -458,7 +458,7 @@ function drawFlat() {
     for (const part of model.parts) {
         if (!part.isShown || !part.hasTexture) continue;
         pen.lineWidth = thick / Math.min(box.w, box.h);
-        pen.strokeStyle = part.name === 'team' ? teamColor : '#fff';
+        pen.strokeStyle = part.usesTeamColor ? teamColor : '#fff';
         pen.stroke(uvPath(part));
     }
 }

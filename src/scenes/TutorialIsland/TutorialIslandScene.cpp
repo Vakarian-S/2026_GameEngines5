@@ -6,6 +6,7 @@
 #include "core/AssetLoader.h"
 #include "core/InputState.h"
 #include "core/ModelLibrary.h"
+#include "core/TeamColours.h"
 #include "core/systems/DrawModelsSystem.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
@@ -32,6 +33,9 @@ namespace
     constexpr MATH::Vec3 kPlayerSpawn = MATH::Vec3(5.f, 0.0f, 0.f);
     /** Speed of the player character */
     constexpr float kPlayerSpeed = 6.0f;
+    /** The team colours of the two lizards, as places in TeamColours*/
+    constexpr std::uint8_t kPlayerColour = 1;
+    constexpr std::uint8_t kDummyColour = 8;
 }
 
 TutorialIslandScene::TutorialIslandScene() :
@@ -63,9 +67,7 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     });
     lagoonRenderable = {lagoonMesh, lagoonMaterial};
     /* =============== Player =============== */
-    playerModelRenderable = {
-        .modelHandle = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel")
-    };
+    wolfLizardModel = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel");
     /* =============== Trees =============== */
     const TextureHandle foliageTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/foliage.png");
     const MaterialHandle foliageMaterial = assetLoader.CreateMaterial({
@@ -108,6 +110,8 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
 
 void TutorialIslandScene::SetupResources(AssetLoader& assetLoader)
 {
+    /* =============== Team Colours =============== */
+    world.GetResources().Insert<TeamColours>();
     /* =============== Camera =============== */
     /* Camera for initial render */
     world.GetResources().Insert<Camera>(Camera{
@@ -148,7 +152,7 @@ void TutorialIslandScene::SpawnStartingEntities()
         },
         PHYSICS::VelocityComponent{},
         FacingComponent{},
-        playerModelRenderable,
+        ModelRenderableComponent{.modelHandle = wolfLizardModel, .teamColour = kPlayerColour},
         PlayerCommandComponent{},
         LocalPlayerTag{}
     );
@@ -161,7 +165,7 @@ void TutorialIslandScene::SpawnStartingEntities()
         PHYSICS::CircleColliderComponent{
             .radius = 1.0f,
         },
-        playerModelRenderable
+        ModelRenderableComponent{.modelHandle = wolfLizardModel, .teamColour = kDummyColour}
     );
 }
 

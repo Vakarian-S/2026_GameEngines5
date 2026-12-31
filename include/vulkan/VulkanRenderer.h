@@ -38,9 +38,10 @@ public:
     * @param drawList what to draw this frame
     * @param debugLines the line vertices for this fram
     * @param sky skybox handle to render, it can be null
+    * @param teamColours the colours that draw items pick by their place in the table
     */
     void DrawFrame(const Camera& camera, const SceneLighting& lighting, const DrawList& drawList,
-                   const DebugLines& debugLines, CubeMapHandle sky);
+                   const DebugLines& debugLines, CubeMapHandle sky, const TeamColours& teamColours);
 
 
     AssetStore& GetAssetStore() { return assetStore; }

@@ -2091,14 +2091,14 @@ int main()
         modelRegistry.Add(Phase::Extract, std::make_unique<DrawModelsSystem>(modelWorld));
 
         ModelLibrary library;
-        library.Add({.meshHandle = {3}, .parts = {{{{9}, 0, 30}}}, .partCount = 1});
+        library.Add({.meshHandle = {3}, .parts = {{{{9}, 0, 30, false}}}, .partCount = 1});
         const ModelHandle model = library.Add({
-            .meshHandle = {7}, .parts = {{{{1}, 0, 300}, {{2}, 300, 60}}}, .partCount = 2
+            .meshHandle = {7}, .parts = {{{{1}, 0, 300, false}, {{2}, 300, 60, true}}}, .partCount = 2
         });
         modelWorld.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&library});
 
         modelWorld.CreateEntity(TransformComponent{.position = MATH::Vec3(8.0f, 0.0f, 0.0f)},
-                                ModelRenderableComponent{.modelHandle = model});
+                                ModelRenderableComponent{.modelHandle = model, .teamColour = 5});
         modelWorld.CreateEntity(TransformComponent{.position = MATH::Vec3(4.0f, 0.0f, 0.0f)},
                                 PreviousStepTransformComponent{},
                                 ModelRenderableComponent{.modelHandle = model, .castsShadow = false});
@@ -2117,6 +2117,8 @@ int main()
             Check("each item has its part's material", first.material.index == 1 && second.material.index == 2);
             Check("each item has its part's range", first.firstIndex == 0 && first.indexCount == 300 &&
                   second.firstIndex == 300 && second.indexCount == 60);
+            Check("only the part with the flag gets the team colour", first.teamColour == 0 && second.teamColour == 5);
+            Check("a model with no team colour stays white", drawList[3].teamColour == 0);
             Check("both parts sit in the same place", first.transform[12] == 8.0f && second.transform[12] == 8.0f);
             Check("only the first part casts a shadow", first.castsShadow && !second.castsShadow);
             Check("a model that casts no shadow has no part that does", !drawList[2].castsShadow && !drawList[3].castsShadow);

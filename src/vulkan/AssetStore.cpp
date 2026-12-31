@@ -288,10 +288,12 @@ ModelHandle AssetStore::CreateModel(const std::string& path)
             .albedo = texture,
             .shininess = shininess,
             .specularStrength = SpecularStrengthFrom(shininess),
-            .colour = part.colour
+            /* White changes nothing, so the shader shows the pure team colour */
+            .colour = part.usesTeamColour ? MATH::Vec3(1.0f, 1.0f, 1.0f) : part.colour
         });
         asset.parts[asset.partCount] = {
-            .material = material, .firstIndex = part.firstIndex, .indexCount = part.indexCount
+            .material = material, .firstIndex = part.firstIndex, .indexCount = part.indexCount,
+            .usesTeamColour = part.usesTeamColour
         };
         ++asset.partCount;
     }

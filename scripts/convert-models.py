@@ -14,8 +14,8 @@ with zero bytes:
 
   header     magic 'VKNM', version, parts, joints, vertices, indices, clips   (4 bytes + 6 x u32)
              texture file name                                                (64 bytes)
-  parts      name 32 bytes, linear colour 3 x f32, has a texture u32, roughness f32, metallic f32,
-             linear emissive colour 3 x f32, first index u32, index count u32
+  parts      name 32 bytes, linear colour 3 x f32, has a texture u32, uses the team colour u32, roughness f32,
+             metallic f32, linear emissive colour 3 x f32, first index u32, index count u32
   joints     name 32 bytes, parent i32 (-1 for the root), rest rotation xyzw, rest translation xyz,
              inverse bind matrix 16 x f32 in columns
   vertices   position xyz, normal xyz, uv   (8 x f32)
@@ -52,6 +52,7 @@ class Part(NamedTuple):
     name: str
     color: tuple
     has_texture: bool
+    uses_team_colour: bool
     roughness: float
     metallic: float
     emissive: tuple
@@ -200,7 +201,9 @@ def read_mesh(glb, joint_count):
         require("emissiveTexture" not in material, f"'{name}' has a texture for its glow")
         require("extensions" not in material, f"'{name}' uses {', '.join(material.get('extensions', {}))}")
         # A GLB leaves out a value that equals its default, so each default here is the one from the glTF standard
+        # In Blender, the material named "team" marks the triangles that take the team colour
         parts.append(Part(name, tuple(surface.get("baseColorFactor", (1, 1, 1, 1))[:3]), "baseColorTexture" in surface,
+                          name == "team",
                           surface.get("roughnessFactor", 1), surface.get("metallicFactor", 1),
                           tuple(material.get("emissiveFactor", (0, 0, 0))), len(indices), len(corners)))
         indices += corners
@@ -260,8 +263,8 @@ def convert(source):
     out += pack_name(texture_name, TEXTURE_NAME_BYTES)
     for part in parts:
         out += pack_name(part.name, NAME_BYTES)
-        out += struct.pack("<3fI5f2I", *part.color, part.has_texture, part.roughness, part.metallic, *part.emissive,
-                           part.first, part.count)
+        out += struct.pack("<3f2I5f2I", *part.color, part.has_texture, part.uses_team_colour, part.roughness,
+                           part.metallic, *part.emissive, part.first, part.count)
     for name, parent, rotation, translation, inverse_bind in skeleton:
         out += pack_name(name, NAME_BYTES) + struct.pack("<i23f", parent, *rotation, *translation, *inverse_bind)
     for vertex in vertices:

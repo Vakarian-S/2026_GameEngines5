@@ -15,6 +15,8 @@ struct ModelRenderablePart
     MaterialHandle material;
     std::uint32_t firstIndex;
     std::uint32_t indexCount;
+    /** True when the entity's team colour tints this part */
+    bool usesTeamColour;
 };
 
 /** An asset for a model. It includes its mesh and its animations */

@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "GPUContext.h"
 #include "Matrix.h"
+#include "core/TeamColours.h"
 #include <array>
 #include <memory>
 
@@ -49,6 +50,12 @@ struct LightUniform
 /* 4 lights of 32 bytes, then ambient at byte 128, then count at byte 144, padded to 160 */
 static_assert(sizeof(LightUniform) == 2080);
 
+/** The team colour table, as phong.frag reads it. Each colour is a vec4, because every array element starts on a 16-byte boundary. w is unused. */
+struct TeamColourUniform
+{
+    MATH::Vec4 colours[kMaxTeamColours];
+};
+
 /**
  * A shader cannot read a buffer directly. It reads through a descriptor, which is a pointer to
  * a buffer. Descriptors are grouped into sets. There is one set and one buffer per frame slot,
@@ -96,6 +103,13 @@ public:
     void WriteLights(uint32_t frameSlot, const LightUniform& lights) const;
 
     /**
+     * Copies the team colour table into one frame slot's buffer.
+     * @param frameSlot which frame slot to write. The GPU must have finished that slot's last frame
+     * @param teamColours the colours for this frame
+     */
+    void WriteTeamColours(uint32_t frameSlot, const TeamColourUniform& teamColours) const;
+
+    /**
      * Points binding 2 of that slot’s set at the TLAS handle
      * @param frameSlot  which frame slot to write. The GPU must have finished that slot's last frame
      * @param handle handle of the TLAS to use
@@ -114,6 +128,8 @@ private:
     /** What one uniform buffer binding holds. */
     struct UniformBinding
     {
+        /** The binding number the shader uses. */
+        uint32_t binding;
         /** The size in bytes of the struct the shader reads at this binding. */
         VkDeviceSize size;
         /** The shader stages that read this binding. */
@@ -121,21 +137,23 @@ private:
     };
 
     /**
-     * Every uniform buffer binding in the set. Row i is binding i, so a row's position is the binding
-     * number the shader uses. To add a binding, add a row here and a Write function for it.
+     * Every uniform buffer binding in the set. Bindings 2 and 3 are not uniform buffers, so they are not here.
+     * To add a binding, add a row here and a Write function for it.
      */
-    static constexpr std::array<UniformBinding, 2> kUniformBindings{
+    static constexpr std::array<UniformBinding, 3> kUniformBindings{
         {
-            {.size = sizeof(CameraUniform), .stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
-            {.size = sizeof(LightUniform), .stages = VK_SHADER_STAGE_FRAGMENT_BIT}
+            {.binding = 0, .size = sizeof(CameraUniform), .stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
+            {.binding = 1, .size = sizeof(LightUniform), .stages = VK_SHADER_STAGE_FRAGMENT_BIT},
+            {.binding = 4, .size = sizeof(TeamColourUniform), .stages = VK_SHADER_STAGE_FRAGMENT_BIT}
         }
     };
 
-    /** The row of the camera in kUniformBindings, which is also its binding number. */
-    static constexpr uint32_t kCameraBinding = 0;
-
-    /** The row of the lights in kUniformBindings, which is also its binding number. */
-    static constexpr uint32_t kLightBinding = 1;
+    /** The row of the camera in kUniformBindings. */
+    static constexpr uint32_t kCameraRow = 0;
+    /** The row of the lights in kUniformBindings. */
+    static constexpr uint32_t kLightRow = 1;
+    /** The row of the team colours in kUniformBindings. */
+    static constexpr uint32_t kTeamColourRow = 2;
     /** The binding number for our TLAS */
     static constexpr uint32_t kTopLevelAccelerationStructureBinding = 2;
     /** The binding number for the Skybox cubemap */
@@ -153,7 +171,7 @@ private:
     /** One set per frame slot. A set holds pointers, not data: set i points at frame slot i's buffers. */
     std::array<VkDescriptorSet, kMaxFramesInFlight> descriptorSets{};
 
-    /** One buffer per binding per frame slot, in memory the CPU can write: uniformBuffers[binding][frameSlot]. */
+    /** One buffer per row per frame slot, in memory the CPU can write: uniformBuffers[row][frameSlot]. */
     std::array<std::array<std::unique_ptr<Buffer>, kMaxFramesInFlight>, kUniformBindings.size()> uniformBuffers;
 
     /** Creates the set layout. It describes a set and holds no data. */

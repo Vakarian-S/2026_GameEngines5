@@ -47,7 +47,8 @@ FrameLoop::~FrameLoop()
 
 void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipelines& pipelines,
                           const AssetStore& assetStore, const DrawList& drawList, const DebugLines& debugLines,
-                          const CameraUniform& camera, const LightUniform& lights, const CubeMap* sky)
+                          const CameraUniform& camera, const LightUniform& lights,
+                          const TeamColourUniform& teamColours, const CubeMap* sky)
 {
     /**
     At a high level, rendering a frame in Vulkan consists of a common set of steps:
@@ -80,6 +81,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
     topLevelAccelerationStructures.Fill(currentFrame, drawList, assetStore);
     descriptors.WriteCamera(currentFrame, camera);
     descriptors.WriteLights(currentFrame, lights);
+    descriptors.WriteTeamColours(currentFrame, teamColours);
     descriptors.
         WriteTopLevelAccelerationStructure(currentFrame, topLevelAccelerationStructures.GetHandle(currentFrame));
     if (sky != nullptr) descriptors.WriteCubeMap(currentFrame, sky->GetImageView(), sky->GetSampler());
@@ -456,7 +458,8 @@ void FrameLoop::RecordMeshPass(const VkCommandBuffer commandBuffer, const Pipeli
                 MATH::Vec4(normalMatrix[0], normalMatrix[1], normalMatrix[2], 0.0f),
                 MATH::Vec4(normalMatrix[3], normalMatrix[4], normalMatrix[5], 0.0f),
                 MATH::Vec4(normalMatrix[6], normalMatrix[7], normalMatrix[8], 0.0f),
-            }
+            },
+            .teamColour = item.teamColour
         };
         vkCmdPushConstants(commandBuffer, pipeline.GetLayout(), VK_SHADER_STAGE_VERTEX_BIT, 0,
                            sizeof(ModelMatrixPushConstant), &pushConstant);

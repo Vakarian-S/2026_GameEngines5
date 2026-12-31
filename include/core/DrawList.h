@@ -13,12 +13,15 @@ struct DrawItem
     MATH::Matrix4 transform;
     /** False leaves the item out of the top level acceleration structure, so it casts no shadow */
     bool castsShadow = true;
+    /** Which entry of TeamColours the shader multiplies in. 0 is white and changes nothing */
+    std::uint8_t teamColour = 0;
+    /** Where the item starts in the mesh's indices */
     std::uint32_t firstIndex = 0;
     /** The amount of indices to draw for this item. 0 If its the whole mesh */
     std::uint32_t indexCount = 0;
 };
 
-/* Two 4-byte handles, 16 floats of matrix and a bool padded to 4 bytes. The frame arena in Application is sized from this */
+/* Two 4-byte handles, 16 floats of matrix, two 1-byte fields padded to 4 bytes and two 4-byte numbers. The frame arena in Application is sized from this */
 static_assert(sizeof(DrawItem) == 84);
 
 /** Everything to draw this frame. The caller picks the memory, so a frame arena can stand behind it. */

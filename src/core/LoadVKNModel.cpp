@@ -88,6 +88,7 @@ namespace
         part.name = reader.ReadText(kNameBytes);
         part.colour = reader.ReadOne<MATH::Vec3>();
         part.hasTexture = reader.ReadOne<std::uint32_t>() != 0;
+        part.usesTeamColour = reader.ReadOne<std::uint32_t>() != 0;
         part.roughness = reader.ReadOne<float>();
         part.metallic = reader.ReadOne<float>();
         part.emissive = reader.ReadOne<MATH::Vec3>();

@@ -14,6 +14,7 @@
 #include "core/Camera.h"
 #include "app/SceneIndex.h"
 #include "core/PresentMode.h"
+#include "core/TeamColours.h"
 #include "core/time/FixedStep.h"
 #include "net/SnapshotInterpolationClock.h"
 #include "ecs/Phase.h"
@@ -25,7 +26,7 @@
 
 namespace
 {
-    /** Bytes of scratch memory one frame may use. 1 MB holds about 13,800 draw items at 76 bytes each; Scene0's 1,000 take 76,000 */
+    /** Bytes of scratch memory one frame may use. 1 MB holds about 12,400 draw items at 84 bytes each; Scene0's 1,000 take 84,000 */
     constexpr std::size_t kFrameArenaBytes = 1024 * 1024;
 
     /** The present mode the game starts in. Falls back to FIFO when the GPU lacks it */
@@ -210,10 +211,13 @@ void Application::Run()
         lastDebugLineCount = debugLines.size();
         {
             PROFILE_SCOPE("Render");
+            /* A scene without its own table gets the default colours */
+            const TeamColours* teamColours = sceneManager.GetCurrentScene().GetWorld().GetResources().TryGet<TeamColours>();
             renderer.DrawFrame(
                 sceneManager.GetCurrentScene().GetWorld().GetResources().Get<Camera>(),
                 sceneManager.GetCurrentScene().GetLighting(), drawList, debugLines,
-                sceneManager.GetCurrentScene().GetSky()
+                sceneManager.GetCurrentScene().GetSky(),
+                teamColours != nullptr ? *teamColours : TeamColours{}
             );
         }
 

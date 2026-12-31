@@ -51,7 +51,7 @@ namespace
     /* =============== Where the brute's bytes are =============== */
     constexpr std::size_t kPartCountAt = 8;
     constexpr std::size_t kPartsAt = 92;
-    constexpr std::size_t kPartBytes = 76;
+    constexpr std::size_t kPartBytes = 80;
     /** Counts from the start of one part */
     constexpr std::size_t kPartHasTexture = 44;
 
@@ -225,6 +225,8 @@ int main()
                 Check("the painted part starts at 0", brute.parts[0].firstIndex == 0 && brute.parts[0].indexCount == 8391);
                 Check("the team part covers the rest", brute.parts[1].firstIndex == 8391 && brute.parts[1].indexCount == 255);
                 Check("each part has its own material", brute.parts[0].material.index != brute.parts[1].material.index);
+                Check("only the team part takes the team colour",
+                      !brute.parts[0].usesTeamColour && brute.parts[1].usesTeamColour);
                 Check("both materials have a set", store.GetMaterialSet(brute.parts[0].material) != VK_NULL_HANDLE &&
                       store.GetMaterialSet(brute.parts[1].material) != VK_NULL_HANDLE);
                 Check("the animation has 37 joints and 14 clips", brute.animation != nullptr &&

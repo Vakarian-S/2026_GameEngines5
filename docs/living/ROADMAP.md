@@ -250,7 +250,7 @@ file name links them: `<model>.<name>.jpg` or `.png` next to the `.vknmodel`. Th
 
 | # | builds | why |
 |---|---|---|
-| 1 | `CreateModel(path, texture)`, where the texture name is optional | Two brutes with different textures share one mesh, one skeleton and one set of clips. Only the texture and the materials are new. The engine loads the second texture only when a scene names it. Each pair of texture and team colour takes a material, and `kMaxMaterials` is 64. Needs E4 |
+| 1 | `CreateModel(path, texture)`, where the texture name is optional | Two brutes with different textures share one mesh, one skeleton and one set of clips. Only the texture and the materials are new. The engine loads the second texture only when a scene names it. Each texture needs its own material per part, and `kMaxMaterials` is 64. Team colours need no material. Needs E4 |
 
 ### Materials
 

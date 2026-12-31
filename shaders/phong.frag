@@ -6,6 +6,8 @@ layout (set = 0, binding = 2) uniform accelerationStructureEXT topLevelAccelerat
 
 /* Must match kMaxLights in Descriptors.h */
 #define MAX_LIGHTS 64
+/* Must match kMaxTeamColours in TeamColours.h */
+#define MAX_TEAM_COLOURS 16
 /* Offset for the shadow rays in world units along the normal */
 const float kShadowRayOffset = 0.01;
 
@@ -30,6 +32,11 @@ layout (set = 0, binding = 1) uniform Lighting {
     uint count;
 } lighting;
 
+/* The team colour table, read from set 0, binding 4. Entry 0 is white. The fields match TeamColourUniform */
+layout (set = 0, binding = 4) uniform TeamColours {
+    vec4 colours[MAX_TEAM_COLOURS];
+} teamColours;
+
 /* Material of the current object. The fields match MaterialUniform */
 layout (set = 1, binding = 1) uniform Material {
     vec4 color;
@@ -44,6 +51,7 @@ layout (set = 1, binding = 0) uniform sampler2D albedo;
 layout (location = 0) in vec3 fragWorldPosition;
 layout (location = 1) in vec3 fragNormal;
 layout (location = 2) in vec2 fragUV;
+layout (location = 3) flat in uint fragTeamColour;
 
 /* Location 0 is the first colour attachment, which is the swapchain image. */
 layout (location = 0) out vec4 outColor;
@@ -75,7 +83,7 @@ void main()
 {
     vec3 normal = normalize(fragNormal);
     vec3 toCamera = normalize(camera.position.xyz - fragWorldPosition);
-    vec3 surfaceColor = texture(albedo, fragUV).rgb * material.color.rgb;
+    vec3 surfaceColor = texture(albedo, fragUV).rgb * material.color.rgb * teamColours.colours[fragTeamColour].rgb;
 
 /* Ambient is added once, however many lights there are */
     vec3 color = lighting.ambient.rgb * surfaceColor;

@@ -85,7 +85,7 @@ VulkanRenderer::VulkanRenderer(SDL_Window* sdlWindow_, PresentMode startPresentM
 }
 
 void VulkanRenderer::DrawFrame(const Camera& camera, const SceneLighting& lighting, const DrawList& drawList,
-                               const DebugLines& debugLines, CubeMapHandle sky)
+                               const DebugLines& debugLines, CubeMapHandle sky, const TeamColours& teamColours)
 {
     /* Width over height, read every frame, so a resize keeps the cubes' proportions */
     const auto [width, height] = swapchain.GetExtent();
@@ -121,6 +121,12 @@ void VulkanRenderer::DrawFrame(const Camera& camera, const SceneLighting& lighti
     lightUniform.ambient = MATH::Vec4(lighting.ambient.x, lighting.ambient.y, lighting.ambient.z, 1.0f);
     lightUniform.count = static_cast<uint32_t>(lighting.lights.size());
 
+    TeamColourUniform teamColourUniform{};
+    for (std::size_t i = 0; i < teamColours.colours.size(); ++i)
+    {
+        teamColourUniform.colours[i] = MATH::Vec4(teamColours.colours[i], 1.0f);
+    }
+
     /* One reference per pipeline. FrameLoop records one pass with each */
     const FramePipelines pipelines{
         .meshPipeline = gpuContext.SupportsRayQuery() && shadowsEnabled ? *rayQueryMeshPipeline : meshPipeline,
@@ -128,7 +134,7 @@ void VulkanRenderer::DrawFrame(const Camera& camera, const SceneLighting& lighti
         .skyPipeline = skyPipeline
     };
     frameLoop.DrawFrame(kClearColor, pipelines, assetStore, drawList, debugLines, cameraUniform, lightUniform,
-                        assetStore.GetCubemap(sky));
+                        teamColourUniform, assetStore.GetCubemap(sky));
 }
 
 PresentMode VulkanRenderer::GetPresentMode() const

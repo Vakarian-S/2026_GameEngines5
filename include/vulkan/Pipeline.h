@@ -91,10 +91,12 @@ struct ModelMatrixPushConstant
      * mat3 in the shader starts every column on a 16-byte boundary. w is unused.
      */
     MATH::Vec4 normalColumns[3];
+    /** Which entry of the team colour table tints this draw. 0 is white */
+    uint32_t teamColour;
 };
 
-/* 64 bytes of model matrix and 48 of padded normal matrix. 16 of the guaranteed 128 bytes stay free */
-static_assert(sizeof(ModelMatrixPushConstant) == 112);
+/* 64 bytes of model matrix, 48 of padded normal matrix and 4 of team colour. 12 of the guaranteed 128 bytes stay free */
+static_assert(sizeof(ModelMatrixPushConstant) == 116);
 
 /**
  * The settings for every step that turns vertex data into pixels.

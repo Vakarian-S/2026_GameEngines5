@@ -21,12 +21,17 @@ Descriptors::~Descriptors()
 
 void Descriptors::WriteCamera(const uint32_t frameSlot, const CameraUniform& camera) const
 {
-    uniformBuffers[kCameraBinding][frameSlot]->Write(&camera, sizeof(CameraUniform));
+    uniformBuffers[kCameraRow][frameSlot]->Write(&camera, sizeof(CameraUniform));
 }
 
 void Descriptors::WriteLights(uint32_t frameSlot, const LightUniform& lights) const
 {
-    uniformBuffers[kLightBinding][frameSlot]->Write(&lights, sizeof(LightUniform));
+    uniformBuffers[kLightRow][frameSlot]->Write(&lights, sizeof(LightUniform));
+}
+
+void Descriptors::WriteTeamColours(const uint32_t frameSlot, const TeamColourUniform& teamColours) const
+{
+    uniformBuffers[kTeamColourRow][frameSlot]->Write(&teamColours, sizeof(TeamColourUniform));
 }
 
 void Descriptors::WriteTopLevelAccelerationStructure(uint32_t frameSlot, VkAccelerationStructureKHR handle) const
@@ -73,19 +78,19 @@ void Descriptors::WriteCubeMap(const uint32_t frameSlot, const VkImageView view,
 void Descriptors::CreateLayout()
 {
     /* Layout Bindings: */
-    /* 0 + 1: Camera, Light. 2: Ray Queries. 3: Skybox Cubemap */
+    /* 0 + 1: Camera, Light. 2: Ray Queries. 3: Skybox Cubemap. 4: Team Colours */
     std::array<VkDescriptorSetLayoutBinding, kUniformBindings.size() + 2> layoutBindings{};
     uint32_t bindingCount = static_cast<uint32_t>(kUniformBindings.size());
-    for (uint32_t binding = 0; binding < kUniformBindings.size(); ++binding)
+    for (uint32_t row = 0; row < kUniformBindings.size(); ++row)
     {
         /* binding is the number the shader uses: layout (set = 0, binding = N) */
-        layoutBindings[binding].binding = binding;
+        layoutBindings[row].binding = kUniformBindings[row].binding;
         /* descriptorType is the kind of thing the descriptor points at */
-        layoutBindings[binding].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        layoutBindings[row].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         /* descriptorCount is more than 1 only when the shader declares an array at this binding */
-        layoutBindings[binding].descriptorCount = 1;
+        layoutBindings[row].descriptorCount = 1;
         /* stageFlags lists the shader stages that may read this binding */
-        layoutBindings[binding].stageFlags = kUniformBindings[binding].stages;
+        layoutBindings[row].stageFlags = kUniformBindings[row].stages;
     }
 
     if (gpuContext.SupportsRayQuery())
@@ -179,11 +184,11 @@ void Descriptors::CreateDescriptorSets()
 /* The data itself. The CPU writes these every frame, so they use memory the CPU can reach */
 void Descriptors::CreateUniformBuffers()
 {
-    for (uint32_t binding = 0; binding < kUniformBindings.size(); ++binding)
+    for (uint32_t row = 0; row < kUniformBindings.size(); ++row)
     {
-        for (std::unique_ptr<Buffer>& uniformBuffer : uniformBuffers[binding])
+        for (std::unique_ptr<Buffer>& uniformBuffer : uniformBuffers[row])
         {
-            uniformBuffer = std::make_unique<Buffer>(gpuContext, kUniformBindings[binding].size,
+            uniformBuffer = std::make_unique<Buffer>(gpuContext, kUniformBindings[row].size,
                                                      VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                                                      VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -192,7 +197,7 @@ void Descriptors::CreateUniformBuffers()
 }
 
 /* =============== 5. Buffer Info And Write =============== */
-/* Fills each set once: binding N of set i points at binding N's buffer for slot i. The sets never change after this */
+/* Fills each set once: each binding of set i points at its row's buffer for slot i. The sets never change after this */
 void Descriptors::PointSetsAtBuffers() const
 {
     for (uint32_t frameSlot = 0; frameSlot < kMaxFramesInFlight; ++frameSlot)
@@ -201,21 +206,21 @@ void Descriptors::PointSetsAtBuffers() const
         std::array<VkDescriptorBufferInfo, kUniformBindings.size()> bufferInfos{};
         std::array<VkWriteDescriptorSet, kUniformBindings.size()> descriptorWrites{};
 
-        for (uint32_t binding = 0; binding < kUniformBindings.size(); ++binding)
+        for (uint32_t row = 0; row < kUniformBindings.size(); ++row)
         {
             /* Which buffer, and which bytes of it, the descriptor points at */
-            bufferInfos[binding].buffer = uniformBuffers[binding][frameSlot]->GetBuffer();
-            bufferInfos[binding].offset = 0;
-            bufferInfos[binding].range = kUniformBindings[binding].size;
+            bufferInfos[row].buffer = uniformBuffers[row][frameSlot]->GetBuffer();
+            bufferInfos[row].offset = 0;
+            bufferInfos[row].range = kUniformBindings[row].size;
 
             /* Which set and which binding receive that pointer */
-            descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            descriptorWrites[binding].dstSet = descriptorSets[frameSlot];
-            descriptorWrites[binding].dstBinding = binding;
-            descriptorWrites[binding].dstArrayElement = 0;
-            descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            descriptorWrites[binding].descriptorCount = 1;
-            descriptorWrites[binding].pBufferInfo = &bufferInfos[binding];
+            descriptorWrites[row].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            descriptorWrites[row].dstSet = descriptorSets[frameSlot];
+            descriptorWrites[row].dstBinding = kUniformBindings[row].binding;
+            descriptorWrites[row].dstArrayElement = 0;
+            descriptorWrites[row].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            descriptorWrites[row].descriptorCount = 1;
+            descriptorWrites[row].pBufferInfo = &bufferInfos[row];
         }
 
         /* One call fills every binding of this slot's set */

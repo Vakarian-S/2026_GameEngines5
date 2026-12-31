@@ -48,7 +48,7 @@ static_assert(sizeof(VKNModelJointPose) == 28);
 
 
 /**
- * A piece of the mesh with its own colour tint. Used for our team coloring
+ * A piece of the mesh with its own material
  */
 struct VKNModelPart
 {
@@ -58,6 +58,8 @@ struct VKNModelPart
     MATH::Vec3 colour;
     /** True when the part uses the model's texture. False means it only has its colour */
     bool hasTexture;
+    /** True when the part shows the team colour. The engine then ignores colour above */
+    bool usesTeamColour;
     /** Roughness of the material for this part */
     float roughness;
     /** Metallic value of the material for this part */

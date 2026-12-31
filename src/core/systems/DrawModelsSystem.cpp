@@ -5,6 +5,7 @@
 #include "core/Components.h"
 #include "core/DrawList.h"
 #include "core/ModelLibrary.h"
+#include "core/TeamColours.h"
 #include "core/TransformBlend.h"
 #include "core/time/FixedStep.h"
 #include "ecs/Archetype.h"
@@ -22,6 +23,7 @@ namespace
     void AddParts(DrawList& drawList, const ModelLibrary& library, const ModelRenderableComponent& renderable,
                   const MATH::Matrix4& modelMatrix)
     {
+        assert(renderable.teamColour < kMaxTeamColours && "The team colour table has no such entry");
         const ModelAsset& model = library.Get(renderable.modelHandle);
         assert(model.partCount <= kMaxModelParts);
         for (std::uint32_t i = 0; i < model.partCount; ++i)
@@ -33,6 +35,7 @@ namespace
                 .transform = modelMatrix,
                 /* The shadow structure holds the whole mesh, so one part casts for all of them */
                 .castsShadow = renderable.castsShadow && i == 0,
+                .teamColour = part.usesTeamColour ? renderable.teamColour : std::uint8_t{0},
                 .firstIndex = part.firstIndex,
                 .indexCount = part.indexCount
             });

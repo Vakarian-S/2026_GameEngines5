@@ -225,6 +225,7 @@ a model.
 | E4.4 | Turn a path into handles |
 | E4.5 | Draw one mesh with several materials |
 | E4.6 | Put the brute on the island |
+| E4.7 | Give each entity a team colour |
 
 The design page loads the brute from this format, and it can break the file to show each error:
 https://claude.ai/artifact/ShsJaeZr4DXTQjppyGZeXR
@@ -244,6 +245,7 @@ the script describes the layout.
   export. Daily exports from Blender would overturn this.
 - **Chose a list of parts over the prototype's two fixed materials,** because the stage 10 characters have a third
   material, "glow". A part is a name, a colour, a roughness, a metallic value, an emissive colour and a range of indices.
+  Two flags say if it has a texture and if it takes the team colour.
 - **Chose to keep the roughness, the metallic value and the emissive colour over only the base colour,** because the GLB
   has them, and without the roughness somebody must guess one shininess for every character. The first converter dropped
   them. The engine reads only the roughness in E4. The shader cannot use the other two yet.
@@ -305,8 +307,8 @@ empty library, so a server never opens the file.
   entities could drift apart.
 - **Chose a component of its own over a model in `RenderableComponent`,** because the island's 306 props have no parts and no
   clips.
-- `castsShadow` is a choice per entity, for a model such as a projectile. Only the first part casts a shadow. The shadow structure holds the whole mesh, so a second one would make each shadow
-  ray test the brute twice.
+- `castsShadow` is a choice per entity, for a model such as a projectile. Only the first part casts a shadow. The shadow
+  structure holds the whole mesh, so a second one would make each shadow ray test the brute twice.
 
 ### E4.6. Put the brute on the island
 
@@ -318,10 +320,27 @@ has.
   point at different models.
 - The player slides without moving its legs until E6 plays the run clip.
 
+### E4.7. Give each entity a team colour
+
+`TeamColours` is a resource with a table of 16 colours. `ModelRenderableComponent` holds a place in that table. The number
+goes from the `DrawItem` to the push constant, and `phong.frag` multiplies the surface colour by that entry. The table goes
+to the GPU once per frame, at set 0, binding 4. It is only a colour, and says nothing about friend or enemy.
+
+- **Chose a number per entity over a material per colour,** because eight colours on 30 characters would need 240 materials,
+  and `kMaxMaterials` is 64. A change of a colour while the game runs would also need new materials.
+- **Chose a number over the colour itself,** because the push constant has 16 free bytes and a colour takes 12. Also, one
+  change in the table reaches every entity with that number.
+- **Chose a field in `ModelRenderableComponent` over a component of its own,** because it is only a tint for the model, and
+  a field needs no extra query.
+- **Chose a flag in the file over the part's name,** because only the converter should know that the material is called
+  "team" in Blender.
+- Entry 0 is white, so a draw without a team colour changes nothing and the shader needs no `if`.
+- The file's own red for the team part is not used any more. That part's material is white.
+
 **Left out for now**
 
-- The glow of the team colour. The prototype had none, and nobody missed it. The file already holds it, as the emissive
-  colour.
+- The glow of the team colour. The prototype had none, and nobody missed it. The file already holds a red one, as the
+  emissive colour, so the glow must follow the team colour once the engine draws it.
 
 ## E5. Play idle on screen
 
@@ -429,7 +448,7 @@ to the final colour. The amount goes from `DrawItem` to the push constant, and `
 
 - **Chose a value per draw over a second material,** because a material swap cannot fade, black texels stay black, and
   each texture needs its own white material. The animation prototype swapped materials.
-- The push constant uses 112 of the 128 bytes that Vulkan guarantees, so 4 more fit. `DrawItem` grows from 76 bytes,
+- The push constant uses 116 of the 128 bytes that Vulkan guarantees, so 4 more fit. `DrawItem` grows from 84 bytes,
   and its `static_assert` and the frame arena depend on that size.
 - Vakarian picked 0.19 on the design page, which has no tone mapping, like the engine. The lights there are not the
   island's lights.
