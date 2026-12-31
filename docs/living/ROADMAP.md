@@ -21,6 +21,7 @@
   - [Basic shapes](#basic-shapes)
   - [Model import settings](#model-import-settings)
   - [Model optimizations](#model-optimizations)
+  - [Other textures for a model](#other-textures-for-a-model)
   - [After ray query shadows](#after-ray-query-shadows)
   - [After the skybox](#after-the-skybox)
   - [ImGui debug UI](#imgui-debug-ui)
@@ -237,6 +238,17 @@ long a load takes, so print the load time of each file before starting a row.
 | 3 | Rotations with 16 bits per number | With row 2, the brute's clips drop to about 181 KB, with a small loss of precision. Only with hundreds of clips |
 | 4 | OBJ meshes converted to a binary file | The 24 OBJ files hold 88 MB of text, and 24 MB as raw vertices and indices. The engine also stops parsing text and searching for equal vertices at each start. Two statues, `athena.obj` and `eirene.obj`, make up 84 of the 88 MB, so the tutorial island gains little. Start when a measured load is too slow |
 | 5 | Loading on another thread | The game keeps drawing while the files load. Start when a scene switch freezes for too long |
+| 6 | Freeing the textures that the next scene does not use | `AssetStore` loads a texture when a scene asks for it, and keeps it until the game closes. A 2048 texture takes 16.8 MB on the GPU, so ten characters from old scenes hold 168 MB. A handle is a position in `textureList`, so a freed place must stay empty or get reused safely, and the materials that point at the texture must go first. Start when the textures of all visited scenes no longer fit in GPU memory. Row 1 pushes that point back |
+
+### Other textures for a model
+
+From the model viewer's texture talk, 2026-12-30. One model can wear another texture, such as a greyish green brute. The
+file name links them: `<model>.<name>.jpg` or `.png` next to the `.vknmodel`. The model viewer already shows them, and
+`wolf_lizard_06_brute.grey_green.jpg` is the test texture.
+
+| # | builds | why |
+|---|---|---|
+| 1 | `CreateModel(path, texture)`, where the texture name is optional | Two brutes with different textures share one mesh, one skeleton and one set of clips. Only the texture and the materials are new. The engine loads the second texture only when a scene names it. Each pair of texture and team colour takes a material, and `kMaxMaterials` is 64. Needs E4 |
 
 ### After ray query shadows
 

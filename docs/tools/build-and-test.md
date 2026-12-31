@@ -599,9 +599,36 @@ python scripts/convert-models.py --check
 The script stops at a feature the engine does not support, such as a scaled joint, morph targets or unevenly spaced keys,
 and names it. The comment at the top of the script describes the `.vknmodel` layout.
 
+## Looking at a model
+
+Double click `tools/view-models.cmd`. It opens the model viewer in your browser with every model of `assets/models`. Close
+its window to stop it.
+
+```powershell
+tools\view-models.cmd
+```
+
+A web page cannot read a folder by itself, so `view-models.py` hands it the files. The script answers this computer only, and
+it gives out nothing but the viewer and `assets/models`. `model-viewer.html` also opens alone in Chrome or Edge, and then you
+pick the folder or drop it on the page.
+
+It plays the clips at any speed, forward and in reverse, and steps one key at a time. It has 10 team colours, hides
+parts, and names the joint under the mouse when the skeleton is on. Reload reads the folder again after a new conversion.
+A broken file shows the reason.
+
+A model can have more textures. Save one next to the model as `<model>.<name>.jpg` or `.png`, such as
+`wolf_lizard_06_brute.grey_green.jpg`, and press Reload. The Texture dropdown then lists it as `grey_green`. The Texture
+switch under Show puts the flat texture beside the model, and "UV lines" draws the triangles over it, so you see where to
+paint. The converter does not make these files or check them.
+
+The page has its own reader for `.vknmodel`, so a change to the layout must reach the converter, the engine and this page. It
+does not use the engine's lights and shaders, so trust the game for the final look.
+
 ## Files
 
 - `scripts/convert-models.py`: GLB to `.vknmodel`.
+- `tools/view-models.cmd`, `tools/view-models.py`: open the viewer with `assets/models`.
+- `tools/model-viewer.html`: the viewer for `.vknmodel` files. Its textures and fonts sit in `tools/model-viewer-art/`.
 - `scripts/run-tests.bat`: builds and runs the seven test programs, and `GpuTests` and `NetTests` on
   x64.
 - `tests/GpuTests.cpp` and `tests/assets/cubemaps/`: the GPU checks and their face images.

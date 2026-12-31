@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<!--
+Shows the .vknmodel files that scripts/convert-models.py writes. Double click view-models.cmd to open it with every model
+of assets/models. The page also opens alone, and then you pick the folder. It loads nothing from the internet.
+The look comes from vakarian-s.github.io: its colours, its textures and its fonts sit in model-viewer-art.
+The layout of a .vknmodel is at the top of the converter. When it changes, change readModel below too.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VKN Model Viewer</title>
+<link rel="icon" href="model-viewer-art/icon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Grenze Gotisch";font-weight:600 800;src:url(model-viewer-art/grenze-gotisch.woff2)}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:400;src:url(model-viewer-art/barlow-400.woff2)}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;src:url(model-viewer-art/barlow-600.woff2)}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:700;src:url(model-viewer-art/barlow-700.woff2)}
+:root{color-scheme:dark;--bronze-bright:#c7a47c;--bronze:#b08a62;--bronze-dark:#6c533e;--bronze-deep:#2e2218;--green:#9be35a;--green-dark:#2f5a14;--violet:#8a63c9;--heading:#f1e9d2;--text:#e4dcc6;--muted:#c9c1ad;--bad:#ff9d85;
+--plate:linear-gradient(#fff0d70f,#00000073),#0d0e10}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template:auto minmax(0,1fr) auto/264px minmax(0,1fr) 264px;background:#0d0f12;color:var(--text);font:17px/1.4 "Barlow Semi Condensed","Segoe UI",system-ui,sans-serif}
+h1,h2{font-family:"Grenze Gotisch","Barlow Semi Condensed",serif;color:var(--heading);font-weight:800;line-height:1.1;text-shadow:2px 2px 0 #000}
+h1{font-size:28px;margin:0}h2{font-size:22px;margin:20px 0 8px}aside h2:first-child{margin-top:0}
+header{grid-column:1/-1;position:relative;z-index:1;display:flex;align-items:center;gap:14px;padding:10px 20px;border-style:solid;border-width:3px 0;border-image:linear-gradient(90deg,var(--bronze-deep),var(--bronze-dark) 22%,var(--bronze) 50%,var(--bronze-dark) 78%,var(--bronze-deep)) 1;
+background:radial-gradient(ellipse at 50% 110%,#8a63c957,transparent 55%),linear-gradient(90deg,#000000d1,#00000059 22%,transparent 42%,transparent 58%,#00000059 78%,#000000d1),linear-gradient(#22160a80,#140d069e),url(model-viewer-art/cracked.webp) 0 0/420px,#0c0906;box-shadow:inset 0 12px 16px -8px #000000f2,inset 0 -12px 16px -8px #000000f2,0 1px #000,0 8px 24px #000000b3}
+.gem{width:20px;height:28px;flex:none;filter:drop-shadow(0 0 6px #9be35a99)}
+h1{margin-right:auto}
+aside,#clipbar{background:linear-gradient(90deg,#0000002e,#0000009e),url(model-viewer-art/panel.webp) 0 0/384px,#0e0f11;border:1px solid #5c4e40;box-shadow:inset 0 0 0 1px #000,inset 0 0 30px #000000b3}
+aside{padding:18px 16px;overflow-y:auto;scrollbar-color:var(--bronze-dark) transparent}
+aside select{width:100%}select.bad{color:var(--bad)}
+#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at var(--middle,50%) 45%,#d8c8f457,transparent 60%),radial-gradient(ellipse at 85% 10%,#9be35a1f,transparent 50%),radial-gradient(ellipse at var(--middle,50%) 45%,transparent 45%,#0009),linear-gradient(#0a0b0da6,#0a0b0da6),url(model-viewer-art/brick.webp) 0 0/512px,#0d0f12}
+#stage.over{outline:3px solid var(--green);outline-offset:-3px}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+#stage.split{--middle:25%}#stage.split #view{width:50%}
+#flat{position:absolute;inset:0 0 0 50%;border-left:2px solid var(--bronze-dark);background:#060708}
+#flatbar{position:absolute;inset:0 0 auto;display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;justify-content:space-between;padding:4px 14px;background:#0d0e10e6;border-bottom:1px solid var(--bronze-dark)}
+#flatname{overflow-wrap:anywhere;color:var(--heading);font-weight:600}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;pointer-events:none}#empty button{pointer-events:auto}
+#empty p{margin:0;max-width:46ch}#empty strong{color:var(--heading)}
+#message{position:absolute;inset:auto 16px 16px;margin:0;padding:10px 14px;background:#3a1210f2;border:1px solid var(--bad);color:var(--heading);font-weight:600}
+#joint{position:absolute;padding:1px 9px;background:#0d0e10;border:1px solid var(--bronze);color:var(--heading);font-size:15px;pointer-events:none}
+[hidden]{display:none!important}
+#clipbar{grid-column:1/-1;padding:12px 16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#now{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+button,select{font:inherit;font-weight:600;min-height:34px;padding:4px 12px;border:1px solid var(--bronze-dark);border-radius:6px;corner-shape:scoop;background:var(--plate);color:var(--text);box-shadow:0 0 0 1px #000}
+.command{font-weight:700;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--heading)}#play{min-width:88px}
+button{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+button:hover{border-color:var(--bronze-bright);box-shadow:0 0 0 1px #000,0 0 10px #8a63c98c}
+select{cursor:pointer}select:hover{border-color:var(--bronze-bright)}select:disabled{opacity:.4;cursor:default}
+select option{background:#0d0e10;color:var(--text)}
+label{display:flex;gap:10px;align-items:center;min-height:30px;cursor:pointer}
+input[type=checkbox]{appearance:none;flex:none;display:grid;place-content:center;width:18px;height:18px;margin:0;border:1px solid var(--bronze);background:#060708;box-shadow:0 0 0 1px #000;cursor:pointer}
+input[type=checkbox]:checked::before{content:"";width:8px;height:8px;rotate:45deg;background:linear-gradient(135deg,#ecffd6,var(--green) 45%,#3a9e52);box-shadow:0 0 6px var(--green)}
+#time{appearance:none;display:block;width:100%;height:22px;margin:10px 0 6px;background:none;cursor:pointer}
+#time::-webkit-slider-runnable-track{height:6px;border:1px solid var(--bronze-dark);background:linear-gradient(90deg,var(--violet) var(--done,0%),#060708 var(--done,0%))}
+#time::-moz-range-track{height:4px;border:1px solid var(--bronze-dark);background:linear-gradient(90deg,var(--violet) var(--done,0%),#060708 var(--done,0%))}
+#time::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;rotate:45deg;border:1px solid #050d08;background:linear-gradient(135deg,#ecffd6,var(--green) 40%,#3a9e52);box-shadow:0 0 8px #9be35a99}
+#time::-moz-range-thumb{width:12px;height:12px;border:1px solid #050d08;border-radius:0;rotate:45deg;background:linear-gradient(135deg,#ecffd6,var(--green) 40%,#3a9e52)}
+#time:disabled{opacity:.4;cursor:default}
+#teams{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#teams button{min-height:0;height:36px;padding:0;background:var(--team);background-image:linear-gradient(145deg,#ffffff59,transparent 40%,#00000059)}
+#teams button[aria-pressed=true]{border-color:#000;box-shadow:0 0 0 2px var(--heading),0 0 12px var(--team)}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0}dt{color:var(--muted)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.keys dt{color:var(--heading);font-weight:600}.keys dd{color:var(--muted)}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+@media(max-width:820px){html,body{height:auto}body{grid-template:none/minmax(0,1fr)}#stage{height:60vh}#stage.split{--middle:50%;height:110vh}#stage.split #view{width:100%;height:50%}#flat{inset:50% 0 0;border-left:0;border-top:2px solid var(--bronze-dark)}}
+</style>
+</head>
+<body>
+
+<header>
+<svg class="gem" viewBox="0 0 20 28" aria-hidden="true"><path d="M1 14 10 1v13z" fill="#5fd07a"/><path d="m10 1 9 13h-9z" fill="#3a9e52"/><path d="M1 14h9v13z" fill="#2a7a42"/><path d="M10 14h9l-9 13z" fill="#164a2a"/><path d="M10 1l9 13-9 13L1 14z" fill="none" stroke="#c7a47c" stroke-width="1.4"/><path d="m4 12 5-7 .8 1.4L5 13z" fill="#fff" opacity=".8"/></svg>
+<h1>VKN Model Viewer</h1>
+<button type="button" class="command" id="open">Open folder</button>
+<button type="button" class="command" id="again" title="Read the files again, after a new conversion" hidden>Reload</button>
+</header>
+
+<aside>
+<h2><label for="models">Model</label></h2>
+<select id="models" disabled></select>
+<h2><label for="textures">Texture</label></h2>
+<select id="textures" disabled></select>
+<h2><label for="clips">Animation</label></h2>
+<select id="clips" disabled></select>
+<h2>Numbers</h2><dl id="numbers"></dl>
+<input type="file" id="picker" webkitdirectory multiple hidden>
+</aside>
+
+<main id="stage">
+<canvas id="view" tabindex="0" aria-label="The model in 3D"></canvas>
+<div id="empty" hidden><p><strong>Double click tools/view-models.cmd to see every model of assets/models.</strong> This page opened alone, and a page cannot read a folder by itself. You can also pick the folder, or drop it here.</p><button type="button" class="command" id="open2">Open folder</button></div>
+<div id="flat" hidden><canvas id="sheet" aria-label="The texture, flat"></canvas>
+<div id="flatbar"><span id="flatname"></span><label><input type="checkbox" id="lines">UV lines</label></div></div>
+<span id="joint" hidden></span>
+<p id="message" role="status" hidden></p>
+</main>
+
+<aside id="side">
+<h2>Team colour</h2>
+<div id="teams"></div>
+<label style="margin-top:8px"><input type="checkbox" id="glow">Glow of 20%</label>
+<h2>Parts</h2><div id="parts"></div>
+<h2>Show</h2>
+<label><input type="checkbox" id="split">Texture</label>
+<label><input type="checkbox" id="bones">Skeleton</label>
+<label><input type="checkbox" id="grid" checked>Grid</label>
+<label><input type="checkbox" id="shadow" checked>Shadow</label>
+<h2>Controls</h2>
+<dl class="keys"><dt>Drag</dt><dd>turn</dd><dt>Right drag</dt><dd>move</dd><dt>Wheel</dt><dd>zoom</dd><dt>F</dt><dd>reset the view</dd><dt>Space</dt><dd>play or pause</dd><dt>Left, right</dt><dd>step one key</dd><dt>Up, down</dt><dd>change the model</dd></dl>
+</aside>
+
+<section id="clipbar" aria-label="Playback">
+<input type="range" id="time" min="0" max="1" step="0.0001" value="0" aria-label="Time in the clip">
+<div class="row"><button type="button" id="play" class="command">Pause</button>
+<select id="speed" aria-label="Speed"><option value="0.1">0.1x</option><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="3">3x</option></select>
+<label><input type="checkbox" id="reverse">Reverse</label><label><input type="checkbox" id="repeat" checked>Repeat</label><span id="now"></span></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const VERSION = 1;
+const STOPPED = 'The window of view-models.cmd is closed. Double click view-models.cmd again.';
+/* Any model can wear any of them */
+const TEAMS = [['Red', '#ff1f2d'], ['Orange', '#ff7a14'], ['Yellow', '#ffc800'], ['Green', '#3fd12e'], ['Teal', '#0fc79a'],
+    ['Cyan', '#12c8e0'], ['Blue', '#2a63ff'], ['Purple', '#8f35ff'], ['Pink', '#ff4fa8'], ['White', '#f4f4f4']];
+
+/* ===== The file ===== */
+
+/** Reads one .vknmodel. Throws an Error with the reason when the file is broken. */
+function readModel(buffer) {
+    const view = new DataView(buffer);
+    let at = 0;
+    const need = (count, size, what) => {
+        if (count > Math.floor((buffer.byteLength - at) / size)) throw Error(`The file ends in the middle of its ${what}.`);
+    };
+    const u32 = () => { at += 4; return view.getUint32(at - 4, true); };
+    const i32 = () => { at += 4; return view.getInt32(at - 4, true); };
+    const f32 = () => { at += 4; return view.getFloat32(at - 4, true); };
+    const floats = count => { at += count * 4; return new Float32Array(buffer.slice(at - count * 4, at)); };
+    const text = size => {
+        const bytes = new Uint8Array(buffer, at, size), end = bytes.indexOf(0);
+        at += size;
+        return new TextDecoder().decode(bytes.subarray(0, end < 0 ? size : end));
+    };
+
+    need(1, 4, 'header');
+    if (text(4) !== 'VKNM') throw Error('This is not a .vknmodel file.');
+    need(1, 88, 'header');
+    const version = u32();
+    if (version !== VERSION) throw Error(`The file has version ${version}, and this viewer reads version ${VERSION}. Convert it again, or update the viewer.`);
+    const [partCount, jointCount, vertexCount, indexCount, clipCount] = [u32(), u32(), u32(), u32(), u32()];
+    const texture = text(64);
+
+    need(partCount, 56, 'parts');
+    const parts = [];
+    for (let i = 0; i < partCount; ++i) parts.push({name: text(32), color: [f32(), f32(), f32()], hasTexture: u32() !== 0, first: u32(), count: u32(), isShown: true});
+    if (parts.some(part => part.first + part.count > indexCount)) throw Error('A part uses triangles that do not exist.');
+
+    need(jointCount, 128, 'skeleton');
+    const joints = [];
+    for (let i = 0; i < jointCount; ++i) {
+        const joint = {name: text(32), parent: i32(), rest: floats(7), inverseBind: floats(16)};
+        if (joint.parent >= i || joint.parent < -1) throw Error(`The joint ${joint.name} comes before its parent.`);
+        joints.push(joint);
+    }
+    need(vertexCount, 32, 'vertices');
+    const vertices = floats(vertexCount * 8);
+    need(vertexCount, 8, 'weights');
+    const weights = new Uint8Array(buffer.slice(at, at + vertexCount * 8));
+    at += vertexCount * 8;
+    for (let i = 0; i < weights.length; ++i) {
+        if (i % 8 < 4 && weights[i] >= jointCount) throw Error(`Vertex ${i >> 3} uses joint ${weights[i]}, and there are ${jointCount}.`);
+    }
+    need(indexCount, 4, 'triangles');
+    const indices = new Uint32Array(buffer.slice(at, at + indexCount * 4));
+    at += indexCount * 4;
+    if (indices.some(index => index >= vertexCount)) throw Error('A triangle uses a vertex that does not exist.');
+
+    const clips = [];
+    for (let i = 0; i < clipCount; ++i) {
+        need(1, 40, 'clips');
+        const clip = {name: text(32), seconds: f32(), keys: u32()};
+        if (clip.keys < 2 || !(clip.seconds > 0)) throw Error(`The clip ${clip.name} has fewer than 2 keys, or no length.`);
+        need(clip.keys, jointCount * 28, `clip ${clip.name}`);
+        clip.poses = floats(clip.keys * jointCount * 7);
+        clips.push(clip);
+    }
+    if (at !== buffer.byteLength) throw Error(`The file has ${buffer.byteLength - at} bytes after its last clip.`);
+    return {texture, parts, joints, vertices, weights, indices, clips, bytes: buffer.byteLength};
+}
+
+/* ===== The pose. A matrix here is 3 rows of 4 numbers ===== */
+
+function toMatrix(pose, o) {
+    const x = pose[o], y = pose[o + 1], z = pose[o + 2], w = pose[o + 3];
+    return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), pose[o + 4],
+        2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), pose[o + 5],
+        2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), pose[o + 6]];
+}
+
+function multiply(a, b) {
+    const out = new Array(12);
+    for (let r = 0; r < 12; r += 4) for (let c = 0; c < 4; ++c) out[r + c] = a[r] * b[c] + a[r + 1] * b[4 + c] + a[r + 2] * b[8 + c] + (c === 3 ? a[r + 3] : 0);
+    return out;
+}
+
+/** Fills 7 numbers with one joint's pose between two keys. Rotations take the shorter way around. */
+function mixJoint(poses, a, b, t, out) {
+    let dot = 0;
+    for (let i = 0; i < 4; ++i) dot += poses[a + i] * poses[b + i];
+    for (let i = 0; i < 7; ++i) out[i] = poses[a + i] * (1 - t) + poses[b + i] * t * (i < 4 && dot < 0 ? -1 : 1);
+    const length = Math.hypot(out[0], out[1], out[2], out[3]);
+    for (let i = 0; i < 4; ++i) out[i] /= length;
+}
+
+/** clip is null for the rest pose. progress goes from 0 to 1. */
+function buildPose(model, clip, progress) {
+    const place = clip ? progress * (clip.keys - 1) : 0, key = clip ? Math.min(Math.floor(place), clip.keys - 2) : 0;
+    const jointToModel = [], skin = new Float32Array(model.joints.length * 12), mixed = new Float32Array(7);
+    model.joints.forEach((joint, i) => {
+        if (clip) mixJoint(clip.poses, (key * model.joints.length + i) * 7, ((key + 1) * model.joints.length + i) * 7, place - key, mixed);
+        const local = toMatrix(clip ? mixed : joint.rest, 0), b = joint.inverseBind;
+        jointToModel.push(joint.parent < 0 ? local : multiply(jointToModel[joint.parent], local));
+        /* The file stores the matrix in columns */
+        skin.set(multiply(jointToModel[i], [b[0], b[4], b[8], b[12], b[1], b[5], b[9], b[13], b[2], b[6], b[10], b[14]]), i * 12);
+    });
+    return {jointToModel, skin};
+}
+
+/* ===== Drawing ===== */
+
+const canvas = $('view');
+const gl = canvas.getContext('webgl2', {antialias: true});
+const CAMERA = 'uniform mat4 camera;';
+const SKIN = `layout(std140) uniform Joints { vec4 rows[768]; };
+    layout(location=0) in vec3 position; layout(location=1) in vec3 normal; layout(location=2) in vec2 uv;
+    layout(location=3) in uvec4 joints; layout(location=4) in vec4 weights;
+    void bend(out vec3 p, out vec3 n) { p = vec3(0); n = vec3(0); for (int i = 0; i < 4; ++i) { int j = int(joints[i]) * 3; vec4 v = vec4(position, 1);
+        p += weights[i] * vec3(dot(rows[j], v), dot(rows[j + 1], v), dot(rows[j + 2], v));
+        n += weights[i] * vec3(dot(rows[j].xyz, normal), dot(rows[j + 1].xyz, normal), dot(rows[j + 2].xyz, normal)); } }`;
+let programs = {}, jointBuffer, lineBuffer, whiteTexture;
+
+function makeProgram(vertex, fragment) {
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, '#version 300 es\nprecision highp float;\n' + source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    const block = gl.getUniformBlockIndex(program, 'Joints');
+    if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, block, 0);
+    return {program, at: name => gl.getUniformLocation(program, name)};
+}
+
+function makeTexture(image) {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    if (image) gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+}
+
+if (gl) {
+    programs.mesh = makeProgram(CAMERA + SKIN + 'uniform vec3 eye; out vec3 n, toEye; out vec2 t; void main() { vec3 p; bend(p, n); t = uv; toEye = eye - p; gl_Position = camera * vec4(p, 1); }',
+        `in vec3 n, toEye; in vec2 t; uniform sampler2D albedo; uniform vec3 color, glow; out vec4 o;
+        void main() { vec3 surface = texture(albedo, t).rgb * color; float light = 0.5 + 0.95 * max(dot(normalize(n), normalize(vec3(0.45, 1, 0.55))), 0.0);
+        /* The violet edge light belongs to this page, not to the game. It lifts dark models off the wall */
+        float edge = pow(1.0 - max(dot(normalize(n), normalize(toEye)), 0.0), 3.0);
+        o = vec4(pow(surface * light + glow + edge * vec3(0.16, 0.11, 0.24), vec3(1.0 / 2.2)), 1); }`);
+    programs.shadow = makeProgram(CAMERA + SKIN + 'void main() { vec3 p, n; bend(p, n); gl_Position = camera * vec4(p.x - p.y * 0.45, 0, p.z - p.y * 0.55, 1); }',
+        'uniform vec4 color; out vec4 o; void main() { o = color; }');
+    programs.line = makeProgram(CAMERA + 'layout(location=0) in vec3 position; void main() { gl_Position = camera * vec4(position, 1); gl_PointSize = 7.0; }',
+        'uniform vec4 color; out vec4 o; void main() { o = color; }');
+    jointBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, jointBuffer);
+    gl.bufferData(gl.UNIFORM_BUFFER, 768 * 16, gl.DYNAMIC_DRAW);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, jointBuffer);
+    lineBuffer = gl.createBuffer();
+    whiteTexture = makeTexture(null);
+}
+
+function upload(model, image) {
+    const vao = gl.createVertexArray(), buffers = [gl.createBuffer(), gl.createBuffer(), gl.createBuffer()];
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]);
+    gl.bufferData(gl.ARRAY_BUFFER, model.vertices, gl.STATIC_DRAW);
+    for (const [slot, size, offset] of [[0, 3, 0], [1, 3, 12], [2, 2, 24]]) { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, size, gl.FLOAT, false, 32, offset); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[1]);
+    gl.bufferData(gl.ARRAY_BUFFER, model.weights, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_BYTE, 8, 0);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 8, 4);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[2]);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, model.indices, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return {vao, buffers, texture: image ? makeTexture(image) : null};
+}
+
+function release(gpu) {
+    if (!gpu) return;
+    gl.deleteVertexArray(gpu.vao);
+    gpu.buffers.forEach(buffer => gl.deleteBuffer(buffer));
+    gl.deleteTexture(gpu.texture);
+}
+
+/* The canvas is see-through, and the brick wall behind it is CSS. The last number is the alpha, multiplied into the others */
+const GRID = [0.36, 0.28, 0.2, 0.6], FRONT = [0.61, 0.89, 0.35, 1], SHADOW = [0, 0, 0, 0.62], BONES = [0.61, 0.89, 0.35, 1];
+const toLinear = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+
+/* ===== State ===== */
+
+let files = new Map(), readAgain = null, names = [], current = '', model = null, gpu = null, loadCount = 0;
+let image = null, isFlatDirty = true, textureCount = 0, teamColor = TEAMS[0][1], mouse = null, clip = null, progress = 0, isPlaying = true, isDirty = true, lastTime = 0, lastPose = null, lastCamera = null;
+const camera = {yaw: 0.55, pitch: 0.3, distance: 8, target: [0, 1.2, 0]};
+
+function resetCamera() {
+    const height = model ? model.height : 2.4;
+    Object.assign(camera, {yaw: 0.55, pitch: 0.3, distance: Math.max(model ? model.radius * 3.5 : 8, 1), target: [0, height * 0.48, 0]});
+    isDirty = true;
+}
+
+function eyePosition() {
+    const {yaw, pitch, distance, target} = camera;
+    return [target[0] + Math.sin(yaw) * Math.cos(pitch) * distance, target[1] + Math.sin(pitch) * distance, target[2] + Math.cos(yaw) * Math.cos(pitch) * distance];
+}
+
+/** Columns of projection * view, the order WebGL wants. */
+function cameraMatrix(aspect) {
+    const {yaw, pitch, distance, target: t} = camera, sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const right = [cy, 0, -sy], up = [-sy * sp, cp, -cy * sp], back = [sy * cp, sp, cy * cp];
+    const dot = v => v[0] * t[0] + v[1] * t[1] + v[2] * t[2];
+    const f = 2.4 * Math.min(aspect, 1), near = distance / 50, far = distance * 20, a = (far + near) / (near - far), b = 2 * far * near / (near - far);
+    const out = [];
+    for (let c = 0; c < 3; ++c) out.push(right[c] * f / aspect, up[c] * f, back[c] * a, -back[c]);
+    const z = -dot(back) - distance;
+    out.push(-dot(right) * f / aspect, -dot(up) * f, z * a + b, -z);
+    return out;
+}
+
+function drawLines(matrix, points, color, alsoPoints) {
+    gl.useProgram(programs.line.program);
+    gl.uniformMatrix4fv(programs.line.at('camera'), false, matrix);
+    gl.uniform4fv(programs.line.at('color'), color);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, points.length / 3);
+    if (alsoPoints) gl.drawArrays(gl.POINTS, 0, points.length / 3);
+}
+
+function draw() {
+    const scale = Math.min(devicePixelRatio || 1, 2), width = Math.max(Math.round(canvas.clientWidth * scale), 1), height = Math.max(Math.round(canvas.clientHeight * scale), 1);
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    lastPose = null;
+    if (!model) return nameJoint();
+
+    const matrix = lastCamera = cameraMatrix(width / height), pose = lastPose = buildPose(model, clip, progress);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, jointBuffer);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, pose.skin);
+
+    /* The ground has no depth, so the shadow and the grid never fight over a pixel */
+    gl.disable(gl.DEPTH_TEST);
+    if ($('grid').checked) {
+        const lines = [], half = Math.max(Math.ceil(model.radius * 1.6), 3);
+        for (let i = -half; i <= half; ++i) lines.push(i, 0, -half, i, 0, half, -half, 0, i, half, 0, i);
+        drawLines(matrix, lines, GRID);
+        /* The arrow on the ground shows the front, +Z */
+        const tip = model.radius + 0.9;
+        drawLines(matrix, [0, 0, tip - 0.7, 0, 0, tip, -0.2, 0, tip - 0.25, 0, 0, tip, 0.2, 0, tip - 0.25, 0, 0, tip], FRONT);
+    }
+    const shown = model.parts.filter(part => part.isShown);
+    gl.bindVertexArray(gpu.vao);
+    if ($('shadow').checked) {
+        gl.useProgram(programs.shadow.program);
+        gl.uniformMatrix4fv(programs.shadow.at('camera'), false, matrix);
+        gl.uniform4fv(programs.shadow.at('color'), SHADOW);
+        for (const part of shown) gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
+    }
+    gl.enable(gl.DEPTH_TEST);
+    const team = toLinear(teamColor), {program, at} = programs.mesh;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(at('camera'), false, matrix);
+    gl.uniform3fv(at('eye'), eyePosition());
+    for (const part of shown) {
+        const isTeam = part.name === 'team';
+        gl.bindTexture(gl.TEXTURE_2D, part.hasTexture && gpu.texture || whiteTexture);
+        gl.uniform3fv(at('color'), isTeam ? team : part.color);
+        gl.uniform3fv(at('glow'), isTeam && $('glow').checked ? team.map(v => v * 0.2) : [0, 0, 0]);
+        gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
+    }
+    gl.bindVertexArray(null);
+    if ($('bones').checked) {
+        const place = i => [3, 7, 11].map(k => pose.jointToModel[i][k]);
+        gl.disable(gl.DEPTH_TEST);
+        drawLines(matrix, model.joints.flatMap((joint, i) => [...place(Math.max(joint.parent, 0)), ...place(i)]), BONES, true);
+    }
+    nameJoint();
+}
+
+/* ===== The flat texture ===== */
+
+const sheet = $('sheet'), pen = sheet.getContext('2d');
+/* zoom 1 fits the whole texture. x and y are the spot of the texture in the middle of the view, from 0 to 1 */
+const flat = {zoom: 1, x: 0.5, y: 0.5};
+
+function resetFlat() { Object.assign(flat, {zoom: 1, x: 0.5, y: 0.5}); isFlatDirty = true; }
+
+/** Where the texture sits on the page: its left and top corner and its size, in CSS pixels. */
+function flatBox() {
+    const bar = $('flatbar').offsetHeight, width = sheet.clientWidth, height = sheet.clientHeight - bar;
+    const fit = Math.min(width / image.width, height / image.height) * 0.96 * flat.zoom, w = image.width * fit, h = image.height * fit;
+    return {left: width / 2 - flat.x * w, top: bar + height / 2 - flat.y * h, w, h, scale: fit};
+}
+
+/** One path per part with the outline of its triangles, from 0 to 1. A part keeps its path after the first time. */
+function uvPath(part) {
+    if (part.path) return part.path;
+    const path = part.path = new Path2D();
+    for (let i = part.first; i < part.first + part.count; i += 3) {
+        const at = k => { const v = model.indices[i + k] * 8 + 6; return [model.vertices[v], model.vertices[v + 1]]; };
+        path.moveTo(...at(0)); path.lineTo(...at(1)); path.lineTo(...at(2)); path.closePath();
+    }
+    return path;
+}
+
+function drawFlat() {
+    const scale = devicePixelRatio || 1, width = Math.max(Math.round(sheet.clientWidth * scale), 1), height = Math.max(Math.round(sheet.clientHeight * scale), 1);
+    if (sheet.width !== width || sheet.height !== height) { sheet.width = width; sheet.height = height; }
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.clearRect(0, 0, width, height);
+    $('flatname').textContent = image ? $('textures').value : 'No texture';
+    if (!image) return;
+    const box = flatBox();
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    /* Close up, each pixel of the texture shows as a square */
+    pen.imageSmoothingEnabled = box.scale * scale < 3;
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(image, box.left, box.top, box.w, box.h);
+    if (!$('lines').checked) return;
+    pen.setTransform(box.w * scale, 0, 0, box.h * scale, box.left * scale, box.top * scale);
+    /* Thin lines from far away, so the texture stays visible under them */
+    const thick = Math.min(0.45 * flat.zoom ** 0.6, 1.4);
+    for (const part of model.parts) {
+        if (!part.isShown || !part.hasTexture) continue;
+        pen.lineWidth = thick / Math.min(box.w, box.h);
+        pen.strokeStyle = part.name === 'team' ? teamColor : '#fff';
+        pen.stroke(uvPath(part));
+    }
+}
+
+/* ===== Opening files ===== */
+
+function say(message) { $('message').hidden = !message; $('message').textContent = message || ''; }
+
+/** Keeps the models and the images of a list of files, and shows the first model, or the one that was open. */
+function openFiles(list) {
+    files = new Map([...list].map(file => [file.name.toLowerCase(), file]));
+    names = [...files.values()].map(file => file.name).filter(name => /\.vknmodel$/i.test(name)).sort();
+    $('again').hidden = !readAgain;
+    $('models').replaceChildren(...names.map(name => new Option(name.replace(/\.vknmodel$/i, ''), name)));
+    $('models').disabled = !names.length;
+    if (names.length) return show(names.includes(current) ? current : names[0]);
+    clearModel();
+    say('This folder has no .vknmodel files. Run python scripts/convert-models.py, then open assets/models.');
+}
+
+async function readFolder(handle) {
+    const found = [];
+    for await (const entry of handle.values()) if (entry.kind === 'file') found.push(await entry.getFile());
+    readAgain = () => readFolder(handle);
+    return openFiles(found);
+}
+
+/** Asks view-models.py for the names in assets/models. The page reads each file when you open its model. */
+async function readServer() {
+    const names = await (await fetch('models')).json();
+    readAgain = readServer;
+    return openFiles(names.map(name => ({name, url: 'models/' + encodeURIComponent(name)})));
+}
+
+/** A file from the disk is a Blob already. A file from view-models.py comes over the network. */
+async function readFile(file) {
+    if (!file.url) return file;
+    const answer = await fetch(file.url).catch(() => { throw Error(STOPPED); });
+    if (!answer.ok) throw Error('The file is gone from assets/models. Press Reload.');
+    return answer.blob();
+}
+
+/** The other textures of a model: the files called <model>.<name>.jpg or .png. */
+function otherTextures(modelName) {
+    const start = modelName.replace(/\.vknmodel$/i, '').toLowerCase() + '.';
+    return [...files.values()].map(file => file.name).filter(name => name.toLowerCase().startsWith(start))
+        .map(name => [name.slice(start.length).match(/^(.+)\.(jpe?g|png)$/i)?.[1], name]).filter(([label]) => label).sort();
+}
+
+/** Returns the picture, or null and the reason. The alpha stays out of the colours, as in the engine. */
+async function readTexture(name) {
+    const file = files.get(name.toLowerCase());
+    if (!file) return [null, name && `The texture ${name} is not in this folder.`];
+    try { return [await createImageBitmap(await readFile(file), {premultiplyAlpha: 'none'}), '']; }
+    catch (error) { return [null, error.message === STOPPED ? STOPPED : `The browser cannot read the texture ${name}.`]; }
+}
+
+async function pickTexture(name) {
+    const count = ++textureCount, owner = model;
+    const [next, warning] = await readTexture(name);
+    /* You may have picked another texture or another model while this one loaded */
+    if (count !== textureCount || owner !== model) return;
+    say(warning);
+    image?.close();
+    image = next;
+    gl.deleteTexture(gpu.texture);
+    gpu.texture = image && makeTexture(image);
+    fillNumbers();
+    isDirty = isFlatDirty = true;
+}
+
+async function openFolder() {
+    if (!window.showDirectoryPicker) return $('picker').click();
+    try { await readFolder(await showDirectoryPicker({id: 'vkn-models'})); }
+    catch (error) { if (error.name !== 'AbortError') say('The browser could not open the folder: ' + error.message); }
+}
+
+function clearModel() {
+    release(gpu);
+    image?.close();
+    model = gpu = clip = image = null;
+    $('textures').replaceChildren(); $('textures').disabled = true;
+    $('parts').replaceChildren(); $('numbers').replaceChildren(); $('clips').replaceChildren(); $('clips').disabled = true; $('now').textContent = '';
+    isDirty = isFlatDirty = true;
+}
+
+async function show(name) {
+    const load = ++loadCount, isSame = name === current, oldTexture = $('textures').selectedOptions[0]?.text, oldClip = clip && clip.name, oldParts = new Map(model ? model.parts.map(part => [part.name, part.isShown]) : []);
+    current = name;
+    $('empty').hidden = true;
+    $('models').value = name;
+    let next, picture, warning, textures, chosen;
+    try {
+        const buffer = await (await readFile(files.get(name.toLowerCase()))).arrayBuffer();
+        next = readModel(buffer);
+        textures = next.texture ? [['default', next.texture], ...otherTextures(name)] : [];
+        chosen = (textures.find(([label]) => label === oldTexture) || textures[0] || ['', ''])[1];
+        [picture, warning] = await readTexture(chosen);
+    } catch (error) {
+        if (load !== loadCount) return;
+        $('models').classList.add('bad');
+        clearModel();
+        return say(`${name}: ${error.message}`);
+    }
+    /* A quick second click may have started another load */
+    if (load !== loadCount) return;
+    $('models').classList.remove('bad');
+    say(warning);
+    clearModel();
+    model = next;
+    image = picture;
+    gpu = upload(model, image);
+    $('textures').replaceChildren(...textures.map(([label, file]) => new Option(label, file)));
+    $('textures').value = chosen;
+    $('textures').disabled = !textures.length;
+    let radius = 0, low = Infinity, high = -Infinity;
+    for (let i = 0; i < model.vertices.length; i += 8) {
+        const [x, y, z] = [model.vertices[i], model.vertices[i + 1], model.vertices[i + 2]];
+        low = Math.min(low, y); high = Math.max(high, y); radius = Math.max(radius, Math.hypot(x, z), y * 0.6);
+    }
+    Object.assign(model, {radius, height: high, size: high - low});
+    for (const part of model.parts) part.isShown = oldParts.get(part.name) ?? true;
+    fillParts();
+    fillNumbers();
+    /* The value is the place in model.clips, and -1 is the rest pose */
+    $('clips').replaceChildren(new Option('rest pose', -1), ...model.clips.map((item, i) => new Option(item.name, i)));
+    $('clips').disabled = false;
+    const keep = progress;
+    pickClip(model.clips.find(item => item.name === (oldClip || 'idle')) || null);
+    if (isSame) progress = keep; else { resetCamera(); resetFlat(); }
+}
+
+function fillParts() {
+    $('parts').replaceChildren(...model.parts.map(part => {
+        const label = document.createElement('label'), box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = part.isShown;
+        box.addEventListener('change', () => { part.isShown = box.checked; isDirty = isFlatDirty = true; });
+        label.append(box, `${part.name}${part.hasTexture ? '' : ', no texture'}`);
+        return label;
+    }));
+}
+
+function fillNumbers() {
+    const number = value => value.toLocaleString('en-US');
+    const rows = [['Height', model.size.toFixed(2) + ' m'], ['Triangles', number(model.indices.length / 3)], ['Vertices', number(model.vertices.length / 8)],
+        ['Joints', model.joints.length], ['Clips', model.clips.length], ['File', number(Math.round(model.bytes / 1000)) + ' KB'],
+        ['Texture', image ? `${image.width} x ${image.height}` : 'none']];
+    $('numbers').replaceChildren(...rows.flatMap(([name, value]) => {
+        const dt = document.createElement('dt'), dd = document.createElement('dd');
+        dt.textContent = name; dd.textContent = value;
+        return [dt, dd];
+    }));
+}
+
+/* ===== Playing ===== */
+
+function pickClip(next) {
+    clip = next;
+    progress = $('reverse').checked ? 1 : 0;
+    $('clips').value = model.clips.indexOf(clip);
+    $('time').disabled = !clip;
+    if (clip) setPlaying(true);
+    isDirty = true;
+}
+
+function setPlaying(value) {
+    isPlaying = value;
+    $('play').textContent = value ? 'Pause' : 'Play';
+    const end = $('reverse').checked ? 0 : 1;
+    /* Play at the end of a clip starts it again */
+    if (value && clip && progress === end && !$('repeat').checked) progress = 1 - end;
+}
+
+function advance(seconds) {
+    if (!clip || !isPlaying) return;
+    progress += seconds * Number($('speed').value) * ($('reverse').checked ? -1 : 1) / clip.seconds;
+    if (progress < 0 || progress > 1) {
+        if ($('repeat').checked) progress -= Math.floor(progress);
+        else { progress = Math.min(Math.max(progress, 0), 1); setPlaying(false); }
+    }
+    isDirty = true;
+}
+
+function stepKey(direction) {
+    if (!clip) return;
+    setPlaying(false);
+    const last = clip.keys - 1;
+    progress = Math.min(Math.max(Math.round(progress * last) + direction, 0), last) / last;
+    isDirty = true;
+}
+
+function frame(now) {
+    advance(Math.min((now - lastTime) / 1000, 0.1));
+    lastTime = now;
+    if (isDirty && gl) {
+        isDirty = false;
+        $('time').value = clip ? progress : 0;
+        $('time').style.setProperty('--done', (clip ? progress * 100 : 0) + '%');
+        if (model) $('now').textContent = clip ? `${progress.toFixed(2)} of the clip, ${(progress * clip.seconds).toFixed(2)} of ${clip.seconds.toFixed(2)} s, key ${Math.round(progress * (clip.keys - 1)) + 1} of ${clip.keys}` : 'The pose the artist built the mesh in';
+        draw();
+    }
+    if (isFlatDirty && $('split').checked) {
+        isFlatDirty = false;
+        drawFlat();
+    }
+    requestAnimationFrame(frame);
+}
+
+/* ===== Controls ===== */
+
+/** Calls pick with the new value. After a pick with the mouse, the keys go back to the viewer, so Space pauses again. */
+function onPick(select, pick) {
+    let isMouse = false;
+    select.addEventListener('pointerdown', () => { isMouse = true; });
+    select.addEventListener('keydown', () => { isMouse = false; });
+    select.addEventListener('change', () => { pick(select.value); if (isMouse) canvas.focus({preventScroll: true}); });
+}
+
+function setColor(hex) {
+    teamColor = hex;
+    [...$('teams').children].forEach((button, i) => button.setAttribute('aria-pressed', TEAMS[i][1] === hex));
+    isDirty = isFlatDirty = true;
+}
+
+$('teams').replaceChildren(...TEAMS.map(([name, hex]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = name;
+    button.setAttribute('aria-label', name);
+    button.style.setProperty('--team', hex);
+    button.addEventListener('click', () => setColor(hex));
+    return button;
+}));
+setColor(TEAMS[0][1]);
+
+for (const id of ['glow', 'bones', 'grid', 'shadow']) $(id).addEventListener('change', () => { isDirty = true; });
+$('open').addEventListener('click', openFolder);
+$('open2').addEventListener('click', openFolder);
+$('again').addEventListener('click', () => readAgain().catch(error => say(readAgain === readServer ? STOPPED : 'The browser could not read the folder again: ' + error.message)));
+$('picker').addEventListener('change', event => { readAgain = null; openFiles(event.target.files); event.target.value = ''; });
+onPick($('models'), show);
+onPick($('textures'), pickTexture);
+$('lines').addEventListener('change', () => { isFlatDirty = true; });
+$('split').addEventListener('change', event => {
+    $('flat').hidden = !event.target.checked;
+    stage.classList.toggle('split', event.target.checked);
+    isFlatDirty = true;
+});
+onPick($('clips'), value => pickClip(model.clips[value] || null));
+$('play').addEventListener('click', () => setPlaying(!isPlaying));
+$('time').addEventListener('input', event => { setPlaying(false); progress = Number(event.target.value); isDirty = true; });
+
+const stage = $('stage');
+addEventListener('dragover', event => { event.preventDefault(); stage.classList.add('over'); });
+addEventListener('dragleave', event => { if (!event.relatedTarget) stage.classList.remove('over'); });
+addEventListener('drop', async event => {
+    event.preventDefault();
+    stage.classList.remove('over');
+    /* The browser forgets the dropped items after the first await, so take the handles before it */
+    const loose = [...event.dataTransfer.files], handles = [...event.dataTransfer.items].filter(item => item.kind === 'file' && item.getAsFileSystemHandle).map(item => item.getAsFileSystemHandle());
+    try {
+        const directory = (await Promise.all(handles)).find(handle => handle && handle.kind === 'directory');
+        if (directory) return await readFolder(directory);
+        readAgain = null;
+        await openFiles(loose);
+    } catch (error) { say('The browser could not read what you dropped: ' + error.message); }
+});
+
+let grab = null;
+canvas.addEventListener('contextmenu', event => event.preventDefault());
+canvas.addEventListener('pointerdown', event => { grab = {x: event.clientX, y: event.clientY, isMove: event.button !== 0 || event.shiftKey}; canvas.setPointerCapture(event.pointerId); });
+for (const name of ['pointerup', 'pointercancel']) canvas.addEventListener(name, () => { grab = null; });
+canvas.addEventListener('pointermove', event => {
+    mouse = {x: event.offsetX, y: event.offsetY};
+    if (!grab) return nameJoint();
+    const dx = event.clientX - grab.x, dy = event.clientY - grab.y;
+    grab.x = event.clientX; grab.y = event.clientY;
+    if (grab.isMove) {
+        const {yaw, pitch, target} = camera, step = camera.distance / canvas.clientHeight * 0.85;
+        target[0] -= (Math.cos(yaw) * dx + Math.sin(yaw) * Math.sin(pitch) * dy) * step;
+        target[1] += Math.cos(pitch) * dy * step;
+        target[2] += (Math.sin(yaw) * dx - Math.cos(yaw) * Math.sin(pitch) * dy) * step;
+    } else {
+        camera.yaw -= dx * 0.01;
+        camera.pitch = Math.min(Math.max(camera.pitch + dy * 0.01, -0.3), 1.5);
+    }
+    isDirty = true;
+});
+canvas.addEventListener('pointerleave', () => { mouse = null; nameJoint(); });
+canvas.addEventListener('wheel', event => { event.preventDefault(); camera.distance = Math.min(Math.max(camera.distance * Math.exp(event.deltaY * 0.001), 0.3), 80); isDirty = true; }, {passive: false});
+
+let flatGrab = null;
+sheet.addEventListener('contextmenu', event => event.preventDefault());
+sheet.addEventListener('pointerdown', event => { flatGrab = {x: event.clientX, y: event.clientY}; sheet.setPointerCapture(event.pointerId); });
+for (const name of ['pointerup', 'pointercancel']) sheet.addEventListener(name, () => { flatGrab = null; });
+sheet.addEventListener('pointermove', event => {
+    if (!flatGrab || !image) return;
+    const box = flatBox();
+    flat.x = Math.min(Math.max(flat.x - (event.clientX - flatGrab.x) / box.w, 0), 1);
+    flat.y = Math.min(Math.max(flat.y - (event.clientY - flatGrab.y) / box.h, 0), 1);
+    flatGrab = {x: event.clientX, y: event.clientY};
+    isFlatDirty = true;
+});
+/* The spot under the mouse stays under the mouse */
+sheet.addEventListener('wheel', event => {
+    event.preventDefault();
+    if (!image) return;
+    const before = flatBox(), u = (event.offsetX - before.left) / before.w, v = (event.offsetY - before.top) / before.h;
+    flat.zoom = Math.min(Math.max(flat.zoom * Math.exp(-event.deltaY * 0.0015), 1), 40);
+    const grow = before.w / flatBox().w;
+    flat.x = Math.min(Math.max(u + (flat.x - u) * grow, 0), 1);
+    flat.y = Math.min(Math.max(v + (flat.y - v) * grow, 0), 1);
+    isFlatDirty = true;
+}, {passive: false});
+
+/** Shows the name of the joint under the mouse, while the skeleton is on. Runs after each drawing, so the name follows a moving joint. */
+function nameJoint() {
+    const tag = $('joint');
+    tag.hidden = true;
+    if (!lastPose || !mouse || grab || !$('bones').checked) return;
+    const m = lastCamera, box = canvas.getBoundingClientRect();
+    let best = 12;
+    lastPose.jointToModel.forEach((joint, i) => {
+        const p = [joint[3], joint[7], joint[11], 1], row = r => p.reduce((sum, value, c) => sum + value * m[c * 4 + r], 0), w = row(3);
+        const x = (row(0) / w * 0.5 + 0.5) * box.width, y = (0.5 - row(1) / w * 0.5) * box.height, away = Math.hypot(x - mouse.x, y - mouse.y);
+        if (away >= best) return;
+        best = away;
+        tag.hidden = false;
+        tag.textContent = `${model.joints[i].name}, joint ${i}`;
+        tag.style.left = x + 12 + 'px'; tag.style.top = y - 12 + 'px';
+    });
+}
+
+addEventListener('keydown', event => {
+    const tag = event.target.tagName;
+    if (event.ctrlKey || event.metaKey || event.altKey || tag === 'SELECT' || tag === 'INPUT') return;
+    if (event.code === 'Space') setPlaying(!isPlaying);
+    else if (event.code === 'KeyF') { resetCamera(); resetFlat(); }
+    else if (event.code === 'ArrowLeft') stepKey(-1);
+    else if (event.code === 'ArrowRight') stepKey(1);
+    else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+        const next = names[names.indexOf(current) + (event.code === 'ArrowUp' ? -1 : 1)];
+        if (next) show(next);
+    } else return;
+    event.preventDefault();
+});
+
+new ResizeObserver(() => { isDirty = true; }).observe(canvas);
+new ResizeObserver(() => { isFlatDirty = true; }).observe(sheet);
+if (!gl) say('This browser has no WebGL 2, so it cannot draw the model.');
+requestAnimationFrame(now => { lastTime = now; frame(now); });
+
+const isServed = location.protocol === 'http:';
+$('open').hidden = isServed;
+$('empty').hidden = isServed;
+if (isServed) readServer().catch(() => say(STOPPED));
+</script>
+</body>
+</html>
