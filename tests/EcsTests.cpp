@@ -27,6 +27,8 @@
 #include "utils/AlignUp.h"
 #include "core/Components.h"
 #include "core/DrawList.h"
+#include "core/ModelLibrary.h"
+#include "core/systems/DrawModelsSystem.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/ExpireLifespansSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
@@ -2080,6 +2082,47 @@ int main()
                                                  [](const DrawItem& item) { return item.castsShadow; });
         Check("both renderables make a draw item", drawList.size() == 2);
         Check("a renderable casts a shadow unless told not to", shadowCasters == 1);
+    }
+
+    std::cout << "\n-- DrawModelsSystem --\n";
+    {
+        World modelWorld;
+        SystemRegistry modelRegistry(modelWorld);
+        modelRegistry.Add(Phase::Extract, std::make_unique<DrawModelsSystem>(modelWorld));
+
+        ModelLibrary library;
+        library.Add({.meshHandle = {3}, .parts = {{{{9}, 0, 30}}}, .partCount = 1});
+        const ModelHandle model = library.Add({
+            .meshHandle = {7}, .parts = {{{{1}, 0, 300}, {{2}, 300, 60}}}, .partCount = 2
+        });
+        modelWorld.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&library});
+
+        modelWorld.CreateEntity(TransformComponent{.position = MATH::Vec3(8.0f, 0.0f, 0.0f)},
+                                ModelRenderableComponent{.modelHandle = model});
+        modelWorld.CreateEntity(TransformComponent{.position = MATH::Vec3(4.0f, 0.0f, 0.0f)},
+                                PreviousStepTransformComponent{},
+                                ModelRenderableComponent{.modelHandle = model, .castsShadow = false});
+
+        DrawList drawList;
+        modelWorld.GetResources().Insert<DrawListTarget>(DrawListTarget{&drawList});
+        modelWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.25f});
+        modelRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
+
+        Check("two models with two parts make four items", drawList.size() == 4);
+        if (drawList.size() == 4)
+        {
+            const DrawItem& first = drawList[0];
+            const DrawItem& second = drawList[1];
+            Check("both items use the mesh behind the handle", first.mesh.index == 7 && second.mesh.index == 7);
+            Check("each item has its part's material", first.material.index == 1 && second.material.index == 2);
+            Check("each item has its part's range", first.firstIndex == 0 && first.indexCount == 300 &&
+                  second.firstIndex == 300 && second.indexCount == 60);
+            Check("both parts sit in the same place", first.transform[12] == 8.0f && second.transform[12] == 8.0f);
+            Check("only the first part casts a shadow", first.castsShadow && !second.castsShadow);
+            Check("a model that casts no shadow has no part that does", !drawList[2].castsShadow && !drawList[3].castsShadow);
+            Check("a model with a previous step blends by the alpha", drawList[2].transform[12] == 1.0f &&
+                  drawList[3].transform[12] == 1.0f);
+        }
     }
 
     std::cout << "\n-- StorePreviousStepTransformSystem --\n";

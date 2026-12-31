@@ -29,6 +29,7 @@
 #include "QMath.h"
 #include "VMath.h"
 #include "core/AssetLoader.h"
+#include "core/ModelLibrary.h"
 #include "core/Camera.h"
 #include "core/Components.h"
 #include "core/DrawList.h"
@@ -295,10 +296,13 @@ namespace
     public:
         MeshHandle CreateCube() override { return {0}; }
         MeshHandle CreateMesh(const std::string&) override { return {1}; }
-        ModelAsset CreateModel(const std::string&) override { return {}; }
+        ModelHandle CreateModel(const std::string&) override { return {}; }
+        const ModelLibrary& GetModelLibrary() const override { return modelLibrary; }
         TextureHandle CreateTexture(const std::string&) override { return {0}; }
         MaterialHandle CreateMaterial(const MaterialDesc&) override { return {0}; }
         CubeMapHandle CreateCubemap(const std::string&) override { return {}; }
+
+        ModelLibrary modelLibrary;
     };
 
     /** The number of shapes PhysicsScene spawns */

@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "AssetLoader.h"
+#include "ModelLibrary.h"
 
 /**
  * Asset Loader implementation that returns only null handles, meant to be
@@ -12,8 +13,13 @@ public:
 
     MeshHandle CreateCube() override { return {}; }
     MeshHandle CreateMesh(const std::string&) override { return {}; }
-    ModelAsset CreateModel(const std::string&) override { return {}; }
+    ModelHandle CreateModel(const std::string&) override { return {}; }
+    const ModelLibrary& GetModelLibrary() const override { return modelLibrary; }
     TextureHandle CreateTexture(const std::string&) override { return {}; }
     MaterialHandle CreateMaterial(const MaterialDesc&) override { return {}; }
     CubeMapHandle CreateCubemap(const std::string&) override { return {}; }
+
+private:
+    /** Stays empty, because this loader loads nothing */
+    ModelLibrary modelLibrary;
 };

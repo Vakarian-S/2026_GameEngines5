@@ -4,6 +4,7 @@
 
 #include "core/Components.h"
 #include "core/DrawList.h"
+#include "core/ModelLibrary.h"
 #include "core/TransformBlend.h"
 #include "core/time/FixedStep.h"
 #include "ecs/Archetype.h"
@@ -14,11 +15,14 @@ namespace
     /**
      * Adds one draw item per part.
      * @param drawList the list to add to
-     * @param model the model to draw
-     * @param modelMatrix where the model sits in the world
+     * @param library where the model's mesh and parts are
+     * @param renderable the entity's model, and how this entity draws it
+     * @param modelMatrix where the entity sits in the world
      */
-    void AddParts(DrawList& drawList, const ModelRenderableComponent& model, const MATH::Matrix4& modelMatrix)
+    void AddParts(DrawList& drawList, const ModelLibrary& library, const ModelRenderableComponent& renderable,
+                  const MATH::Matrix4& modelMatrix)
     {
+        const ModelAsset& model = library.Get(renderable.modelHandle);
         assert(model.partCount <= kMaxModelParts);
         for (std::uint32_t i = 0; i < model.partCount; ++i)
         {
@@ -28,7 +32,7 @@ namespace
                 .material = part.material,
                 .transform = modelMatrix,
                 /* The shadow structure holds the whole mesh, so one part casts for all of them */
-                .castsShadow = i == 0,
+                .castsShadow = renderable.castsShadow && i == 0,
                 .firstIndex = part.firstIndex,
                 .indexCount = part.indexCount
             });
@@ -42,7 +46,8 @@ DrawModelsSystem::DrawModelsSystem(World& world) :
     raw(world, COMPONENTS::MaskOf<TransformComponent, ModelRenderableComponent>(),
         COMPONENTS::MaskOf<PreviousStepTransformComponent>()),
     renderInterpolated(world,
-                       COMPONENTS::MaskOf<TransformComponent, ModelRenderableComponent, PreviousStepTransformComponent>())
+                       COMPONENTS::MaskOf<TransformComponent, ModelRenderableComponent,
+                                          PreviousStepTransformComponent>())
 {
 }
 
@@ -50,6 +55,8 @@ void DrawModelsSystem::Run(const SystemContext& context)
 {
     assert(context.Get<DrawListTarget>().list != nullptr && "DrawModels runs in Extract, which hands it a draw list");
     DrawList& drawList = *context.Get<DrawListTarget>().list;
+    assert(context.Get<ModelLibrarySource>().library != nullptr && "The scene inserts the model library in OnCreate");
+    const ModelLibrary& library = *context.Get<ModelLibrarySource>().library;
     const float fixedStepAlpha = context.Get<FixedStepAlpha>().alpha;
 
     uint32_t total = 0;
@@ -65,7 +72,7 @@ void DrawModelsSystem::Run(const SystemContext& context)
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)
         {
-            AddParts(drawList, models[row], ModelMatrix(transforms[row]));
+            AddParts(drawList, library, models[row], ModelMatrix(transforms[row]));
         }
     });
     renderInterpolated.ForEachChunk([&](const ChunkView chunk)
@@ -76,7 +83,7 @@ void DrawModelsSystem::Run(const SystemContext& context)
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)
         {
-            AddParts(drawList, models[row],
+            AddParts(drawList, library, models[row],
                      ModelMatrix(BlendTransforms(previous[row].transform, transforms[row], fixedStepAlpha)));
         }
     });

@@ -5,9 +5,7 @@
 
 #include <string>
 
-#include "Model.h"
-
-struct VKNAnimation;
+class ModelLibrary;
 
 /**
  * The contract that lets a scene load assets using a renderer's loader, in our case currently the Vulkan Loader
@@ -33,9 +31,12 @@ public:
     /**
      * Reads a .vknmodel file and copies its mesh into GPU memory.
      * @param path the .vknmodel file, as a path next to the executable, such as "assets/models/wolf_lizard_06_brute.vknmodel"
-     * @return the handle that names the model, its parts, and its animations.
+     * @return the handle that names the model in the model library
      */
-    virtual ModelAsset CreateModel(const std::string& path) = 0;
+    virtual ModelHandle CreateModel(const std::string& path) = 0;
+
+    /** @return every model this loader made, with its mesh, its parts, and its animation */
+    virtual const ModelLibrary& GetModelLibrary() const = 0;
 
     /**
      * Loads an image file into GPU memory.

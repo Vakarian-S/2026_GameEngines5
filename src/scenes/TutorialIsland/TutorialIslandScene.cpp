@@ -1,11 +1,11 @@
 ﻿#include "scenes/TutorialIsland/TutorialIslandScene.h"
 
 #include <SDL3/SDL_scancode.h>
-#include <iostream>
 
 #include "MMath.h"
 #include "core/AssetLoader.h"
 #include "core/InputState.h"
+#include "core/ModelLibrary.h"
 #include "core/systems/DrawModelsSystem.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
@@ -63,9 +63,8 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     });
     lagoonRenderable = {lagoonMesh, lagoonMaterial};
     /* =============== Player =============== */
-    const ModelAsset wolfLizard = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel");
     playerModelRenderable = {
-        .meshHandle = wolfLizard.meshHandle, .parts = wolfLizard.parts, .partCount = wolfLizard.partCount
+        .modelHandle = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel")
     };
     /* =============== Trees =============== */
     const TextureHandle foliageTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/foliage.png");
@@ -107,7 +106,7 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     };
 }
 
-void TutorialIslandScene::SetupResources()
+void TutorialIslandScene::SetupResources(AssetLoader& assetLoader)
 {
     /* =============== Camera =============== */
     /* Camera for initial render */
@@ -115,6 +114,8 @@ void TutorialIslandScene::SetupResources()
         .view = MATH::MMath::lookAt(MATH::Vec3(0.f, 24.f, 17.f), MATH::Vec3(0.f, 0.f, 0.f),
                                     MATH::Vec3(0.f, 1.f, 0.f))
     });
+    /* =============== Models =============== */
+    world.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&assetLoader.GetModelLibrary()});
 }
 
 void TutorialIslandScene::SetupSystems()
@@ -213,7 +214,7 @@ void TutorialIslandScene::SpawnWalls()
 bool TutorialIslandScene::OnCreate(AssetLoader& assetLoader)
 {
     LoadAssets(assetLoader);
-    SetupResources();
+    SetupResources(assetLoader);
     SetupSystems();
     SpawnFloor();
     SpawnProps();

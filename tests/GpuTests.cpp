@@ -209,14 +209,15 @@ int main()
         }
 
         std::cout << "\nTEST CASE: a model file becomes a mesh, two materials and an animation\n";
-        std::cout << "A second call with the same path returns the same handles and the same animation.\n";
+        std::cout << "A second call with the same path returns the same handle.\n";
         {
             CapturedErrors errors;
             try
             {
                 const MaterialDescriptors materialDescriptors(gpuContext);
                 AssetStore store(gpuContext, commandBuffers, materialDescriptors);
-                const ModelAsset brute = store.CreateModel(kBrute);
+                const ModelHandle bruteHandle = store.CreateModel(kBrute);
+                const ModelAsset& brute = store.GetModelLibrary().Get(bruteHandle);
                 const Mesh& mesh = store.GetMesh(brute.meshHandle);
 
                 Check("the mesh has every index", mesh.indexCount == 8646);
@@ -229,12 +230,7 @@ int main()
                 Check("the animation has 37 joints and 14 clips", brute.animation != nullptr &&
                       brute.animation->joints.size() == 37 && brute.animation->clips.size() == 14);
 
-                const ModelAsset again = store.CreateModel(kBrute);
-                Check("the same path gives the same mesh", again.meshHandle.index == brute.meshHandle.index);
-                Check("the same path gives the same materials",
-                      again.parts[0].material.index == brute.parts[0].material.index &&
-                      again.parts[1].material.index == brute.parts[1].material.index);
-                Check("the same path shares one animation", again.animation == brute.animation);
+                Check("the same path gives the same model", store.CreateModel(kBrute).index == bruteHandle.index);
                 Check("the second call adds no mesh", store.CreateCube().index == brute.meshHandle.index + 1);
             }
             catch (const std::exception& error)

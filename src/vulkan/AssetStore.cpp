@@ -251,7 +251,7 @@ MeshHandle AssetStore::CreateMesh(const std::string& path)
     return handle;
 }
 
-ModelAsset AssetStore::CreateModel(const std::string& path)
+ModelHandle AssetStore::CreateModel(const std::string& path)
 {
     if (const auto it = modelCache.find(path); it != modelCache.end()) return it->second;
     MEMMON_PAUSE_LOGGING();
@@ -297,8 +297,9 @@ ModelAsset AssetStore::CreateModel(const std::string& path)
     }
     /* =============== Animation =============== */
     asset.animation = std::make_shared<const VKNAnimation>(std::move(model.animation));
-    modelCache.emplace(path, asset);
-    return asset;
+    const ModelHandle handle = modelLibrary.Add(std::move(asset));
+    modelCache.emplace(path, handle);
+    return handle;
 }
 
 const Mesh& AssetStore::GetMesh(const MeshHandle mesh) const

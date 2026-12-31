@@ -15,6 +15,7 @@
 #include "AccelerationStructure.h"
 #include "core/Material.h"
 #include "core/AssetLoader.h"
+#include "core/ModelLibrary.h"
 
 class TemporaryCommandBuffers;
 
@@ -97,9 +98,12 @@ public:
     /**
      * Reads a .vknmodel file and copies its mesh into GPU memory.
      * @param path the .vknmodel file, as a path next to the executable, such as "assets/models/wolf_lizard_06_brute.vknmodel"
-     * @return the handle that names the model, its parts, and its animations.
+     * @return the handle that names the model in the model library
      */
-    ModelAsset CreateModel(const std::string& path) override;
+    ModelHandle CreateModel(const std::string& path) override;
+
+    /** @return every model this loader made, with its mesh, its parts, and its animation */
+    const ModelLibrary& GetModelLibrary() const override { return modelLibrary; }
 
     /**
     * Loads an image file into GPU memory.
@@ -161,6 +165,9 @@ private:
     /** Every material, in creation order. Declared after textureList, so C++ destroys the materials before the textures they point at */
     std::vector<std::unique_ptr<Material>> materialList;
 
+    /** Every model. It holds handles into the lists above, and the animations */
+    ModelLibrary modelLibrary;
+
     /** Every Cubemap, in creation order */
     std::vector<std::unique_ptr<CubeMap>> cubeMapList;
 
@@ -169,7 +176,7 @@ private:
     /** Cache for the mesh, we search by path */
     std::unordered_map<std::string, MeshHandle> meshCache;
     /** Cache for the models, we search by path */
-    std::unordered_map<std::string, ModelAsset> modelCache;
+    std::unordered_map<std::string, ModelHandle> modelCache;
     /** Cache for the texture, we search by path */
     std::unordered_map<std::string, TextureHandle> textureCache;
     /** Cache for the materials, we search by values */

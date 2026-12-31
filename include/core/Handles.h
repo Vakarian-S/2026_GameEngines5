@@ -26,6 +26,14 @@ struct MaterialHandle
 };
 
 /**
+ * A handle for a single model in the model library
+ */
+struct ModelHandle
+{
+    std::uint32_t index;
+};
+
+/**
  * A handle for a single cubemap in the store
  */
 struct CubeMapHandle

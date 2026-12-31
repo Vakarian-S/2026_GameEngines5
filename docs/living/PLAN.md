@@ -273,8 +273,9 @@ exist.
 ### E4.4. Turn a path into handles
 
 `AssetLoader::CreateModel(path)` calls `PATHS::ReadFile` and `LoadModelFile`, and creates the mesh, the texture and one
-material per part. It returns a `ModelAsset` from `core/Model.h`: the mesh handle, up to 3 parts, and a shared pointer to
-the skeleton and the clips. `NullAssetLoader` returns empty values, so a server never opens the file.
+material per part. It puts a `ModelAsset` from `core/Model.h` in the `ModelLibrary`: the mesh handle, up to 3 parts, and a
+shared pointer to the skeleton and the clips. It returns the `ModelHandle` that finds it again. `NullAssetLoader` has an
+empty library, so a server never opens the file.
 
 - **Chose one call over a call per handle,** because the file already names its texture and its colours.
 - **Chose to calculate the shininess and the specular strength from the file's roughness over two constants,** because
@@ -292,23 +293,30 @@ the skeleton and the clips. `NullAssetLoader` returns empty values, so a server 
 
 ### E4.5. Draw one mesh with several materials
 
-`ModelRenderableComponent` holds the mesh handle and up to 3 parts. `DrawModelsSystem` adds one `DrawItem` per part.
+`ModelRenderableComponent` holds a `ModelHandle` and `castsShadow`. `DrawModelsSystem` finds the model in the
+`ModelLibrary` and adds one `DrawItem` per part.
 `DrawItem` gets a first index and an index count, and a count of 0 draws the whole mesh.
 
-- **Chose one component with parts over one entity per material,** because main has no parent and child entities, so two
+- **Chose a handle over a copy of the parts in each entity,** because every entity with the same model has the same parts.
+  The component shrinks from 44 bytes to 8.
+- **Chose a `ModelLibrary` class over a `GetModel` function on `AssetLoader`,** because the systems in `core` only need to
+  look up a model. A test of such a system then needs no fake loader. `AssetStore` owns the library.
+- **Chose one component per model over one entity per material,** because main has no parent and child entities, so two
   entities could drift apart.
-- **Chose a component of its own over parts in `RenderableComponent`,** because each of the island's 306 props would carry
-  them too.
-- Only the first part casts a shadow. The shadow structure holds the whole mesh, so a second one would make each shadow
+- **Chose a component of its own over a model in `RenderableComponent`,** because the island's 306 props have no parts and no
+  clips.
+- `castsShadow` is a choice per entity, for a model such as a projectile. Only the first part casts a shadow. The shadow structure holds the whole mesh, so a second one would make each shadow
   ray test the brute twice.
 
 ### E4.6. Put the brute on the island
 
-`TutorialIslandScene` loads the brute, builds a `ModelRenderableComponent` from it and gives that to the dummy. The
-scene inserts `AnimationLibrary`, a resource with the skeleton and the clips of each loaded model. E5 reads it first.
+`TutorialIslandScene` loads the brute and gives it to the player and the dummy. The scene inserts `ModelLibrarySource`, a
+resource that points at the `ModelLibrary`. E5 finds the skeleton and the clips there, with the handle the entity already
+has.
 
-- **Chose the dummy over the player,** because the player would slide around without moving its legs. The player becomes
-  the brute in E6, when the run clip plays.
+- **Chose one library for the parts and the clips over a separate one for the clips,** because two handles per entity could
+  point at different models.
+- The player slides without moving its legs until E6 plays the run clip.
 
 **Left out for now**
 

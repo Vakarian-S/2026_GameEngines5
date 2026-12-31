@@ -40,7 +40,7 @@ private:
     /** Loads all the renderables to be used */
     void LoadAssets(AssetLoader& assetLoader);
     /** Sets up all these world resources */
-    void SetupResources();
+    void SetupResources(AssetLoader& assetLoader);
     /** Adds all the system to use in this scene */
     void SetupSystems();
     /** Creates all the starting entities */

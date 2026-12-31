@@ -1,10 +1,7 @@
 ﻿#pragma once
 
-#include <array>
-
 #include "core/Handles.h"
 #include "MMath.h"
-#include "Model.h"
 #include "Quaternion.h"
 #include "Vector.h"
 #include "VMath.h"
@@ -81,9 +78,10 @@ struct RenderableComponent
 /** Marks an entity as renderable using a vknmodel */
 struct ModelRenderableComponent
 {
-    MeshHandle meshHandle{};
-    std::array<ModelRenderablePart, kMaxModelParts> parts{};
-    std::uint32_t partCount = 0;
+    /** Which model of the model library to draw */
+    ModelHandle modelHandle{};
+    /** False keeps the entity out of the shadow rays, so it casts no shadow but still receives them */
+    bool castsShadow = true;
 };
 
 /** Gives the entity a fixed lifespan before being deleted*/

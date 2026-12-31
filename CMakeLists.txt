@@ -287,6 +287,7 @@ add_dependencies(VKN Assets)
 add_executable(GpuTests
         tests/GpuTests.cpp
         src/core/LoadVKNModel.cpp
+        src/core/ModelLibrary.cpp
         src/core/Paths.cpp
         src/vulkan/AccelerationStructure.cpp
         src/vulkan/AssetStore.cpp
@@ -383,6 +384,10 @@ add_executable(EcsTests
         include/core/systems/ExpireLifespansSystem.h
         src/game/systems/DestroyDeadEntitiesSystem.cpp
         include/game/systems/DestroyDeadEntitiesSystem.h
+        src/core/ModelLibrary.cpp
+        include/core/ModelLibrary.h
+        src/core/systems/DrawModelsSystem.cpp
+        include/core/systems/DrawModelsSystem.h
         src/core/systems/DrawRenderablesSystem.cpp
         include/core/systems/DrawRenderablesSystem.h
         src/core/systems/StorePreviousStepTransformSystem.cpp
