@@ -1,16 +1,16 @@
-﻿#include "vulkan/ImageBarrier.h"
+﻿#include "vulkan/Barriers.h"
 
 void RecordImageBarrier(const VkCommandBuffer commandBuffer, const VkImage image, const VkImageAspectFlags aspectMask,
                         const VkImageLayout oldLayout,
-                        const VkImageLayout newLayout, const TransitionMasks& transitionMasks, const uint32_t layerCount)
+                        const VkImageLayout newLayout, const BarrierMasks& masks, const uint32_t layerCount)
 {
     VkImageMemoryBarrier2 barrier = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .pNext = nullptr,
-        .srcStageMask = transitionMasks.srcStageMask,
-        .srcAccessMask = transitionMasks.srcAccessMask,
-        .dstStageMask = transitionMasks.dstStageMask,
-        .dstAccessMask = transitionMasks.dstAccessMask,
+        .srcStageMask = masks.srcStageMask,
+        .srcAccessMask = masks.srcAccessMask,
+        .dstStageMask = masks.dstStageMask,
+        .dstAccessMask = masks.dstAccessMask,
         .oldLayout = oldLayout,
         .newLayout = newLayout,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -30,6 +30,26 @@ void RecordImageBarrier(const VkCommandBuffer commandBuffer, const VkImage image
         .dependencyFlags = {},
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &barrier
+    };
+    vkCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
+}
+
+void RecordMemoryBarrier(const VkCommandBuffer commandBuffer, const BarrierMasks& masks)
+{
+    const VkMemoryBarrier2 barrier = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .pNext = nullptr,
+        .srcStageMask = masks.srcStageMask,
+        .srcAccessMask = masks.srcAccessMask,
+        .dstStageMask = masks.dstStageMask,
+        .dstAccessMask = masks.dstAccessMask
+    };
+    const VkDependencyInfo dependencyInfo = {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .pNext = nullptr,
+        .dependencyFlags = {},
+        .memoryBarrierCount = 1,
+        .pMemoryBarriers = &barrier
     };
     vkCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
 }

@@ -54,18 +54,17 @@ Mesh::Mesh(
     const GPUContext& gpuContext,
     const TemporaryCommandBuffers& temporaryCommandBuffers,
     const std::span<const Vertex> vertices,
-    const std::span<const uint32_t> indices
+    const std::span<const uint32_t> indices,
+    std::span<const VKNModelVertexWeights> weights
 ) :
     vertexBuffer(
         gpuContext,
         temporaryCommandBuffers,
         vertices.data(),
         vertices.size_bytes(),
-        gpuContext.SupportsRayQuery()
-            ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
-            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
-            : VK_BUFFER_USAGE_VERTEX_BUFFER_BIT),
+        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+        VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+        (gpuContext.SupportsRayQuery() ? VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0)),
     indexBuffer(
         gpuContext,
         temporaryCommandBuffers,
@@ -76,8 +75,16 @@ Mesh::Mesh(
             VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
             VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
             : VK_BUFFER_USAGE_INDEX_BUFFER_BIT),
-    indexCount(static_cast<uint32_t>(indices.size()))
+    indexCount(static_cast<uint32_t>(indices.size())),
+    vertexCount(static_cast<uint32_t>(vertices.size()))
 {
+    if (!weights.empty())
+    {
+        assert(weights.size() == vertices.size() && "Every corner needs one entry of weights");
+        weightBuffer = std::make_unique<Buffer>(
+            gpuContext, temporaryCommandBuffers, weights.data(), weights.size_bytes(),
+            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+    }
     if (gpuContext.SupportsRayQuery())
     {
         blas = BuildBottomLevelAccelerationStructure(gpuContext, temporaryCommandBuffers, vertexBuffer,
@@ -274,7 +281,12 @@ ModelHandle AssetStore::CreateModel(const std::string& path)
     std::vector<Vertex> vertices(model.vertices.size());
     std::memcpy(vertices.data(), model.vertices.data(), vertices.size() * sizeof(Vertex));
     asset.meshHandle = {static_cast<uint32_t>(meshList.size())};
-    meshList.push_back(std::make_unique<Mesh>(gpuContext, temporaryCommandBuffers, vertices, model.indices));
+    meshList.push_back(std::make_unique<Mesh>(
+        gpuContext,
+        temporaryCommandBuffers,
+        vertices,
+        model.indices,
+        model.weights));
 
     /* =============== Texture =============== */
     const std::string folder = path.substr(0, path.find_last_of("/\\") + 1);

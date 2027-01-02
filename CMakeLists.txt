@@ -289,14 +289,18 @@ add_executable(GpuTests
         src/core/LoadVKNModel.cpp
         src/core/ModelLibrary.cpp
         src/core/Paths.cpp
+        src/core/animation/Pose.cpp
         src/vulkan/AccelerationStructure.cpp
         src/vulkan/AssetStore.cpp
+        src/vulkan/Barriers.cpp
         src/vulkan/Buffer.cpp
+        src/vulkan/ComputePipeline.cpp
         src/vulkan/CubeMap.cpp
         src/vulkan/GPUContext.cpp
-        src/vulkan/ImageBarrier.cpp
         src/vulkan/MaterialDescriptors.cpp
         src/vulkan/ObjLoader.cpp
+        src/vulkan/SkinnedMeshPool.cpp
+        src/vulkan/SkinningPass.cpp
         src/vulkan/StbImage.cpp
         src/vulkan/TemporaryCommandBuffers.cpp
         src/vulkan/Texture.cpp
@@ -307,6 +311,8 @@ target_include_directories(GpuTests PRIVATE include)
 target_include_directories(GpuTests SYSTEM PRIVATE external/stb external/tinyobjloader)
 target_link_libraries(GpuTests PRIVATE MathLibrary SDL3::SDL3 Vulkan::Vulkan)
 vkn_apply_common_settings(GpuTests)
+# The skinning checks run skin.comp
+add_dependencies(GpuTests Shaders)
 add_custom_command(TARGET GpuTests POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets" "${VKN_OUTPUT_DIR}/tests/assets"

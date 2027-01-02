@@ -7,6 +7,7 @@
 #include "Swapchain.h"
 #include "TemporaryCommandBuffers.h"
 #include "MaterialDescriptors.h"
+#include "SkinningPass.h"
 #include "TopLevelAccelerationStructures.h"
 #include "vulkan/debug/LineBuffers.h"
 
@@ -113,6 +114,8 @@ private:
     Pipeline skyPipeline;
     /** Line buffers that will be used for the linePipeline */
     LineBuffers lineBuffers;
+    /** Bends the animated meshes */
+    SkinningPass skinningPass;
 
     FrameLoop frameLoop;
 };

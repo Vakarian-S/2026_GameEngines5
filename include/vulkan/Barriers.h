@@ -1,16 +1,17 @@
 ﻿#pragma once
 #include <vulkan/vulkan_core.h>
 
-struct TransitionMasks
+/** What a barrier waits for, and what waits for it. The fields have the same order as in Vulkan's barrier structs */
+struct BarrierMasks
 {
-    /** how the earlier work touches the image */
-    VkAccessFlags2 srcAccessMask;
-    /** how the later work touches the image */
-    VkAccessFlags2 dstAccessMask;
     /** the pipeline stage where the earlier work happens */
     VkPipelineStageFlags2 srcStageMask;
+    /** how the earlier work touches the memory */
+    VkAccessFlags2 srcAccessMask;
     /** the pipeline stage where the later work happens */
     VkPipelineStageFlags2 dstStageMask;
+    /** how the later work touches the memory */
+    VkAccessFlags2 dstAccessMask;
 };
 
 /**
@@ -27,9 +28,19 @@ struct TransitionMasks
  * @param aspectMask which part of the image changes: VK_IMAGE_ASPECT_COLOR_BIT or VK_IMAGE_ASPECT_DEPTH_BIT
  * @param oldLayout the layout the image is in now. UNDEFINED means its contents may be thrown away
  * @param newLayout the layout the image ends up in
- * @param transitionMasks Masks for the image
+ * @param masks what the layout change waits for, and what waits for it
  * @param layerCount number of array layers, cubes need 6 of them
  */
 void RecordImageBarrier(VkCommandBuffer commandBuffer, VkImage image, VkImageAspectFlags aspectMask,
                         VkImageLayout oldLayout,
-                        VkImageLayout newLayout, const TransitionMasks& transitionMasks, uint32_t layerCount = 1);
+                        VkImageLayout newLayout, const BarrierMasks& masks, uint32_t layerCount = 1);
+
+/**
+ * Makes later work wait for earlier work, and makes what the earlier work wrote visible to it.
+ *
+ * It covers all memory and changes no layout, so it fits buffers and acceleration structures.
+ *
+ * @param commandBuffer the command buffer being recorded
+ * @param masks what to wait for, and what waits for it
+ */
+void RecordMemoryBarrier(VkCommandBuffer commandBuffer, const BarrierMasks& masks);

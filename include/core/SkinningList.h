@@ -6,7 +6,7 @@
 #include "Handles.h"
 #include "Matrix.h"
 
-/** One draw item instance to bend this frame, with the mesh it uses as reference and an index pointing to its bending info  */
+/**O ne animated instance of a model to bend this frame, with the mesh it uses as reference and an index pointing to its bending info  */
 struct SkinningItem
 {
     MeshHandle mesh;

@@ -1,6 +1,7 @@
 ﻿#include "vulkan/TopLevelAccelerationStructures.h"
 
 #include "utils/AlignUp.h"
+#include "vulkan/Barriers.h"
 
 TopLevelAccelerationStructures::TopLevelAccelerationStructures(const GPUContext& gpuContext_)
     : gpuContext(gpuContext_)
@@ -86,18 +87,12 @@ void TopLevelAccelerationStructures::RecordBuild(VkCommandBuffer commandBuffer, 
     functions.cmdBuildAccelerationStructures(commandBuffer, 1, &accelerationStructureBuildGeometryInfo,
                                              &buildRangeInfos);
 
-    VkMemoryBarrier2 memoryBarrier2{};
-    memoryBarrier2.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
-    memoryBarrier2.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
-    memoryBarrier2.srcAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
-    memoryBarrier2.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    memoryBarrier2.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
-
-    VkDependencyInfo dependencyInfo{};
-    dependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-    dependencyInfo.pMemoryBarriers = &memoryBarrier2;
-    dependencyInfo.memoryBarrierCount = 1; 
-    vkCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
+    RecordMemoryBarrier(commandBuffer, {
+        .srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+        .srcAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+        .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
+    });
 }
 
 void TopLevelAccelerationStructures::CreateSlot(Slot& slot, const uint32_t capacity)

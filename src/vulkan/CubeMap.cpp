@@ -7,7 +7,7 @@
 
 #include "core/Paths.h"
 #include "vulkan/Buffer.h"
-#include "vulkan/ImageBarrier.h"
+#include "vulkan/Barriers.h"
 
 CubeMap::CubeMap(const GPUContext& gpuContext_, const TemporaryCommandBuffers& temporaryCommandBuffers_,
                  const std::string& folder_) : gpuContext(gpuContext_)
@@ -121,10 +121,10 @@ void CubeMap::UploadPixels(const TemporaryCommandBuffers& temporaryCommandBuffer
     RecordImageBarrier(commandBuffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
                        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                        {
-                           .srcAccessMask = VK_ACCESS_2_NONE,
-                           .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
                            .srcStageMask = VK_PIPELINE_STAGE_2_NONE,
+                           .srcAccessMask = VK_ACCESS_2_NONE,
                            .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT
                        }, 6);
 
     /* Each face's part of the buffer goes into its own layer */
@@ -150,10 +150,10 @@ void CubeMap::UploadPixels(const TemporaryCommandBuffers& temporaryCommandBuffer
     RecordImageBarrier(commandBuffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        {
-                           .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                           .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
                            .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                           .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
                        }, 6);
 
     /* Returns once the GPU has run all three commands, so the staging buffer may be destroyed after this */

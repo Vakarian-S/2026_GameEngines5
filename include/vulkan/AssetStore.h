@@ -15,6 +15,7 @@
 #include "AccelerationStructure.h"
 #include "core/Material.h"
 #include "core/AssetLoader.h"
+#include "core/LoadVKNModel.h"
 #include "core/ModelLibrary.h"
 
 class TemporaryCommandBuffers;
@@ -28,13 +29,19 @@ struct Mesh
      * @param temporaryCommandBuffers runs the copies into GPU memory
      * @param vertices the corners of the mesh
      * @param indices the corner numbers. Every three make one triangle
+     * @param weights the weights of the joints for a vertex
      */
     Mesh(const GPUContext& gpuContext, const TemporaryCommandBuffers& temporaryCommandBuffers,
-         std::span<const Vertex> vertices, std::span<const uint32_t> indices);
+         std::span<const Vertex> vertices, std::span<const uint32_t> indices,
+         std::span<const VKNModelVertexWeights> weights = {});
 
     Buffer vertexBuffer;
     Buffer indexBuffer;
     uint32_t indexCount;
+    uint32_t vertexCount;
+    
+    /** Which joints pull each corner. Stays null for a mesh that never bends */
+    std::unique_ptr<Buffer> weightBuffer;
 
     /** Bottom Level Acceleration Structure for this mesh. Stays null when ray queries are off */
     std::unique_ptr<AccelerationStructure> blas;

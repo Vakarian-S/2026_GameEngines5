@@ -4,7 +4,7 @@
 #include "MMath.h"
 #include "core/Components.h"
 #include "utils/Profiler.h"
-#include "vulkan/ImageBarrier.h"
+#include "vulkan/Barriers.h"
 #include "vulkan/debug/LineBuffers.h"
 
 #include <cassert>
@@ -12,16 +12,20 @@
 #include <span>
 #include <stdexcept>
 
+#include "vulkan/SkinningPass.h"
+
 
 FrameLoop::FrameLoop(const GPUContext& gpuContext_, Swapchain& swapchain_,
                      TopLevelAccelerationStructures& topLevelAccelerationStructures_,
                      const Descriptors& descriptors_,
-                     const LineBuffers& lineBuffers_) :
+                     const LineBuffers& lineBuffers_,
+                     SkinningPass& skinningPass_) :
     gpuContext(gpuContext_),
     swapchain(swapchain_),
     topLevelAccelerationStructures(topLevelAccelerationStructures_),
     descriptors(descriptors_),
     lineBuffers(lineBuffers_),
+    skinningPass(skinningPass_),
     gpuQueries(gpuContext_)
 {
     CreateCommandPool();
@@ -46,7 +50,8 @@ FrameLoop::~FrameLoop()
 
 
 void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipelines& pipelines,
-                          const AssetStore& assetStore, const DrawList& drawList, const DebugLines& debugLines,
+                          const AssetStore& assetStore, const DrawList& drawList, const SkinningList& skinningList,
+                          const DebugLines& debugLines,
                           const FrameUniforms& uniforms, const CubeMap* sky)
 {
     /**
@@ -83,6 +88,7 @@ void FrameLoop::DrawFrame(const VkClearColorValue& clearColor, const FramePipeli
         WriteTopLevelAccelerationStructure(currentFrame, topLevelAccelerationStructures.GetHandle(currentFrame));
     if (sky != nullptr) descriptors.WriteCubeMap(currentFrame, sky->GetImageView(), sky->GetSampler());
     lineBuffers.Write(currentFrame, debugLines);
+    skinningPass.Fill(currentFrame, skinningList, assetStore);
 
 
     /* =============== 3. Acquire An Image =============== */
@@ -265,14 +271,15 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
 #if VKN_PROFILING
     gpuQueries.RecordReset(commandBuffer, currentFrame);
 #endif
-
+    /* Bends the meshes first, because everything after this reads the result */
+    skinningPass.Record(commandBuffer);
     {
         PROFILE_GPU_SCOPE(gpuQueries, commandBuffer, GPUTimerName::TlasBuild);
         topLevelAccelerationStructures.RecordBuild(commandBuffer, currentFrame);
     }
     /* =============== 2. Prepare The Images =============== */
     RecordImagesForDrawing(imageIndex);
-    
+
     /* =============== 3. Do the rendering process =============== */
     RecordDrawing(imageIndex, clearColor, pipelines, assetStore, drawList, lineVertexCount, drawSky);
 
@@ -285,10 +292,10 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         {
-            .srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-            .dstAccessMask = {},
             .srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT
+            .srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+            .dstAccessMask = {}
         }
     );
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
@@ -312,10 +319,10 @@ void FrameLoop::RecordImagesForDrawing(const uint32_t imageIndex)
         VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         {
-            .srcAccessMask = {},
-            .dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
             .srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccessMask = {},
             .dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
         }
     );
     /*
@@ -329,16 +336,17 @@ void FrameLoop::RecordImagesForDrawing(const uint32_t imageIndex)
         VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
         {
-            .srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-            .dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
             .srcStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
+            .srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+            .dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
         }
     );
 }
 
-void FrameLoop::RecordDrawing(const uint32_t imageIndex, const VkClearColorValue& clearColour, const FramePipelines& pipelines, const AssetStore&
-                             assetStore, const DrawList& drawList, const uint32_t lineVertexCount, const bool drawSky)
+void FrameLoop::RecordDrawing(const uint32_t imageIndex, const VkClearColorValue& clearColour,
+                              const FramePipelines& pipelines, const AssetStore&
+                              assetStore, const DrawList& drawList, const uint32_t lineVertexCount, const bool drawSky)
 {
     /* =============== 1. Begin Rendering =============== */
     const VkCommandBuffer commandBuffer = commandBuffers[currentFrame];
@@ -437,18 +445,25 @@ void FrameLoop::RecordMeshPass(const VkCommandBuffer commandBuffer, const Pipeli
     /* No mesh and no material are bound yet. No handle has this index, so the first item always binds both */
     uint32_t boundMesh = UINT32_MAX;
     uint32_t boundMaterial = UINT32_MAX;
+    uint32_t boundSkinItem = kNoSkinItem;
     for (const DrawItem& item : drawList)
     {
         const Mesh& mesh = assetStore.GetMesh(item.mesh);
-        if (item.mesh.index != boundMesh)
+        if (item.mesh.index != boundMesh || item.skinItem != boundSkinItem)
         {
+            /* A mesh that bends is drawn from the vertices the compute shader wrote. The indices are the same */
+            const Buffer& vertices = item.skinItem == kNoSkinItem
+                                         ? mesh.vertexBuffer
+                                         : skinningPass.GetSkinnedVertices(item.skinItem);
+
             /* The draws that follow read their vertices from this buffer, starting at byte 0 */
-            const VkBuffer vertexBuffers[] = {mesh.vertexBuffer.GetBuffer()};
+            const VkBuffer vertexBuffers[] = {vertices.GetBuffer()};
             constexpr VkDeviceSize offsets[] = {0};
             vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
             /* The draws that follow read their corner numbers from this buffer, as 32-bit values */
             vkCmdBindIndexBuffer(commandBuffer, mesh.indexBuffer.GetBuffer(), 0, VK_INDEX_TYPE_UINT32);
             boundMesh = item.mesh.index;
+            boundSkinItem = item.skinItem;
         }
         if (item.material.index != boundMaterial)
         {

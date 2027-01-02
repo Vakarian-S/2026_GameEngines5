@@ -1,6 +1,6 @@
 # Build and test
 
-**Last updated:** 2026-12-30.
+**Last updated:** 2027-01-01.
 
 How the repository is laid out, how to build it, how to run its checks, and how to run the game from
 a script. Taking MemoryMonitor into another project is in tools/memory-monitor.md.
@@ -18,7 +18,7 @@ Sixteen programs and one library.
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, the 2D collision shapes, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. |
-| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: `CubeMap`, and `AssetStore`'s `CreateModel` and `GetAnimationClip`. |
+| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: `CubeMap`, `AssetStore`'s `CreateModel` and `GetAnimationClip`, and `SkinningPass`. |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `FacingTests` | program | `tests/FacingTests.cpp`, how a character faces and walks: `ChooseFacingSystem`, `RotateCharactersSystem` and `MovePlayersSystem` on a World, in the tutorial island's order |
@@ -175,12 +175,16 @@ the target's sources in `CMakeLists.txt` when it lives outside `src/physics`.
 `GPUContext` its surface. While a check runs, the
 test sends `std::cerr` into a string, and a validation `[WARNING]` or `[ERROR]` in it fails the check.
 Release has no validation layers, so there the same checks only test what the code returns and
-throws. It runs 28 checks in both configurations (2027-01-01):
+throws. It runs 43 checks in both configurations (2027-01-01):
 - one folder of six 4x4 faces loads cleanly, and a face of the wrong size, a face that is not square and a missing face
   each throw with the file's name
 - the brute becomes one mesh, two materials and one animation, and a second call with the same path returns the same ones
 - each clip's name gives its place in the model's clip list, and a name that no clip has throws
 - a part with no texture, 4 parts and 0 parts each throw, and the store gets no mesh from them
+- the compute shader bends every vertex of the brute like the CPU does, for brutes in different poses, and also after the
+  matrix buffer grows. The CPU cannot read the pass's buffer, so the test runs `skin.comp` once more with matrices that
+  change nothing, into a buffer the CPU can read
+- each skin item gets its own vertex buffer, and the pool reuses its buffers from frame to frame
 
 Its images live in `tests/assets/cubemaps/`. A POST_BUILD step copies them next to the executable as `tests/assets/...`,
 with the brute's model and texture from `assets/models/`. No check covers the shininess and the specular strength, because

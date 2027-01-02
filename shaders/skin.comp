@@ -1,0 +1,73 @@
+#version 460
+#extension GL_EXT_buffer_reference: require
+
+/* Bends one mesh. The GPU runs main once per vertex, in groups of 64 */
+layout (local_size_x = 64) in;
+
+/** Matches Vertex.h */
+struct Vertex {
+    float x, y, z;
+    float normalX, normalY, normalZ;
+    float u, v;
+};
+
+/** Matches VKNModelVerteWeights, each uint has 4 numbers of one byte */
+struct VertexWeights {
+    uint joints;
+    uint weights;
+};
+
+layout (buffer_reference, std430, buffer_reference_align = 4) readonly
+buffer RestVertices { Vertex vertices[]; };
+layout (buffer_reference, std430, buffer_reference_align = 4) readonly
+buffer Weights { VertexWeights values[]; };
+layout (buffer_reference, std430, buffer_reference_align = 16) readonly
+buffer SkinMatrices { mat4 matrices[]; };
+layout (buffer_reference, std430, buffer_reference_align = 4) writeonly
+buffer SkinnedVertices { Vertex vertices[]; };
+
+/** Matches SkinPushConstant */
+layout (push_constant) uniform PushConstants {
+    RestVertices rest;
+    Weights weights;
+    SkinMatrices skin;
+    SkinnedVertices skinned;
+    uint vertexCount;
+} push;
+
+void main() {
+/* Which run this is, over all groups. It is also the vertex this run bends */
+    uint index = gl_GlobalInvocationID.x;
+/* Stop the run if the current run is already past all our vertices */
+    if (index >= push.vertexCount) return;
+
+    Vertex vertex = push.rest.vertices[index];
+    VertexWeights packed = push.weights.values[index];
+
+/* Byte 0 is joint 0, byte 1 is joint 1, and so on */
+    uvec4 joints = (uvec4(packed.joints) >> uvec4(0, 8, 16, 24)) & 0xFFu;
+/* Turns four bytes of 0 to 255 into four floats of 0 to 1 */
+    vec4 weights = unpackUnorm4x8(packed.weights);
+
+/* One matrix for this vertex: the matrices of its joints, each as strong as its weight */
+    mat4 skin = weights.x * push.skin.matrices[joints.x]
+    + weights.y * push.skin.matrices[joints.y]
+    + weights.z * push.skin.matrices[joints.z]
+    + weights.w * push.skin.matrices[joints.w];
+
+    vec3 position = (skin * vec4(vertex.x, vertex.y, vertex.z, 1.0)).xyz;
+    vec3 normal = normalize(
+        (skin * vec4(vertex.normalX, vertex.normalY, vertex.normalZ, 0.0)).xyz
+    );
+    push.skinned.vertices[index] = Vertex(
+    position.x,
+    position.y,
+    position.z,
+    normal.x,
+    normal.y,
+    normal.z,
+    vertex.u,
+    vertex.v
+    );
+
+}

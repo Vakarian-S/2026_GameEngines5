@@ -124,7 +124,8 @@ VulkanRenderer::VulkanRenderer(SDL_Window* sdlWindow_, PresentMode startPresentM
                     descriptors.GetLayout()
                 )),
     lineBuffers(gpuContext),
-    frameLoop(gpuContext, swapchain, topLevelAccelerationStructures, descriptors, lineBuffers)
+    skinningPass(gpuContext),
+    frameLoop(gpuContext, swapchain, topLevelAccelerationStructures, descriptors, lineBuffers, skinningPass)
 {
     if (gpuContext.SupportsRayQuery())
         rayQueryMeshPipeline = std::make_unique<Pipeline>(
@@ -153,8 +154,14 @@ void VulkanRenderer::DrawFrame(const SceneFrame& sceneFrame)
         .linePipeline = linePipeline,
         .skyPipeline = skyPipeline
     };
-    frameLoop.DrawFrame(kClearColor, pipelines, assetStore, sceneFrame.drawList, sceneFrame.debugLines, uniforms,
-                        assetStore.GetCubemap(sceneFrame.sky));
+    frameLoop.DrawFrame(
+        kClearColor,
+        pipelines,
+        assetStore,
+        sceneFrame.drawList,
+        sceneFrame.skinningList,
+        sceneFrame.debugLines, uniforms,
+        assetStore.GetCubemap(sceneFrame.sky));
 }
 
 PresentMode VulkanRenderer::GetPresentMode() const

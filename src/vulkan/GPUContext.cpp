@@ -313,6 +313,7 @@ void GPUContext::CreateLogicalDevice()
     VkPhysicalDeviceVulkan12Features deviceVulkan12Features{};
     deviceVulkan12Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     deviceVulkan12Features.bufferDeviceAddress = VK_TRUE;
+    deviceVulkan13Features.pNext = &deviceVulkan12Features;
 
     /* Acceleration Structure Features: BLAS and TLAS builds */
     VkPhysicalDeviceAccelerationStructureFeaturesKHR deviceAccelerationStructureFeatures{};
@@ -323,12 +324,11 @@ void GPUContext::CreateLogicalDevice()
     VkPhysicalDeviceRayQueryFeaturesKHR deviceRayQueryFeatures{};
     deviceRayQueryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
     deviceRayQueryFeatures.rayQuery = VK_TRUE;
-
+    
     std::vector<const char*> enabledExtensions(kRequiredDeviceExtensions.begin(), kRequiredDeviceExtensions.end());
     if (supportsRayQuery)
     {
         /* The chain only points forward: 1.3, then 1.2, then acceleration structure, then ray query */
-        deviceVulkan13Features.pNext = &deviceVulkan12Features;
         deviceVulkan12Features.pNext = &deviceAccelerationStructureFeatures;
         deviceAccelerationStructureFeatures.pNext = &deviceRayQueryFeatures;
         enabledExtensions.insert(enabledExtensions.end(), kRayQueryDeviceExtensions.begin(),

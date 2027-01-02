@@ -410,18 +410,23 @@ frame arena. Both draw items of a brute point at the same skin item. A model wit
 
 ### E5.5. Bend the mesh in a compute shader
 
-`CreateModel` uploads the weights. `BentMeshPool` owns the bent vertex buffers. `SkinningPass` records one dispatch per
-character, and `skin.comp` moves one vertex per run.
+`CreateModel` uploads the weights. `SkinnedMeshPool` owns the skinned vertex buffers, and gives one to each skin item. A
+skin item is one animated instance of a model. `SkinningPass::Fill` copies the matrices and collects the addresses, and
+`SkinningPass::Record` adds one dispatch per skin item. `skin.comp` moves one vertex per run. `ComputePipeline` holds any
+compute shader that needs only buffers. An image would need a descriptor set, which it does not have.
 
 - **Chose a pool in the renderer over a buffer that the entity owns,** because components have no destructor, so a respawn
   or a scene switch would leak the buffer. Each character borrows a buffer for one frame, because the shader fills it again
   anyway. The pool grows to the most characters drawn at once, at 111 KB of vertices per brute. Far characters that skip
   frames would overturn this, because each one must then keep its own buffer.
 - **Chose to bend on every GPU over turning it off without ray query,** because Vulkan 1.3 requires buffer addresses, and
-  the engine requires 1.3. `GPUContext` turns them on only with ray query today.
+  the engine requires 1.3. `GPUContext` now turns them on for every GPU.
 - **Chose buffer addresses in the push constant over descriptor sets,** because each character would need its own set.
 - `RecordMeshPass` skips the bind when the mesh handle stays the same. Two brutes share a handle, so it must also compare
   the skin item.
+- `RecordMemoryBarrier` sits next to `RecordImageBarrier` in `Barriers.h`, because the shadow structures need it too.
+- The shadow keeps the rest pose until E5.6.
+- Nothing times the compute pass yet. E5.7 measures it.
 
 ### E5.6. Make the shadow follow
 

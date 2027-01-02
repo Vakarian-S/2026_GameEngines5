@@ -14,6 +14,9 @@ class Pipeline;
 class Buffer;
 class Descriptors;
 class LineBuffers;
+class SkinningPass;
+
+struct SkinningList;
 
 
 /** Struct containing all the pipelines that will be used on the frameLoop,
@@ -51,13 +54,15 @@ public:
      * @param topLevelAccelerationStructures_ TLAS used for ray queries.
      * @param descriptors_ The camera sets and buffers, one per frame slot. It must outlive this object
      * @param lineBuffers_ Line buffers for the debug lines
+     * @param skinningPass_ Skinning pass class for the vertex bending for animation
      */
     FrameLoop(
         const GPUContext& gpuContext_,
         Swapchain& swapchain_,
         TopLevelAccelerationStructures& topLevelAccelerationStructures_,
         const Descriptors& descriptors_,
-        const LineBuffers& lineBuffers_
+        const LineBuffers& lineBuffers_,
+        SkinningPass& skinningPass_
     );
 
     /** Waits for the GPU to finish, then destroys the sync objects and the command pool. */
@@ -70,6 +75,7 @@ public:
      * @param assetStore where the meshes named in drawList live
      * @param drawList what to draw: one mesh and one model matrix per item
      * @param debugLines the line vertices for this frame, copied into this slot's line buffer
+     * @param skinningList the skinning items for this frame.
      * @param uniforms all the uniforms copied each frame.
      * @param sky Cubemap instance for the skybox, nullptr means no sky, showing the clear colour
      */
@@ -78,6 +84,7 @@ public:
         const FramePipelines& pipelines,
         const AssetStore& assetStore,
         const DrawList& drawList,
+        const SkinningList& skinningList,
         const DebugLines& debugLines,
         const FrameUniforms& uniforms,
         const CubeMap* sky
@@ -109,6 +116,8 @@ private:
     const Descriptors& descriptors;
     /** Line buffers to be used for the debug pipeline */
     const LineBuffers& lineBuffers;
+    /** Class for the skinning pass that will record the commands for the compute shader */
+    SkinningPass& skinningPass;
 
     /**
      * The memory that command buffers record into. A buffer reuses this memory every frame, so
@@ -205,7 +214,7 @@ private:
      * @param imageIndex which swapchain image to draw into
      */
     void RecordImagesForDrawing(uint32_t imageIndex);
-    
+
     /**
      * Records everything between begin rendering and end rendering. It clears both images, sets the viewport
      * and the scissor, then records the mesh pass, the sky pass and the line pass.
@@ -218,9 +227,10 @@ private:
      * @param lineVertexCount how many line vertices this slot's line buffer holds
      * @param drawSky true records the sky pass. false leaves the clear colour as the background
      */
-    void RecordDrawing(uint32_t imageIndex, const VkClearColorValue& clearColour, const FramePipelines& pipelines, const AssetStore&
-                      assetStore, const DrawList& drawList, uint32_t lineVertexCount, bool drawSky);
-    
+    void RecordDrawing(uint32_t imageIndex, const VkClearColorValue& clearColour, const FramePipelines& pipelines,
+                       const AssetStore&
+                       assetStore, const DrawList& drawList, uint32_t lineVertexCount, bool drawSky);
+
 
     /**
     * Records the meshes: binds the mesh pipeline and set 0, then one push and one indexed draw per item.
