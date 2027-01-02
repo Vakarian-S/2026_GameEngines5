@@ -317,6 +317,17 @@ const CubeMap* AssetStore::GetCubemap(const CubeMapHandle cubemap) const
     return cubeMapList[cubemap.index].get();
 }
 
+std::uint32_t AssetStore::GetAnimationClip(const ModelHandle model, const std::string& clipName) const
+{
+    const ModelAsset& asset = modelLibrary.Get(model);
+    const std::vector<VKNModelClip>& clips = asset.animation.get()->clips;
+    for (std::size_t i = 0; i < clips.size(); ++i)
+    {
+        if (clips[i].name == clipName) return static_cast<std::uint32_t>(i);
+    }
+    throw std::runtime_error("cannot find clip \"" + clipName + "\" in model " + std::to_string(model.index));
+}
+
 TextureHandle AssetStore::CreateTexture(const std::string& path)
 {
     if (const auto it = textureCache.find(path); it != textureCache.end()) return it->second;

@@ -27,7 +27,8 @@ The engine uses two of them:
 
 - **The World's arena** holds every entity slot, every archetype and every chunk of rows. It is
   never reset.
-- **The frame arena** in `Main.cpp` holds the draw list. It is reset at the top of every frame.
+- **The frame arena** in `Application.cpp` holds the draw list, the debug lines and the skinning list.
+  It is reset at the top of every frame.
 
 ## Files
 

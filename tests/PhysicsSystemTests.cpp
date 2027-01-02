@@ -298,6 +298,7 @@ namespace
         MeshHandle CreateMesh(const std::string&) override { return {1}; }
         ModelHandle CreateModel(const std::string&) override { return {}; }
         const ModelLibrary& GetModelLibrary() const override { return modelLibrary; }
+        std::uint32_t GetAnimationClip(const ModelHandle, const std::string&) const override { return 0; }
         TextureHandle CreateTexture(const std::string&) override { return {0}; }
         MaterialHandle CreateMaterial(const MaterialDesc&) override { return {0}; }
         CubeMapHandle CreateCubemap(const std::string&) override { return {}; }

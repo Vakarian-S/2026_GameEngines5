@@ -86,6 +86,17 @@ struct ModelRenderableComponent
     bool castsShadow = true;
 };
 
+/** Marks this entity as an entity that has a model with animations to play */
+struct AnimatorComponent
+{
+    /** Clip of the animation that is currently being played */
+    std::uint32_t clip = 0;
+    /** How far along the animation is the current entity at */
+    float progress = 0.0f;
+    /** Whether this animation loops or not.*/
+    bool loops = true;
+};
+
 /** Gives the entity a fixed lifespan before being deleted*/
 struct LifespanComponent
 {

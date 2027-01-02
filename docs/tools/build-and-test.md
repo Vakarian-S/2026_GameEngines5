@@ -18,11 +18,11 @@ Sixteen programs and one library.
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, the 2D collision shapes, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
 | `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. |
-| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: `CubeMap`, and `AssetStore::CreateModel`. |
+| `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: `CubeMap`, and `AssetStore`'s `CreateModel` and `GetAnimationClip`. |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
 | `FacingTests` | program | `tests/FacingTests.cpp`, how a character faces and walks: `ChooseFacingSystem`, `RotateCharactersSystem` and `MovePlayersSystem` on a World, in the tutorial island's order |
-| `ModelFileTests` | program | `tests/ModelFileTests.cpp`, the `.vknmodel` loader on the brute's real file, and on broken copies of its bytes |
+| `ModelFileTests` | program | `tests/ModelFileTests.cpp`, the `.vknmodel` loader on the brute's real file, and on broken copies of its bytes. Also the pose math |
 | `NetTests` | program | `tests/NetTests.cpp`, a server World and two client Worlds joining, leaving, sending input and receiving snapshots over loopback, and the input rules with a filled inbox. Links GNS. |
 | `ArenaDemo` | program | `demo/ArenaDemo.cpp`, the same work on the heap and from an arena |
 | `EcsBench` | program | `bench/EcsBench.cpp`, a load for the profiler |
@@ -144,7 +144,7 @@ next to the setting.
 
 Each test starts with a `TEST CASE:` header and one plain line saying what it checks. Debug runs 81 checks. Release runs 42, because the checks that need a check value or the leak list are skipped there.
 
-Each test is its own program, registered with CTest, so `ctest --preset x64-Debug` runs all eleven. `EcsTests` runs 430 checks in every configuration (2026-12-27). Some cover core code that needs nothing else: 5 for `FixedStep`,
+Each test is its own program, registered with CTest, so `ctest --preset x64-Debug` runs all eleven. `EcsTests` runs 459 checks in Debug and Release (2027-01-01). Some cover core code that needs nothing else: 5 for `FixedStep`,
 the frame time stats, 11 for the GPU timestamp math in `vulkan/TimestampMath.h`, and 11 for
 `AlignUp` in `utils/AlignUp.h`. `ArenaTests` runs 73 in Debug and 72 in Release, because the check that reads
 the `0xDD` fill only exists in Debug.
@@ -175,10 +175,11 @@ the target's sources in `CMakeLists.txt` when it lives outside `src/physics`.
 `GPUContext` its surface. While a check runs, the
 test sends `std::cerr` into a string, and a validation `[WARNING]` or `[ERROR]` in it fails the check.
 Release has no validation layers, so there the same checks only test what the code returns and
-throws. It runs 26 checks in both configurations (2026-12-30):
+throws. It runs 28 checks in both configurations (2027-01-01):
 - one folder of six 4x4 faces loads cleanly, and a face of the wrong size, a face that is not square and a missing face
   each throw with the file's name
 - the brute becomes one mesh, two materials and one animation, and a second call with the same path returns the same ones
+- each clip's name gives its place in the model's clip list, and a name that no clip has throws
 - a part with no texture, 4 parts and 0 parts each throw, and the store gets no mesh from them
 
 Its images live in `tests/assets/cubemaps/`. A POST_BUILD step copies them next to the executable as `tests/assets/...`,
@@ -204,10 +205,12 @@ speed and the direction of a turn, the angles where walking backward starts and 
 speeds. It adds the systems in the order of `TutorialIslandScene::SetupSystems` by hand, so it does not
 notice a wrong order in the scene.
 
-`ModelFileTests` compiles `LoadVKNModel.cpp` and links `MathLibrary`, with no SDL. It runs
-44 checks in every configuration (2026-12-30):
+`ModelFileTests` compiles `LoadVKNModel.cpp` and `Pose.cpp`, and links `MathLibrary`, with no SDL. It runs
+56 checks in Debug and Release (2027-01-01):
 - the brute's counts, texture name and parts, with their roughness, metallic value and emissive colour
-- the rest pose times the inverse bind matrix is the identity for every joint
+- every skin matrix is the identity in the rest pose
+- `SamplePose` on every key of every clip, and between the keys of a small clip with round numbers
+- `BuildJointMatrices` on an arm of three joints: the elbow bends, and then the shoulder too
 - 22 broken copies of the file, each with the reason it expects in the message
 
 It reads the brute from `assets/models/` in the source tree. The brute's counts are constants at the top of the test, so a
@@ -649,7 +652,7 @@ does not use the engine's lights and shaders, so trust the game for the final lo
   sampling, the interpolation clock, the local player tag, the four client systems, the
   follow camera and `--fake-network`, on a client World with no GNS.
 - `tests/FacingTests.cpp`: which way a character faces, how it turns, and how fast it walks.
-- `tests/ModelFileTests.cpp`: what the `.vknmodel` loader reads, and which broken files it refuses.
+- `tests/ModelFileTests.cpp`: what the `.vknmodel` loader reads, and which broken files it refuses. Also the pose math.
 - `scripts/capture-output.sh`: the refactor check above.
 - `scripts/run-game.ps1`: runs the game, or with `-Server` the headless server, from a script.
 - `scripts/check-join.ps1`: a real server and three clients joining and leaving.

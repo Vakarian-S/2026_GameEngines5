@@ -1,8 +1,9 @@
 /*
  * Tests for LoadModelFile, on the brute's real .vknmodel. Some checks break a copy of its bytes in memory first.
+ * Also for SamplePose and BuildJointMatrices, on the brute's clips and on a small arm with round numbers.
  * Built as their own program.
  *
- * They use the loader and the math library but no SDL.
+ * They use the loader, the pose math and the math library but no SDL.
  *
  * One program, one test: it counts its own checks and returns non zero if any of them fail.
  */
@@ -23,6 +24,7 @@
 #include "MMath.h"
 #include "Matrix.h"
 #include "core/LoadVKNModel.h"
+#include "core/animation/Pose.h"
 
 namespace
 {
@@ -190,24 +192,143 @@ namespace
         Check("the first clip is 'idle'", !clips.empty() && clips[0].name == "idle");
     }
 
-    /* A joint's place in the model times its inverse bind matrix must give the identity in the rest pose. The brute then
-     * looks exactly like its mesh. A parent read wrong, or a matrix with rows and columns swapped, breaks it */
+    /** @return true if both points are the same, except for float rounding */
+    bool Near(const MATH::Vec3& a, const MATH::Vec3& b)
+    {
+        return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z);
+    }
+
+    /** @return true if both are the same rotation. q and -q turn a joint the same way, so both count */
+    bool SameRotation(const MATH::Quaternion& a, const MATH::Quaternion& b)
+    {
+        return Near(std::abs(a.i * b.i + a.j * b.j + a.k * b.k + a.w * b.w), 1.0f);
+    }
+
+    bool SamePose(const VKNModelJointPose& a, const VKNModelJointPose& b)
+    {
+        return SameRotation(a.rotation, b.rotation) && Near(a.translation, b.translation);
+    }
+
+    /** @return a turn around Z, so it stays in the XY plane */
+    MATH::Quaternion TurnZ(const float degrees)
+    {
+        const float half = degrees * 0.5f * 3.14159265f / 180.0f;
+        return MATH::Quaternion(std::cos(half), MATH::Vec3(0.0f, 0.0f, std::sin(half)));
+    }
+
+    /* The brute must look exactly like its mesh in the rest pose. A parent read wrong, or a matrix with rows and
+     * columns swapped, breaks it */
     void CheckRestPose(const VKNModel& brute)
     {
         std::cout << "\n===== The rest pose moves no vertex =====\n";
-        std::vector<MATH::Matrix4> inModel;
-        float worst = 0.0f;
+        const std::vector<VKNModelJoint>& joints = brute.animation.joints;
+        std::vector<VKNModelJointPose> poses;
         int roots = 0;
-        for (const VKNModelJoint& joint : brute.animation.joints)
+        for (const VKNModelJoint& joint : joints)
         {
-            const MATH::Matrix4 onParent = MATH::MMath::translate(joint.restPose.translation) *
-                MATH::MMath::toMatrix4(joint.restPose.rotation);
             if (joint.parent < 0) ++roots;
-            inModel.push_back(joint.parent < 0 ? onParent : inModel[joint.parent] * onParent);
-            worst = std::fmax(worst, DistanceFromIdentity(inModel.back() * joint.inverseBind));
+            poses.push_back(joint.restPose);
         }
         Check("one joint has no parent", roots == 1);
-        Check("rest pose times inverse bind is the identity for every joint", !inModel.empty() && worst < 0.001f);
+
+        std::vector<MATH::Matrix4> jointToModel(joints.size());
+        std::vector<MATH::Matrix4> skinMatrices(joints.size());
+        BuildJointMatrices(joints, poses, jointToModel, skinMatrices);
+        float worst = 0.0f;
+        for (const MATH::Matrix4& skin : skinMatrices) worst = std::fmax(worst, DistanceFromIdentity(skin));
+        Check("every skin matrix is the identity", !joints.empty() && worst < 0.001f);
+    }
+
+    /** Every key of every clip must come back as the file stores it */
+    void CheckSampleOnKeys(const VKNModel& brute)
+    {
+        std::cout << "\n===== SamplePose on a key =====\n";
+        bool keysMatch = !brute.animation.clips.empty();
+        bool lastKeysMatch = !brute.animation.clips.empty();
+        std::vector<VKNModelJointPose> poses(brute.animation.joints.size());
+        for (const VKNModelClip& clip : brute.animation.clips)
+        {
+            for (std::uint32_t key = 0; key < clip.keyCount; ++key)
+            {
+                SamplePose(clip, static_cast<float>(key) / static_cast<float>(clip.keyCount - 1), poses);
+                for (std::size_t joint = 0; joint < poses.size(); ++joint)
+                {
+                    const bool same = SamePose(poses[joint], clip.poses[key * poses.size() + joint]);
+                    keysMatch = keysMatch && same;
+                    if (key == clip.keyCount - 1) lastKeysMatch = lastKeysMatch && same;
+                }
+            }
+        }
+        Check("every key of every clip", keysMatch);
+        Check("progress 1 gives the last key", lastKeysMatch);
+    }
+
+    /** A clip with round numbers: 3 keys and 2 joints. So 0.25 is halfway in the first gap, and 0.75 in the second */
+    void CheckSampleBetweenKeys()
+    {
+        std::cout << "\n===== SamplePose between two keys =====\n";
+        VKNModelClip clip{
+            .name = "made up",
+            .seconds = 1.0f,
+            .keyCount = 3,
+            .poses = {
+                {TurnZ(0.0f), MATH::Vec3(0.0f, 0.0f, 0.0f)}, {TurnZ(0.0f), MATH::Vec3(0.0f, 2.0f, 0.0f)},
+                {TurnZ(0.0f), MATH::Vec3(10.0f, 0.0f, 0.0f)}, {TurnZ(90.0f), MATH::Vec3(0.0f, 4.0f, 0.0f)},
+                {TurnZ(0.0f), MATH::Vec3(30.0f, 0.0f, 0.0f)}, {TurnZ(170.0f), MATH::Vec3(0.0f, 4.0f, 0.0f)},
+            }
+        };
+        std::vector<VKNModelJointPose> poses(2);
+
+        SamplePose(clip, 0.25f, poses);
+        Check("the first joint is halfway in the first gap",
+              SamePose(poses[0], {TurnZ(0.0f), MATH::Vec3(5.0f, 0.0f, 0.0f)}));
+        Check("the second joint turns 45 of its 90 degrees",
+              SamePose(poses[1], {TurnZ(45.0f), MATH::Vec3(0.0f, 3.0f, 0.0f)}));
+
+        SamplePose(clip, 0.75f, poses);
+        Check("the first joint is halfway in the second gap",
+              SamePose(poses[0], {TurnZ(0.0f), MATH::Vec3(20.0f, 0.0f, 0.0f)}));
+        Check("the second joint is between 90 and 170 degrees", SameRotation(poses[1].rotation, TurnZ(130.0f)));
+
+        /* Blender can write a key as -q. It is the same rotation, so the joint must not turn the long way around */
+        clip.poses[3].rotation = -clip.poses[3].rotation;
+        SamplePose(clip, 0.25f, poses);
+        Check("a key with the opposite sign still turns the short way", SameRotation(poses[1].rotation, TurnZ(45.0f)));
+    }
+
+    /** An arm along X: the shoulder at 0, the elbow at 5 and the hand at 9. The wrist vertex sits at 7 */
+    void CheckBentArm()
+    {
+        std::cout << "\n===== BuildJointMatrices bends an arm =====\n";
+        const auto makeJoint = [](const char* name, const std::int32_t parent, const float onParent, const float inModel)
+        {
+            return VKNModelJoint{
+                .name = name,
+                .parent = parent,
+                .restPose = {MATH::Quaternion(), MATH::Vec3(onParent, 0.0f, 0.0f)},
+                .inverseBind = MATH::MMath::translate(-inModel, 0.0f, 0.0f)
+            };
+        };
+        const std::vector<VKNModelJoint> joints = {
+            makeJoint("shoulder", -1, 0.0f, 0.0f), makeJoint("elbow", 0, 5.0f, 5.0f), makeJoint("hand", 1, 4.0f, 9.0f)
+        };
+        std::vector<VKNModelJointPose> poses = {joints[0].restPose, joints[1].restPose, joints[2].restPose};
+        std::vector<MATH::Matrix4> jointToModel(3);
+        std::vector<MATH::Matrix4> skinMatrices(3);
+        const MATH::Vec3 origin(0.0f, 0.0f, 0.0f);
+        const MATH::Vec3 wrist(7.0f, 0.0f, 0.0f);
+
+        poses[1].rotation = TurnZ(90.0f);
+        BuildJointMatrices(joints, poses, jointToModel, skinMatrices);
+        Check("the elbow stays at 5", Near(jointToModel[1] * origin, MATH::Vec3(5.0f, 0.0f, 0.0f)));
+        Check("the wrist vertex goes from (7, 0) to (5, 2)",
+              Near(skinMatrices[1] * wrist, MATH::Vec3(5.0f, 2.0f, 0.0f)));
+        Check("the hand follows the elbow to (5, 4)", Near(jointToModel[2] * origin, MATH::Vec3(5.0f, 4.0f, 0.0f)));
+
+        poses[0].rotation = TurnZ(90.0f);
+        BuildJointMatrices(joints, poses, jointToModel, skinMatrices);
+        Check("with the shoulder turned too, the wrist goes to (-2, 5)",
+              Near(skinMatrices[1] * wrist, MATH::Vec3(-2.0f, 5.0f, 0.0f)));
     }
 
     void CheckBrokenFiles(const std::vector<char>& good)
@@ -262,12 +383,15 @@ namespace
 
 int main()
 {
+    CheckSampleBetweenKeys();
+    CheckBentArm();
     const std::vector<char> good = ReadBrute();
     try
     {
         const VKNModel brute = LoadModelFile(good, VKN_TEST_MODEL);
         CheckContents(brute);
         CheckRestPose(brute);
+        CheckSampleOnKeys(brute);
         CheckBrokenFiles(good);
     }
     catch (const std::exception& error)

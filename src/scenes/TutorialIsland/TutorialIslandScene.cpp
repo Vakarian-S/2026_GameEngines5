@@ -7,6 +7,7 @@
 #include "core/InputState.h"
 #include "core/ModelLibrary.h"
 #include "core/TeamColours.h"
+#include "core/systems/AdvanceAnimatorsSystem.h"
 #include "core/systems/DrawModelsSystem.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/StorePreviousStepTransformSystem.h"
@@ -68,6 +69,7 @@ void TutorialIslandScene::LoadAssets(AssetLoader& assetLoader)
     lagoonRenderable = {lagoonMesh, lagoonMaterial};
     /* =============== Player =============== */
     wolfLizardModel = assetLoader.CreateModel("assets/models/wolf_lizard_06_brute.vknmodel");
+    wolfLizardIdleClip = assetLoader.GetAnimationClip(wolfLizardModel, "idle");
     /* =============== Trees =============== */
     const TextureHandle foliageTexture = assetLoader.CreateTexture("assets/textures/sunken_ruins/foliage.png");
     const MaterialHandle foliageMaterial = assetLoader.CreateMaterial({
@@ -134,6 +136,7 @@ void TutorialIslandScene::SetupSystems()
     /* =============== Update =============== */
     systems.Add(Phase::Update, std::make_unique<ApplyLocalInputSystem>(world));
     systems.Add(Phase::Update, std::make_unique<FollowCameraSystem>(world));
+    systems.Add(Phase::Update, std::make_unique<AdvanceAnimatorsSystem>(world));
     /* =============== Extract =============== */
     systems.Add(Phase::Extract, std::make_unique<DrawModelsSystem>(world));
     systems.Add(Phase::Extract, std::make_unique<DrawRenderablesSystem>(world));
@@ -153,6 +156,7 @@ void TutorialIslandScene::SpawnStartingEntities()
         PHYSICS::VelocityComponent{},
         FacingComponent{},
         ModelRenderableComponent{.modelHandle = wolfLizardModel, .teamColour = kPlayerColour},
+        AnimatorComponent{.clip = wolfLizardIdleClip, .progress = 0.0f, .loops = true},
         PlayerCommandComponent{},
         LocalPlayerTag{}
     );
@@ -165,7 +169,8 @@ void TutorialIslandScene::SpawnStartingEntities()
         PHYSICS::CircleColliderComponent{
             .radius = 1.0f,
         },
-        ModelRenderableComponent{.modelHandle = wolfLizardModel, .teamColour = kDummyColour}
+        ModelRenderableComponent{.modelHandle = wolfLizardModel, .teamColour = kDummyColour},
+        AnimatorComponent{.clip = wolfLizardIdleClip, .progress = 0.45f, .loops = true}
     );
 }
 

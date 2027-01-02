@@ -1,5 +1,5 @@
 /*
- * Tests for the Vulkan classes that need a real GPU: CubeMap, and AssetStore::CreateModel.
+ * Tests for the Vulkan classes that need a real GPU: CubeMap, and AssetStore's models and clips.
  *
  * A hidden SDL window gives GPUContext its surface, so the test needs a GPU and a desktop
  * session but shows nothing.
@@ -232,6 +232,24 @@ int main()
                 Check("the animation has 37 joints and 14 clips", brute.animation != nullptr &&
                       brute.animation->joints.size() == 37 && brute.animation->clips.size() == 14);
 
+                const std::vector<VKNModelClip>& clips = brute.animation->clips;
+                bool namesMatch = true;
+                for (std::uint32_t i = 0; i < clips.size(); ++i)
+                {
+                    namesMatch = namesMatch && store.GetAnimationClip(bruteHandle, clips[i].name) == i;
+                }
+                Check("each clip's name gives its place in the list", namesMatch);
+                Check("idle is one of the clips", clips[store.GetAnimationClip(bruteHandle, "idle")].name == "idle");
+                std::string clipError;
+                try
+                {
+                    (void)store.GetAnimationClip(bruteHandle, "moonwalk");
+                }
+                catch (const std::runtime_error& error)
+                {
+                    clipError = error.what();
+                }
+                Check("a name that no clip has throws and names the clip", Contains(clipError, "moonwalk"));
                 Check("the same path gives the same model", store.CreateModel(kBrute).index == bruteHandle.index);
                 Check("the second call adds no mesh", store.CreateCube().index == brute.meshHandle.index + 1);
             }

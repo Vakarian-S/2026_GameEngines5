@@ -15,6 +15,7 @@
 #include "app/SceneIndex.h"
 #include "core/PresentMode.h"
 #include "core/SceneFrame.h"
+#include "core/SkinningList.h"
 #include "core/TeamColours.h"
 #include "core/time/FixedStep.h"
 #include "net/SnapshotInterpolationClock.h"
@@ -27,7 +28,7 @@
 
 namespace
 {
-    /** Bytes of scratch memory one frame may use. 1 MB holds about 12,400 draw items at 84 bytes each; Scene0's 1,000 take 84,000 */
+    /** Bytes of scratch memory one frame may use. 1 MB holds about 11,900 draw items at 88 bytes each; Scene0's 1,000 take 88,000 */
     constexpr std::size_t kFrameArenaBytes = 1024 * 1024;
 
     /** The present mode the game starts in. Falls back to FIFO when the GPU lacks it */
@@ -78,17 +79,20 @@ void Application::Run()
         /* Everything the last frame put in the frame arena is gone from here on. */
         frameArena.Reset();
         DrawList drawList(&frameMemory);
+        SkinningList skinningList(&frameMemory);
         DebugLines debugLines(&frameMemory);
+        
         /*
          * The arena never frees the blocks a vector leaves behind when it grows, so a list grown one push at a time
          * keeps every old size. Reserving last frame's count makes one block instead
          */
         debugLines.reserve(lastDebugLineCount);
+        skinningList.skinMatrices.reserve(lastSkinMatrixCount);
         {
             PROFILE_SCOPE("Events");
             ReadInput();
         }
-
+        
         /* Between frames, so nothing below still uses the old scene */
         if (sceneManager.ApplyPendingSwitch())
         {
@@ -139,11 +143,13 @@ void Application::Run()
         {
             PROFILE_SCOPE("MakeDrawList");
             resources.Set<DrawListTarget>(DrawListTarget{&drawList});
+            resources.Set<SkinningListTarget>(SkinningListTarget{&skinningList});
             resources.Set<DebugLinesTarget>(DebugLinesTarget{&debugLines});
             systems.RunPhase(
                 Phase::Extract,
                 timer.GetDeltaTime());
             resources.Set<DrawListTarget>(DrawListTarget{});
+            resources.Set<SkinningListTarget>(SkinningListTarget{});
             resources.Set<DebugLinesTarget>(DebugLinesTarget{});
             /* The grid first, then the axes: lines do not write depth, so the line drawn last wins where they overlap */
             if (showWorldReference)
@@ -154,6 +160,7 @@ void Application::Run()
         }
         /* The next frame reserves this many. Set after the list is full, so it counts the scene's lines and the grid */
         lastDebugLineCount = debugLines.size();
+        lastSkinMatrixCount = skinningList.skinMatrices.size();
         {
             PROFILE_SCOPE("Render");
             const TeamColours* teamColours = resources.TryGet<TeamColours>();
@@ -161,6 +168,7 @@ void Application::Run()
                 .camera = resources.Get<Camera>(),
                 .lighting = scene.GetLighting(),
                 .drawList = drawList,
+                .skinningList = skinningList,
                 .debugLines = debugLines,
                 .sky = scene.GetSky(),
                 /* A scene without its own table gets the default colours */

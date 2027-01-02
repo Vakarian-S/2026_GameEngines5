@@ -58,6 +58,7 @@ private:
 private:
     /* =============== Private Renderables =============== */
     ModelHandle wolfLizardModel{};
+    std::uint32_t wolfLizardIdleClip{};
     RenderableComponent floorRenderable;
     RenderableComponent lagoonRenderable;
     std::array<RenderableComponent, static_cast<size_t>(PropKind::Count)> propRenderables;

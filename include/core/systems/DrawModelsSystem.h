@@ -1,6 +1,16 @@
 ﻿#pragma once
+#include <cstdint>
+#include <vector>
+
+#include "core/LoadVKNModel.h"
 #include "ecs/Query.h"
 #include "ecs/System.h"
+
+class ModelLibrary;
+class World;
+struct AnimatorComponent;
+struct ModelRenderableComponent;
+struct SkinningList;
 
 class World;
 
@@ -18,4 +28,8 @@ private:
     Query raw;
     /** Every entity with a TransformComponent, a ModelRenderableComponent, and a PreviousStepTransformComponent */
     Query renderInterpolated;
+    /** Scratch vector for AddSkin. We keep this as a class member so that we dont reallocate the vector every tick */
+    std::vector<VKNModelJointPose> poses;
+    /** Scratch vector for AddSkin. We keep this as a class member so that we dont reallocate the vector every tick */
+    std::vector<MATH::Matrix4> jointToModel;
 };

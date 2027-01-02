@@ -1,9 +1,13 @@
 ﻿#pragma once
 #include <vector>
 #include <memory_resource>
+#include <cstdint>
 
 #include "Handles.h"
 #include "Matrix.h"
+
+/** Used to indicate this doesnt have a skin item (No skeletal animation on this mesh) */
+inline constexpr std::uint32_t kNoSkinItem = UINT32_MAX;
 
 /** One thing to draw: which mesh, which material on it, and where it sits in the world. */
 struct DrawItem
@@ -19,10 +23,12 @@ struct DrawItem
     std::uint32_t firstIndex = 0;
     /** The amount of indices to draw for this item. 0 If its the whole mesh */
     std::uint32_t indexCount = 0;
+    /** Which item of the SkinningList bends this mesh */
+    std::uint32_t skinItem = kNoSkinItem;
 };
 
-/* Two 4-byte handles, 16 floats of matrix, two 1-byte fields padded to 4 bytes and two 4-byte numbers. The frame arena in Application is sized from this */
-static_assert(sizeof(DrawItem) == 84);
+/* Two 4-byte handles, 16 floats of matrix, two 1-byte fields padded to 4 bytes and three 4-byte numbers. The frame arena in Application is sized from this */
+static_assert(sizeof(DrawItem) == 88);
 
 /** Everything to draw this frame. The caller picks the memory, so a frame arena can stand behind it. */
 using DrawList = std::pmr::vector<DrawItem>;

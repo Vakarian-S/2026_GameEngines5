@@ -27,7 +27,10 @@
 #include "utils/AlignUp.h"
 #include "core/Components.h"
 #include "core/DrawList.h"
+#include "core/LoadVKNModel.h"
 #include "core/ModelLibrary.h"
+#include "core/SkinningList.h"
+#include "core/systems/AdvanceAnimatorsSystem.h"
 #include "core/systems/DrawModelsSystem.h"
 #include "core/systems/DrawRenderablesSystem.h"
 #include "core/systems/ExpireLifespansSystem.h"
@@ -2105,6 +2108,8 @@ int main()
 
         DrawList drawList;
         modelWorld.GetResources().Insert<DrawListTarget>(DrawListTarget{&drawList});
+        SkinningList skinningList(std::pmr::get_default_resource());
+        modelWorld.GetResources().Insert<SkinningListTarget>(SkinningListTarget{&skinningList});
         modelWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.25f});
         modelRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
 
@@ -2125,6 +2130,154 @@ int main()
             Check("a model with a previous step blends by the alpha", drawList[2].transform[12] == 1.0f &&
                   drawList[3].transform[12] == 1.0f);
         }
+    }
+
+    std::cout << "\n-- DrawModelsSystem, models that bend --\n";
+    {
+        World skinWorld;
+        SystemRegistry skinRegistry(skinWorld);
+        skinRegistry.Add(Phase::Extract, std::make_unique<DrawModelsSystem>(skinWorld));
+
+        const auto at = [](const float x, const float y, const float z)
+        {
+            return VKNModelJointPose{.rotation = MATH::Quaternion(), .translation = MATH::Vec3(x, y, z)};
+        };
+        /* Two joints, the second 1 above the first. Clip 0 slides the first one 4 along x, and clip 1 slides it 8 along z */
+        auto tallAnimation = std::make_shared<VKNAnimation>();
+        tallAnimation->joints = {
+            {.name = "root", .parent = -1, .restPose = at(0, 0, 0)},
+            {.name = "head", .parent = 0, .restPose = at(0, 1, 0), .inverseBind = MATH::MMath::translate(0.0f, -1.0f, 0.0f)}
+        };
+        tallAnimation->clips = {
+            {.name = "x", .seconds = 1.0f, .keyCount = 2, .poses = {at(0, 0, 0), at(0, 1, 0), at(4, 0, 0), at(0, 1, 0)}},
+            {.name = "z", .seconds = 1.0f, .keyCount = 2, .poses = {at(0, 0, 0), at(0, 1, 0), at(0, 0, 8), at(0, 1, 0)}}
+        };
+        /* One joint that slides 16 along x */
+        auto shortAnimation = std::make_shared<VKNAnimation>();
+        shortAnimation->joints = {{.name = "root", .parent = -1, .restPose = at(0, 0, 0)}};
+        shortAnimation->clips = {{.name = "x", .seconds = 1.0f, .keyCount = 2, .poses = {at(0, 0, 0), at(16, 0, 0)}}};
+
+        ModelLibrary library;
+        const ModelHandle tall = library.Add({
+            .meshHandle = {7}, .parts = {{{{1}, 0, 300, false}, {{2}, 300, 60, true}}}, .partCount = 2,
+            .animation = tallAnimation
+        });
+        const ModelHandle small = library.Add({
+            .meshHandle = {9}, .parts = {{{{3}, 0, 30, false}}}, .partCount = 1, .animation = shortAnimation
+        });
+        skinWorld.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&library});
+
+        /* Each entity stands at its own x, so a check finds its draw items by place and not by order */
+        const auto standAt = [](const float x) { return TransformComponent{.position = MATH::Vec3(x, 0.0f, 0.0f)}; };
+        skinWorld.CreateEntity(standAt(1), ModelRenderableComponent{.modelHandle = tall});
+        skinWorld.CreateEntity(standAt(2), ModelRenderableComponent{.modelHandle = tall},
+                               AnimatorComponent{.progress = 0.25f});
+        skinWorld.CreateEntity(standAt(3), ModelRenderableComponent{.modelHandle = small},
+                               AnimatorComponent{.progress = 0.5f});
+        skinWorld.CreateEntity(standAt(4), PreviousStepTransformComponent{.transform = standAt(4)},
+                               ModelRenderableComponent{.modelHandle = tall}, AnimatorComponent{.progress = 0.75f});
+        skinWorld.CreateEntity(standAt(5), PreviousStepTransformComponent{.transform = standAt(5)},
+                               ModelRenderableComponent{.modelHandle = tall},
+                               AnimatorComponent{.clip = 1, .progress = 0.5f});
+
+        DrawList drawList;
+        SkinningList skinningList(std::pmr::get_default_resource());
+        skinWorld.GetResources().Insert<DrawListTarget>(DrawListTarget{&drawList});
+        skinWorld.GetResources().Insert<SkinningListTarget>(SkinningListTarget{&skinningList});
+        skinWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.5f});
+        skinRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
+
+        /* The skin item of every draw item that stands at x */
+        const auto skinsAt = [&](const float x)
+        {
+            std::vector<std::uint32_t> skins;
+            for (const DrawItem& item : drawList)
+            {
+                if (item.transform[12] == x) skins.push_back(item.skinItem);
+            }
+            return skins;
+        };
+        /* True when a joint of the model at x moves a vertex by exactly this much, and by no turn */
+        const auto moves = [&](const float x, const std::uint32_t joint, const MATH::Vec3& by)
+        {
+            const std::vector<std::uint32_t> skins = skinsAt(x);
+            if (skins.empty() || skins[0] >= skinningList.items.size()) return false;
+            const std::size_t place = skinningList.items[skins[0]].firstJoint + joint;
+            if (place >= skinningList.skinMatrices.size()) return false;
+            const MATH::Matrix4& matrix = skinningList.skinMatrices[place];
+            return matrix[0] == 1.0f && matrix[5] == 1.0f && matrix[10] == 1.0f &&
+                matrix[12] == by.x && matrix[13] == by.y && matrix[14] == by.z;
+        };
+
+        Check("four characters with an animator make four skin items", skinningList.items.size() == 4);
+        Check("the list holds one matrix per joint of each", skinningList.skinMatrices.size() == 7);
+        Check("a model with no animator does not bend, even when it has clips",
+              skinsAt(1) == std::vector<std::uint32_t>{kNoSkinItem, kNoSkinItem});
+
+        const std::vector<std::uint32_t> twoParts = skinsAt(2);
+        Check("both parts of a model share one skin item", twoParts.size() == 2 && twoParts[0] == twoParts[1] &&
+              twoParts[0] != kNoSkinItem);
+        const std::vector<std::uint32_t> onePart = skinsAt(3);
+        Check("a skin item names the mesh it bends", twoParts[0] < 4 && onePart[0] < 4 &&
+              skinningList.items[twoParts[0]].mesh.index == 7 && skinningList.items[onePart[0]].mesh.index == 9);
+
+        Check("a quarter of a clip that slides 4 moves the vertices by 1", moves(2, 0, MATH::Vec3(1.0f, 0.0f, 0.0f)));
+        Check("the second joint follows the first", moves(2, 1, MATH::Vec3(1.0f, 0.0f, 0.0f)));
+        Check("a model with another joint count gets its own matrices", moves(3, 0, MATH::Vec3(8.0f, 0.0f, 0.0f)));
+        Check("a model with a previous step bends too", moves(4, 0, MATH::Vec3(3.0f, 0.0f, 0.0f)) &&
+              moves(4, 1, MATH::Vec3(3.0f, 0.0f, 0.0f)));
+        Check("the animator's clip number picks the clip", moves(5, 0, MATH::Vec3(0.0f, 0.0f, 4.0f)));
+    }
+
+    std::cout << "\n-- AdvanceAnimatorsSystem --\n";
+    {
+        World animatorWorld;
+        SystemRegistry animatorRegistry(animatorWorld);
+        animatorRegistry.Add(Phase::Update, std::make_unique<AdvanceAnimatorsSystem>(animatorWorld));
+
+        /* Two models whose clip 0 has another length, so a system that reads the wrong model gives a wrong progress */
+        const auto makeAnimation = [](const float firstSeconds, const float secondSeconds)
+        {
+            auto animation = std::make_shared<VKNAnimation>();
+            animation->clips = {{.name = "idle", .seconds = firstSeconds}, {.name = "attack", .seconds = secondSeconds}};
+            return animation;
+        };
+        ModelLibrary library;
+        const ModelHandle slow = library.Add({.animation = makeAnimation(2.0f, 1.0f)});
+        const ModelHandle fast = library.Add({.animation = makeAnimation(0.5f, 1.0f)});
+        animatorWorld.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&library});
+
+        const Entity player = animatorWorld.CreateEntity(ModelRenderableComponent{.modelHandle = slow},
+                                                         AnimatorComponent{});
+        const Entity dummy = animatorWorld.CreateEntity(ModelRenderableComponent{.modelHandle = slow},
+                                                        AnimatorComponent{.progress = 0.5f});
+        const Entity attacker = animatorWorld.CreateEntity(ModelRenderableComponent{.modelHandle = slow},
+                                                           AnimatorComponent{.clip = 1, .loops = false});
+        const Entity other = animatorWorld.CreateEntity(ModelRenderableComponent{.modelHandle = fast},
+                                                        AnimatorComponent{});
+        const auto progressOf = [&](const Entity entity)
+        {
+            return animatorWorld.GetComponent<AnimatorComponent>(entity)->progress;
+        };
+
+        /* Every number here is a sum of halves, quarters and eighths, so the floats are exact */
+        animatorRegistry.RunPhase(Phase::Update, 0.25f);
+        Check("0.25 s is an eighth of a 2 s clip", progressOf(player) == 0.125f);
+        Check("a character that starts halfway stays halfway ahead", progressOf(dummy) == 0.625f);
+        Check("the clip's number picks the length", progressOf(attacker) == 0.25f);
+        Check("the same number on another model picks that model's clip", progressOf(other) == 0.5f);
+
+        animatorRegistry.RunPhase(Phase::Update, 1.0f);
+        Check("a clip that loops starts again after the end", progressOf(dummy) == 0.125f);
+        Check("a clip that does not loop stops at 1", progressOf(attacker) == 1.0f);
+
+        animatorRegistry.RunPhase(Phase::Update, 5.0f);
+        Check("a frame longer than two whole clips still lands inside the clip", progressOf(player) == 0.125f);
+        Check("a stopped clip stays at 1", progressOf(attacker) == 1.0f);
+
+        animatorWorld.GetComponent<AnimatorComponent>(player)->progress = 0.75f;
+        animatorRegistry.RunPhase(Phase::Update, 0.5f);
+        Check("a clip that lands exactly on its end is at 0 again", progressOf(player) == 0.0f);
     }
 
     std::cout << "\n-- StorePreviousStepTransformSystem --\n";

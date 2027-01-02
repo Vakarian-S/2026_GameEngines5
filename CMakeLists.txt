@@ -386,6 +386,10 @@ add_executable(EcsTests
         include/game/systems/DestroyDeadEntitiesSystem.h
         src/core/ModelLibrary.cpp
         include/core/ModelLibrary.h
+        src/core/animation/Pose.cpp
+        include/core/animation/Pose.h
+        src/core/systems/AdvanceAnimatorsSystem.cpp
+        include/core/systems/AdvanceAnimatorsSystem.h
         src/core/systems/DrawModelsSystem.cpp
         include/core/systems/DrawModelsSystem.h
         src/core/systems/DrawRenderablesSystem.cpp
@@ -515,14 +519,16 @@ vkn_apply_common_settings(FacingTests)
 
 # =============== ModelFileTests ===============
 #
-# The .vknmodel loader on the brute's real file, and on broken copies of its bytes. The loader and
-# the math library with no SDL. The test reads the brute from the source tree, so it needs no copy
-# next to the executable.
+# The .vknmodel loader on the brute's real file, and on broken copies of its bytes. Also the pose
+# math, on the brute's clips. The math library with no SDL. The test reads the brute from the source
+# tree, so it needs no copy next to the executable.
 
 add_executable(ModelFileTests
         tests/ModelFileTests.cpp
         src/core/LoadVKNModel.cpp
         include/core/LoadVKNModel.h
+        src/core/animation/Pose.cpp
+        include/core/animation/Pose.h
 )
 target_include_directories(ModelFileTests PRIVATE include)
 target_link_libraries(ModelFileTests PRIVATE MathLibrary)

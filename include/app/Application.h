@@ -71,6 +71,8 @@ private:
     bool isSnapshotInterpolationEnabled = true;
     /** How many line vertices the last frame held. The next frame reserves that many. Starts at 512, so the first frame reserves too */
     std::size_t lastDebugLineCount = 512;
+    /** How many skin matrices the last frame held. The next frame reserves that many */
+    std::size_t lastSkinMatrixCount = 0;
     /** Hands frameArena to the draw list as a std::pmr memory resource */
     ArenaResource frameMemory;
     /** Struct that holds the state of user input */

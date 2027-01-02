@@ -35,7 +35,7 @@ struct VKNModelVertexWeights
 static_assert(sizeof(VKNModelVertexWeights) == 8);
 
 /**
- * How a joint sits on its parent
+ * A specific pose for a joint at a given time, indicating how the joint sits on its parent
  */
 struct VKNModelJointPose
 {

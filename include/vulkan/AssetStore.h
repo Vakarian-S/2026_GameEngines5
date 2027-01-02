@@ -106,6 +106,14 @@ public:
     const ModelLibrary& GetModelLibrary() const override { return modelLibrary; }
 
     /**
+     * Looks up an animation clip by model and name on the Model Library resource
+     * @param model model handle to look into for the clip
+     * @param clipName name of the animation clip to find
+     * @return the index of the animation clip inside the models clip list
+     */
+    uint32_t GetAnimationClip(const ModelHandle model, const std::string& clipName) const override;
+
+    /**
     * Loads an image file into GPU memory.
     * @param path the image file, as a path next to the executable, such as "assets/textures/skull_texture.jpg"
     * @return the handle that names the texture in a MaterialDesc
