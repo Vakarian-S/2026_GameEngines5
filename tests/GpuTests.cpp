@@ -60,11 +60,11 @@ namespace
     const std::string kBrokenBrute = "tests/assets/models/broken.vknmodel";
 
     /* =============== Where the brute's bytes are =============== */
-    constexpr std::size_t kPartCountAt = 8;
-    constexpr std::size_t kPartsAt = 92;
-    constexpr std::size_t kPartBytes = 80;
-    /** Counts from the start of one part */
-    constexpr std::size_t kPartHasTexture = 44;
+    constexpr std::size_t kSubmeshCountAt = 8;
+    constexpr std::size_t kSubmeshesAt = 92;
+    constexpr std::size_t kSubmeshBytes = 80;
+    /** Counts from the start of one submesh */
+    constexpr std::size_t kSubmeshHasTexture = 44;
 
     /** Prints one named expectation, and remembers whether it held. */
     void Check(const char* what, const bool held)
@@ -272,7 +272,7 @@ namespace
         return vertices;
     }
 
-    /** Bends every vertex on the CPU with the item's matrices, and compares it with what the GPU wrote */
+    /** Skins every vertex on the CPU with the item's matrices, and compares it with what the GPU wrote */
     VertexDifference CompareWithCpu(const VKNModel& model, const SkinningList& list, const std::uint32_t skinItem,
                                     const std::vector<VKNModelVertex>& gpuVertices)
     {
@@ -380,14 +380,14 @@ int main()
                 const Mesh& mesh = store.GetMesh(brute.meshHandle);
 
                 Check("the mesh has every index", mesh.indexCount == 8646);
-                Check("the model has 2 parts", brute.partCount == 2);
-                Check("the painted part starts at 0", brute.parts[0].firstIndex == 0 && brute.parts[0].indexCount == 8391);
-                Check("the team part covers the rest", brute.parts[1].firstIndex == 8391 && brute.parts[1].indexCount == 255);
-                Check("each part has its own material", brute.parts[0].material.index != brute.parts[1].material.index);
-                Check("only the team part takes the team colour",
-                      !brute.parts[0].usesTeamColour && brute.parts[1].usesTeamColour);
-                Check("both materials have a set", store.GetMaterialSet(brute.parts[0].material) != VK_NULL_HANDLE &&
-                      store.GetMaterialSet(brute.parts[1].material) != VK_NULL_HANDLE);
+                Check("the model has 2 submeshes", brute.submeshCount == 2);
+                Check("the painted submesh starts at 0", brute.submeshes[0].firstIndex == 0 && brute.submeshes[0].indexCount == 8391);
+                Check("the team submesh covers the rest", brute.submeshes[1].firstIndex == 8391 && brute.submeshes[1].indexCount == 255);
+                Check("each submesh has its own material", brute.submeshes[0].material.index != brute.submeshes[1].material.index);
+                Check("only the team submesh takes the team colour",
+                      !brute.submeshes[0].usesTeamColour && brute.submeshes[1].usesTeamColour);
+                Check("both materials have a set", store.GetMaterialSet(brute.submeshes[0].material) != VK_NULL_HANDLE &&
+                      store.GetMaterialSet(brute.submeshes[1].material) != VK_NULL_HANDLE);
                 Check("the animation has 37 joints and 14 clips", brute.animation != nullptr &&
                       brute.animation->joints.size() == 37 && brute.animation->clips.size() == 14);
 
@@ -428,29 +428,29 @@ int main()
             const std::vector<char> good = PATHS::ReadFile(kBrute);
 
             std::vector<char> noTexture = good;
-            Put(noTexture, kPartsAt + kPartBytes + kPartHasTexture, 0);
+            Put(noTexture, kSubmeshesAt + kSubmeshBytes + kSubmeshHasTexture, 0);
             const std::string noTextureError = ModelError(store, noTexture);
-            Check("a part with no texture throws", !noTextureError.empty());
-            Check("the message names the file and the part", Contains(noTextureError, kBrokenBrute) &&
+            Check("a submesh with no texture throws", !noTextureError.empty());
+            Check("the message names the file and the submesh", Contains(noTextureError, kBrokenBrute) &&
                   Contains(noTextureError, "'team' has no texture"));
 
-            /* Both parts a second time, so the file has 4 */
-            std::vector<char> fourParts = good;
-            const std::vector<char> parts(good.begin() + kPartsAt, good.begin() + kPartsAt + 2 * kPartBytes);
-            fourParts.insert(fourParts.begin() + kPartsAt, parts.begin(), parts.end());
-            Put(fourParts, kPartCountAt, 4);
-            Check("4 parts throw", Contains(ModelError(store, fourParts), "it has 4 parts"));
+            /* Both submeshes a second time, so the file has 4 */
+            std::vector<char> fourSubmeshes = good;
+            const std::vector<char> submeshes(good.begin() + kSubmeshesAt, good.begin() + kSubmeshesAt + 2 * kSubmeshBytes);
+            fourSubmeshes.insert(fourSubmeshes.begin() + kSubmeshesAt, submeshes.begin(), submeshes.end());
+            Put(fourSubmeshes, kSubmeshCountAt, 4);
+            Check("4 submeshes throw", Contains(ModelError(store, fourSubmeshes), "it has 4 submeshes"));
 
-            std::vector<char> noParts = good;
-            noParts.erase(noParts.begin() + kPartsAt, noParts.begin() + kPartsAt + 2 * kPartBytes);
-            Put(noParts, kPartCountAt, 0);
-            Check("0 parts throw", Contains(ModelError(store, noParts), "it has 0 parts"));
+            std::vector<char> noSubmeshes = good;
+            noSubmeshes.erase(noSubmeshes.begin() + kSubmeshesAt, noSubmeshes.begin() + kSubmeshesAt + 2 * kSubmeshBytes);
+            Put(noSubmeshes, kSubmeshCountAt, 0);
+            Check("0 submeshes throw", Contains(ModelError(store, noSubmeshes), "it has 0 submeshes"));
 
             Check("the store has no mesh from the refused models", store.CreateCube().index == 0);
         }
 
-        std::cout << "\nTEST CASE: the compute shader bends a mesh like the CPU does\n";
-        std::cout << "Two brutes share a mesh and play different clips. The CPU bends every vertex too, and both agree.\n";
+        std::cout << "\nTEST CASE: the compute shader skins a mesh like the CPU does\n";
+        std::cout << "Two brutes share a mesh and play different clips. The CPU skins every vertex too, and both agree.\n";
         {
             CapturedErrors errors;
             try

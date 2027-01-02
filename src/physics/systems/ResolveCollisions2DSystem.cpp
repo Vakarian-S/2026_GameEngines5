@@ -1,4 +1,4 @@
-﻿#include "physics/systems/Collision2DPushOutSystem.h"
+﻿#include "physics/systems/ResolveCollisions2DSystem.h"
 #include "VMath.h"
 #include "core/Components.h"
 #include "math/VectorMath.h"
@@ -62,17 +62,17 @@ namespace
     }
 
     /**
-     * Calls the FindPushOut that matches the two shapes. When only the opposite order exists, such as
+     * Calls the ComputePenetration that matches the two shapes. When only the opposite order exists, such as
      * circle against rectangle for a rectangle and a circle, it swaps them and flips the push
      */
     template <typename ShapeA, typename ShapeB>
     MATH::Vec2 FindPushInEitherOrder(const TransformComponent& a, const ShapeA& shapeA,
                                      const TransformComponent& b, const ShapeB& shapeB)
     {
-        if constexpr (requires { PHYSICS::FindPushOut(a, shapeA, b, shapeB); })
-            return PHYSICS::FindPushOut(a, shapeA, b, shapeB);
+        if constexpr (requires { PHYSICS::ComputePenetration(a, shapeA, b, shapeB); })
+            return PHYSICS::ComputePenetration(a, shapeA, b, shapeB);
         else
-            return -PHYSICS::FindPushOut(b, shapeB, a, shapeA);
+            return -PHYSICS::ComputePenetration(b, shapeB, a, shapeA);
     }
 
     /** @return the push that moves body a out of body b, or zero when they do not touch */
@@ -102,8 +102,8 @@ namespace
     }
 }
 
-Collision2DPushOutSystem::Collision2DPushOutSystem(World& world) :
-    System("Collision2DPushOut",
+ResolveCollisions2DSystem::ResolveCollisions2DSystem(World& world) :
+    System("ResolveCollisions2D",
            COMPONENTS::MaskOf<
                TransformComponent,
                PHYSICS::CircleColliderComponent,
@@ -118,7 +118,7 @@ Collision2DPushOutSystem::Collision2DPushOutSystem(World& world) :
 {
 }
 
-void Collision2DPushOutSystem::Run(const SystemContext& context)
+void ResolveCollisions2DSystem::Run(const SystemContext& context)
 {
     std::vector<ShapeBody> bodies;
     bodies.reserve(circles.Count() + cones.Count() + rectangles.Count());

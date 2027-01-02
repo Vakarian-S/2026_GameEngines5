@@ -1,9 +1,9 @@
 #version 450
 
-/* One corner of a line */
+/* One vertex of a line */
 layout (location = 0) in vec3 inPosition;
 
-/* The color of the given line corner */
+/* The color of the given line vertex */
 layout (location = 1) in vec3 inColor;
 
 /* The camera, read from the uniform buffer bound at set 0, binding 0. The fields match CameraUniform */

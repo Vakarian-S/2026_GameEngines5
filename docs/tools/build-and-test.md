@@ -17,7 +17,7 @@ Sixteen programs and one library.
 | `EcsTests` | program | `tests/EcsTests.cpp`, the ECS checks |
 | `ArenaTests` | program | `tests/ArenaTests.cpp`, the arena's checks |
 | `PhysicsTests` | program | `tests/PhysicsTests.cpp`, the physics math's checks: the ray, the quadratic solver, the ray-shape tests, the rigid-body math, the per-axis scale math, the 2D collision shapes, and `Lerp`, `Slerp` and `ExponentialDecay`. Also the `game` free functions with no SDL: `FigureEightPathPosition` and `CommandFromHeldActions` |
-| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D push-out system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. |
+| `PhysicsSystemTests` | program | `tests/PhysicsSystemTests.cpp`, the physics systems on a World: picking, the pick ray, grab line and collider drawing, the dangle systems, and the 2D collision system with the tutorial island's walls. Also the real `PhysicsScene` with a fake asset loader, which measures the scene's arena. |
 | `GpuTests` | program | `tests/GpuTests.cpp`, the checks for Vulkan classes that need a real GPU: `CubeMap`, `AssetStore`'s `CreateModel` and `GetAnimationClip`, and `SkinningPass`. |
 | `MessageTests` | program | `tests/MessageTests.cpp`, the byte layout of the network messages, snapshots included: `ByteWriter`, `ByteReader` and `NetMessages`, with no GNS |
 | `ReplicationTests` | program | `tests/ReplicationTests.cpp`, the client side of replication with no GNS: `IsNewerTick`, `ServerEntityMap`, the snapshot apply, the history sampling, the interpolation clock, the local player tag, the four client systems, the follow camera and the `--fake-network` flag, on a client World with snapshots put in its inbox by hand |
@@ -157,13 +157,13 @@ because `InputState.h` includes SDL. It runs 325 checks in every configuration (
 sphere, box, can and capsule, `ToLocalRay`, `MakePickRay`, and from 4c the forces, drag, position,
 orientation, inertia per shape, grip, the spin limit and `MouseConstraint`, and from the non-uniform
 scale work the per-component math in `math/VectorMath.h`, a box scaled on one axis, per-axis
-inertia and `NormalMatrix`. The 2D collision adds `ToPlane`, `Overlap` and `FindPushOut` for circles,
+inertia and `NormalMatrix`. The 2D collision adds `ToPlane`, `Overlap` and `ComputePenetration` for circles,
 rectangles and cones, with a grid of spots per pair that checks the push is exactly long enough,
 and two light touches that only a true arc finds. Floats are compared with `Near`, within `1e-4`.
 
 `PhysicsSystemTests` runs the physics systems through a `SystemRegistry`, with the mouse set by hand in
 `InputState`. It needs SDL's headers, but it opens no window. It runs 86 checks in
-both configurations (2026-12-28). The 2D push-out cases include a walk around the tutorial island: it
+both configurations (2026-12-28). The 2D collision cases include a walk around the tutorial island: it
 loads the real `kSceneWalls` table, so a wall that blocks a gate or a plaza fails the test. Another case sends a creature into the gap
 between a round wall and a standing creature, which fails when the walls are not checked last. Its last case creates the real `PhysicsScene`, picks the six shapes in
 all 720 orders, and prints the arena's peak: 137,312 bytes in Debug and 136,464 in Release. The peak is
@@ -180,8 +180,8 @@ throws. It runs 43 checks in both configurations (2027-01-01):
   each throw with the file's name
 - the brute becomes one mesh, two materials and one animation, and a second call with the same path returns the same ones
 - each clip's name gives its place in the model's clip list, and a name that no clip has throws
-- a part with no texture, 4 parts and 0 parts each throw, and the store gets no mesh from them
-- the compute shader bends every vertex of the brute like the CPU does, for brutes in different poses, and also after the
+- a submesh with no texture, 4 submeshes and 0 submeshes each throw, and the store gets no mesh from them
+- the compute shader skins every vertex of the brute like the CPU does, for brutes in different poses, and also after the
   matrix buffer grows. The CPU cannot read the pass's buffer, so the test runs `skin.comp` once more with matrices that
   change nothing, into a buffer the CPU can read
 - each skin item gets its own vertex buffer, and the pool reuses its buffers from frame to frame
@@ -211,7 +211,7 @@ notice a wrong order in the scene.
 
 `ModelFileTests` compiles `LoadVKNModel.cpp` and `Pose.cpp`, and links `MathLibrary`, with no SDL. It runs
 56 checks in Debug and Release (2027-01-01):
-- the brute's counts, texture name and parts, with their roughness, metallic value and emissive colour
+- the brute's counts, texture name and submeshes, with their roughness, metallic value and emissive colour
 - every skin matrix is the identity in the rest pose
 - `SamplePose` on every key of every clip, and between the keys of a small clip with round numbers
 - `BuildJointMatrices` on an arm of three joints: the elbow bends, and then the shoulder too
@@ -239,7 +239,7 @@ fixed-seed schedule of latency and loss. It runs 191 checks in every configurati
   one frame making one replica, a late tick filling its slot, a tick 8 or more behind the max dropped
   and counted, an unlisted replica marked with `goneTick`, a reused index, an unknown kind logged
   once, and ticks across the wrap
-- the sampling: blends, a blend across a lost tick, a guess up to 6 ticks then a hold, holds for a gone
+- the sampling: interpolation, also across a lost tick, extrapolation up to 6 ticks then a hold, holds for a gone
   replica, one sample, before the oldest and an empty history, and the wrap
 - the clock: the start, the rate staying at 1 on time and within limits under jitter, a 50 ms slowdown
   settling with no overshoot, 5% loss starving nothing, the reset past 30 ticks, and the wrap
@@ -511,7 +511,7 @@ with 0 leaked blocks, and no `[WARNING]`. The raw count proves the check can see
 its fake network's random numbers on real time, so the home and bad wifi numbers change from run to
 run. Leave the PC alone for about 2 minutes: Ctrl+I goes to the client only while its window has
 focus. The logs land in `-OutDir`, `%TEMP%\vkn-check-interpolation` by default. On 2026-12-09 every
-pass held 0 frames with 0 resets; bad wifi read delay 3.8 and 6 guessed.
+pass held 0 frames with 0 resets; bad wifi read delay 3.8 and 6 extrapolated.
 
 ## Checking the network under lag
 
@@ -615,8 +615,8 @@ python scripts/convert-models.py --check
 The script stops at a feature the engine does not support, such as a scaled joint, morph targets or unevenly spaced keys,
 and names it. The comment at the top of the script describes the `.vknmodel` layout.
 
-Each material becomes a part with its colour, roughness, metallic value and emissive colour. The script also stops at a
-texture for the roughness or the glow, because the file holds one number per part.
+Each material becomes a submesh with its colour, roughness, metallic value and emissive colour. The script also stops at a
+texture for the roughness or the glow, because the file holds one number per submesh.
 
 ## Looking at a model
 
@@ -632,8 +632,8 @@ it gives out nothing but the viewer and `assets/models`. `model-viewer.html` als
 pick the folder or drop it on the page.
 
 It plays the clips at any speed, forward and in reverse, and steps one key at a time. It has 10 team colours, hides
-parts, and names the joint under the mouse when the skeleton is on. Reload reads the folder again after a new conversion.
-A broken file shows the reason.
+submeshes, and names the joint under the mouse when the skeleton is on. Reload reads the folder again after a new
+conversion. A broken file shows the reason.
 
 A model can have more textures. Save one next to the model as `<model>.<name>.jpg` or `.png`, such as
 `wolf_lizard_06_brute.grey_green.jpg`, and press Reload. The Texture dropdown then lists it as `grey_green`. The Texture

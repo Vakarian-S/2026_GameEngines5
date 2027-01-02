@@ -7,15 +7,15 @@
 #include "Handles.h"
 
 struct VKNAnimation;
-constexpr std::size_t kMaxModelParts = 3;
+constexpr std::size_t kMaxSubmeshes = 3;
 
-/** A single part of a vkn Model, for different textures */
-struct ModelRenderablePart
+/** A submesh: the range of a model's indices that uses one material */
+struct Submesh
 {
     MaterialHandle material;
     std::uint32_t firstIndex;
     std::uint32_t indexCount;
-    /** True when the entity's team colour tints this part */
+    /** True when the entity's team colour tints this submesh */
     bool usesTeamColour;
 };
 
@@ -23,7 +23,7 @@ struct ModelRenderablePart
 struct ModelAsset
 {
     MeshHandle meshHandle{};
-    std::array<ModelRenderablePart, kMaxModelParts> parts{};
-    std::uint32_t partCount = 0;
+    std::array<Submesh, kMaxSubmeshes> submeshes{};
+    std::uint32_t submeshCount = 0;
     std::shared_ptr<const VKNAnimation> animation;
 };

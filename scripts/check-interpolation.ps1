@@ -111,14 +111,14 @@ function Read-ReplicaLines($Log)
 {
     # One object per [Replicas] line, in the order the client printed them
     $pattern = "\[Replicas\] Snapshot Interpolation: (on|off) \| Interpolation delay ([\d.]+) \| rate ([\d.]+)\.\.([\d.]+) \| " +
-        "blended (\d+) guessed (\d+) held (\d+) \| resets (\d+) \| raw frozen (\d+) skipped (\d+)"
+        "interpolated (\d+) extrapolated (\d+) held (\d+) \| resets (\d+) \| raw frozen (\d+) skipped (\d+)"
     foreach ($match in @($Log | Select-String $pattern))
     {
         $g = $match.Matches[0].Groups
         [pscustomobject]@{
             InterpolationOn = $g[1].Value -eq "on"; Delay = [double]$g[2].Value
             RateMin = [double]$g[3].Value; RateMax = [double]$g[4].Value
-            Blended = [int]$g[5].Value; Guessed = [int]$g[6].Value; Held = [int]$g[7].Value
+            Interpolated = [int]$g[5].Value; Extrapolated = [int]$g[6].Value; Held = [int]$g[7].Value
             Resets = [int]$g[8].Value; Frozen = [int]$g[9].Value; Skipped = [int]$g[10].Value
         }
     }
@@ -129,14 +129,14 @@ function Get-Sums($Lines)
     # Adds up a mode's lines. Held % is of every replica frame snapshot interpolation drew
     $lines = @($Lines)
     $sum = { param($Field) [int](($lines | Measure-Object -Property $Field -Sum).Sum) }
-    $blended = & $sum "Blended"; $guessed = & $sum "Guessed"; $held = & $sum "Held"
-    $drawn = $blended + $guessed + $held
+    $interpolated = & $sum "Interpolated"; $extrapolated = & $sum "Extrapolated"; $held = & $sum "Held"
+    $drawn = $interpolated + $extrapolated + $held
     [pscustomobject]@{
         Lines = $lines.Count
         Delay = if ($lines.Count) { ($lines | Measure-Object -Property Delay -Average).Average } else { 0 }
         RateMin = if ($lines.Count) { ($lines | Measure-Object -Property RateMin -Minimum).Minimum } else { 0 }
         RateMax = if ($lines.Count) { ($lines | Measure-Object -Property RateMax -Maximum).Maximum } else { 0 }
-        Blended = $blended; Guessed = $guessed; Held = $held
+        Interpolated = $interpolated; Extrapolated = $extrapolated; Held = $held
         HeldPercent = if ($drawn) { 100.0 * $held / $drawn } else { 0 }
         Resets = & $sum "Resets"; Frozen = & $sum "Frozen"; Skipped = & $sum "Skipped"
     }
@@ -144,8 +144,8 @@ function Get-Sums($Lines)
 
 function Write-Sums([string]$Mode, $Sums)
 {
-    Write-Host ("    interpolation {0,-3}  {1,2} lines | delay {2:N1} | rate {3:N2}..{4:N2} | blended {5} guessed {6} held {7} ({8:N2}%) | resets {9} | raw frozen {10} skipped {11}" -f
-        $Mode, $Sums.Lines, $Sums.Delay, $Sums.RateMin, $Sums.RateMax, $Sums.Blended, $Sums.Guessed, $Sums.Held,
+    Write-Host ("    interpolation {0,-3}  {1,2} lines | delay {2:N1} | rate {3:N2}..{4:N2} | interpolated {5} extrapolated {6} held {7} ({8:N2}%) | resets {9} | raw frozen {10} skipped {11}" -f
+        $Mode, $Sums.Lines, $Sums.Delay, $Sums.RateMin, $Sums.RateMax, $Sums.Interpolated, $Sums.Extrapolated, $Sums.Held,
         $Sums.HeldPercent, $Sums.Resets, $Sums.Frozen, $Sums.Skipped)
 }
 

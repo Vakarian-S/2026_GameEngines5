@@ -14,7 +14,7 @@ struct SkinningList;
 
 class World;
 
-/** Adds one draw item per part of each entity that has a TransformComponent and a ModelRenderableComponent. Runs in Extract */
+/** Adds one draw item per submesh of each entity that has a TransformComponent and a ModelRenderableComponent. Runs in Extract */
 class DrawModelsSystem : public System
 {
 public:

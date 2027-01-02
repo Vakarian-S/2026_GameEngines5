@@ -2094,9 +2094,9 @@ int main()
         modelRegistry.Add(Phase::Extract, std::make_unique<DrawModelsSystem>(modelWorld));
 
         ModelLibrary library;
-        library.Add({.meshHandle = {3}, .parts = {{{{9}, 0, 30, false}}}, .partCount = 1});
+        library.Add({.meshHandle = {3}, .submeshes = {{{{9}, 0, 30, false}}}, .submeshCount = 1});
         const ModelHandle model = library.Add({
-            .meshHandle = {7}, .parts = {{{{1}, 0, 300, false}, {{2}, 300, 60, true}}}, .partCount = 2
+            .meshHandle = {7}, .submeshes = {{{{1}, 0, 300, false}, {{2}, 300, 60, true}}}, .submeshCount = 2
         });
         modelWorld.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&library});
 
@@ -2113,26 +2113,26 @@ int main()
         modelWorld.GetResources().Set<FixedStepAlpha>(FixedStepAlpha{.alpha = 0.25f});
         modelRegistry.RunPhase(Phase::Extract, 1.0f / 60.0f);
 
-        Check("two models with two parts make four items", drawList.size() == 4);
+        Check("two models with two submeshes make four items", drawList.size() == 4);
         if (drawList.size() == 4)
         {
             const DrawItem& first = drawList[0];
             const DrawItem& second = drawList[1];
             Check("both items use the mesh behind the handle", first.mesh.index == 7 && second.mesh.index == 7);
-            Check("each item has its part's material", first.material.index == 1 && second.material.index == 2);
-            Check("each item has its part's range", first.firstIndex == 0 && first.indexCount == 300 &&
+            Check("each item has its submesh's material", first.material.index == 1 && second.material.index == 2);
+            Check("each item has its submesh's range", first.firstIndex == 0 && first.indexCount == 300 &&
                   second.firstIndex == 300 && second.indexCount == 60);
-            Check("only the part with the flag gets the team colour", first.teamColour == 0 && second.teamColour == 5);
+            Check("only the submesh with the flag gets the team colour", first.teamColour == 0 && second.teamColour == 5);
             Check("a model with no team colour stays white", drawList[3].teamColour == 0);
-            Check("both parts sit in the same place", first.transform[12] == 8.0f && second.transform[12] == 8.0f);
-            Check("only the first part casts a shadow", first.castsShadow && !second.castsShadow);
-            Check("a model that casts no shadow has no part that does", !drawList[2].castsShadow && !drawList[3].castsShadow);
+            Check("both submeshes sit in the same place", first.transform[12] == 8.0f && second.transform[12] == 8.0f);
+            Check("only the first submesh casts a shadow", first.castsShadow && !second.castsShadow);
+            Check("a model that casts no shadow has no submesh that does", !drawList[2].castsShadow && !drawList[3].castsShadow);
             Check("a model with a previous step blends by the alpha", drawList[2].transform[12] == 1.0f &&
                   drawList[3].transform[12] == 1.0f);
         }
     }
 
-    std::cout << "\n-- DrawModelsSystem, models that bend --\n";
+    std::cout << "\n-- DrawModelsSystem, skinned models --\n";
     {
         World skinWorld;
         SystemRegistry skinRegistry(skinWorld);
@@ -2159,11 +2159,11 @@ int main()
 
         ModelLibrary library;
         const ModelHandle tall = library.Add({
-            .meshHandle = {7}, .parts = {{{{1}, 0, 300, false}, {{2}, 300, 60, true}}}, .partCount = 2,
+            .meshHandle = {7}, .submeshes = {{{{1}, 0, 300, false}, {{2}, 300, 60, true}}}, .submeshCount = 2,
             .animation = tallAnimation
         });
         const ModelHandle small = library.Add({
-            .meshHandle = {9}, .parts = {{{{3}, 0, 30, false}}}, .partCount = 1, .animation = shortAnimation
+            .meshHandle = {9}, .submeshes = {{{{3}, 0, 30, false}}}, .submeshCount = 1, .animation = shortAnimation
         });
         skinWorld.GetResources().Insert<ModelLibrarySource>(ModelLibrarySource{&library});
 
@@ -2211,20 +2211,20 @@ int main()
 
         Check("four characters with an animator make four skin items", skinningList.items.size() == 4);
         Check("the list holds one matrix per joint of each", skinningList.skinMatrices.size() == 7);
-        Check("a model with no animator does not bend, even when it has clips",
+        Check("a model with no animator is not skinned, even when it has clips",
               skinsAt(1) == std::vector<std::uint32_t>{kNoSkinItem, kNoSkinItem});
 
-        const std::vector<std::uint32_t> twoParts = skinsAt(2);
-        Check("both parts of a model share one skin item", twoParts.size() == 2 && twoParts[0] == twoParts[1] &&
-              twoParts[0] != kNoSkinItem);
-        const std::vector<std::uint32_t> onePart = skinsAt(3);
-        Check("a skin item names the mesh it bends", twoParts[0] < 4 && onePart[0] < 4 &&
-              skinningList.items[twoParts[0]].mesh.index == 7 && skinningList.items[onePart[0]].mesh.index == 9);
+        const std::vector<std::uint32_t> twoSubmeshes = skinsAt(2);
+        Check("both submeshes of a model share one skin item", twoSubmeshes.size() == 2 && twoSubmeshes[0] == twoSubmeshes[1] &&
+              twoSubmeshes[0] != kNoSkinItem);
+        const std::vector<std::uint32_t> oneSubmesh = skinsAt(3);
+        Check("a skin item names the mesh it skins", twoSubmeshes[0] < 4 && oneSubmesh[0] < 4 &&
+              skinningList.items[twoSubmeshes[0]].mesh.index == 7 && skinningList.items[oneSubmesh[0]].mesh.index == 9);
 
         Check("a quarter of a clip that slides 4 moves the vertices by 1", moves(2, 0, MATH::Vec3(1.0f, 0.0f, 0.0f)));
         Check("the second joint follows the first", moves(2, 1, MATH::Vec3(1.0f, 0.0f, 0.0f)));
         Check("a model with another joint count gets its own matrices", moves(3, 0, MATH::Vec3(8.0f, 0.0f, 0.0f)));
-        Check("a model with a previous step bends too", moves(4, 0, MATH::Vec3(3.0f, 0.0f, 0.0f)) &&
+        Check("a model with a previous step is skinned too", moves(4, 0, MATH::Vec3(3.0f, 0.0f, 0.0f)) &&
               moves(4, 1, MATH::Vec3(3.0f, 0.0f, 0.0f)));
         Check("the animator's clip number picks the clip", moves(5, 0, MATH::Vec3(0.0f, 0.0f, 4.0f)));
     }

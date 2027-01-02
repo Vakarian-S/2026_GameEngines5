@@ -20,15 +20,15 @@
 
 class TemporaryCommandBuffers;
 
-/** One mesh in GPU memory: its corners, the corner numbers that make its triangles, and how many numbers there are. */
+/** One mesh in GPU memory: its vertices, the indices that make its triangles, and how many there are of each. */
 struct Mesh
 {
     /**
      * Copies both arrays into GPU memory.
      * @param gpuContext the device to build on. It must outlive this mesh
      * @param temporaryCommandBuffers runs the copies into GPU memory
-     * @param vertices the corners of the mesh
-     * @param indices the corner numbers. Every three make one triangle
+     * @param vertices the vertices of the mesh
+     * @param indices the indices. Every three make one triangle
      * @param weights the weights of the joints for a vertex
      */
     Mesh(const GPUContext& gpuContext, const TemporaryCommandBuffers& temporaryCommandBuffers,
@@ -40,7 +40,7 @@ struct Mesh
     uint32_t indexCount;
     uint32_t vertexCount;
     
-    /** Which joints pull each corner. Stays null for a mesh that never bends */
+    /** Which joints influence each vertex. Stays null for a mesh without skinning */
     std::unique_ptr<Buffer> weightBuffer;
 
     /** Bottom Level Acceleration Structure for this mesh. Stays null when ray queries are off */
@@ -109,7 +109,7 @@ public:
      */
     ModelHandle CreateModel(const std::string& path) override;
 
-    /** @return every model this loader made, with its mesh, its parts, and its animation */
+    /** @return every model this loader made, with its mesh, its submeshes, and its animation */
     const ModelLibrary& GetModelLibrary() const override { return modelLibrary; }
 
     /**

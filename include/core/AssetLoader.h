@@ -35,7 +35,7 @@ public:
      */
     virtual ModelHandle CreateModel(const std::string& path) = 0;
 
-    /** @return every model this loader made, with its mesh, its parts, and its animation */
+    /** @return every model this loader made, with its mesh, its submeshes, and its animation */
     virtual const ModelLibrary& GetModelLibrary() const = 0;
 
     /**

@@ -54,7 +54,7 @@ public:
      * @param topLevelAccelerationStructures_ TLAS used for ray queries.
      * @param descriptors_ The camera sets and buffers, one per frame slot. It must outlive this object
      * @param lineBuffers_ Line buffers for the debug lines
-     * @param skinningPass_ Skinning pass class for the vertex bending for animation
+     * @param skinningPass_ Skins the animated meshes before anything is drawn
      */
     FrameLoop(
         const GPUContext& gpuContext_,

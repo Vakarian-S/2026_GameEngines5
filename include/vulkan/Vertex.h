@@ -6,18 +6,18 @@
 #include "Vector.h"
 
 /**
- * One corner of a shape, as it is stored in a vertex buffer.
+ * One vertex of a shape, as it is stored in a vertex buffer.
  * The vertex shader receives one Vertex per run, split over its "in" variables.
  */
 struct Vertex
 {
-    /** Where the corner is, as x, y and z. The shader reads it at location 0. */
+    /** Where the vertex is, as x, y and z. The shader reads it at location 0. */
     MATH::Vec3 position;
 
-    /** The corner's Normal as a Vec3, The shader reads it at location 1. */
+    /** The vertex's normal as a Vec3, The shader reads it at location 1. */
     MATH::Vec3 normal;
 
-    /** Where the corner sits on the texture, from 0 to 1. The shader reads it at location 2 */
+    /** Where the vertex sits on the texture, from 0 to 1. The shader reads it at location 2 */
     MATH::Vec2 uv;
 
     /**

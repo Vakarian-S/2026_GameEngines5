@@ -76,12 +76,12 @@ MATH::Vec3 PHYSICS::ApplyAngularDrag(const MATH::Vec3& angularVelocity, float de
     return angularVelocity * (1 - kAngularDrag * deltaTime);
 }
 
-MATH::Vec3 PHYSICS::ApplyGrip(const MATH::Vec3& angularVelocity, const float deltaTime)
+MATH::Vec3 PHYSICS::ApplyGripDamping(const MATH::Vec3& angularVelocity, const float deltaTime)
 {
     return angularVelocity / (1 + kGripDamping * deltaTime);
 }
 
-MATH::Vec3 PHYSICS::LimitSpin(const MATH::Vec3& angularVelocity)
+MATH::Vec3 PHYSICS::ClampAngularVelocity(const MATH::Vec3& angularVelocity)
 {
     const float currentMag = MATH::VMath::mag(angularVelocity);
     return currentMag > kMaxAngularVelocity

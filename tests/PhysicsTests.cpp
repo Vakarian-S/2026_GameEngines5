@@ -1091,17 +1091,17 @@ int main()
         const MATH::Vec3 spin(0.0f, 2.0f, 1.0f);
         const MATH::Vec3 none(0.0f, 0.0f, 0.0f);
 
-        const MATH::Vec3 gripped = PHYSICS::ApplyGrip(spin, deltaTime);
+        const MATH::Vec3 gripped = PHYSICS::ApplyGripDamping(spin, deltaTime);
         Check("grip divides the spin by 1 + 7 dt", Near(gripped, spin * (1.0f / (1.0f + 7.0f * deltaTime))));
         Check("grip keeps the axis", Near(MATH::VMath::normalize(gripped), MATH::VMath::normalize(spin)));
-        Check("grip leaves zero at zero", Near(PHYSICS::ApplyGrip(none, deltaTime), none));
+        Check("grip leaves zero at zero", Near(PHYSICS::ApplyGripDamping(none, deltaTime), none));
 
         const MATH::Vec3 slow(3.0f, 0.0f, 4.0f);
         const MATH::Vec3 fast(12.0f, 0.0f, 16.0f);
-        Check("a spin of 5 is under the limit and stays the same", Near(PHYSICS::LimitSpin(slow), slow));
-        Check("a spin of 20 comes out at 12", Near(length(PHYSICS::LimitSpin(fast)), 12.0f));
-        Check("the limit keeps the axis", Near(MATH::VMath::normalize(PHYSICS::LimitSpin(fast)), MATH::VMath::normalize(fast)));
-        Check("the limit leaves zero at zero", Near(PHYSICS::LimitSpin(none), none));
+        Check("a spin of 5 is under the limit and stays the same", Near(PHYSICS::ClampAngularVelocity(slow), slow));
+        Check("a spin of 20 comes out at 12", Near(length(PHYSICS::ClampAngularVelocity(fast)), 12.0f));
+        Check("the limit keeps the axis", Near(MATH::VMath::normalize(PHYSICS::ClampAngularVelocity(fast)), MATH::VMath::normalize(fast)));
+        Check("the limit leaves zero at zero", Near(PHYSICS::ClampAngularVelocity(none), none));
 
         /* The held step as ApplyMouseConstraintSystem runs it: grip, solve, limit. A 1 kg pill held at its tip,
          * the mouse jerked 3 m sideways at once, then still for 10 s */
@@ -1116,10 +1116,10 @@ int main()
         {
             v = PHYSICS::ApplyForces(v, pillMass.mass, deltaTime);
             w = PHYSICS::ApplyAngularDrag(w, deltaTime);
-            w = PHYSICS::ApplyGrip(w, deltaTime);
+            w = PHYSICS::ApplyGripDamping(w, deltaTime);
             const PHYSICS::BodyVelocity held = PHYSICS::MouseConstraint(body, tip, mouse, pillMass, v, w, deltaTime);
             v = held.linear;
-            w = PHYSICS::LimitSpin(held.angular);
+            w = PHYSICS::ClampAngularVelocity(held.angular);
             fastest = std::max(fastest, length(w));
             body.position = PHYSICS::UpdatePosition(body.position, v, deltaTime);
             body.orientation = PHYSICS::UpdateOrientation(body.orientation, w, deltaTime);
@@ -1320,11 +1320,11 @@ int main()
         Check("exactly touching does not count", !PHYSICS::Overlap(origin, half, touching, half));
         Check("scale 3 reaches 1.9 away", PHYSICS::Overlap(scaled, half, far, half));
         Check("the push moves a away from b, by the depth",
-              Near(PHYSICS::FindPushOut(high, half, origin, half), MATH::Vec2(0.0f, 0.2f)));
+              Near(PHYSICS::ComputePenetration(high, half, origin, half), MATH::Vec2(0.0f, 0.2f)));
         Check("apart, the push is zero",
-              Near(PHYSICS::FindPushOut(origin, half, far, half), MATH::Vec2(0.0f, 0.0f)));
+              Near(PHYSICS::ComputePenetration(origin, half, far, half), MATH::Vec2(0.0f, 0.0f)));
         Check("on the same spot, the push is still both radii long",
-              Near(MATH::VMath::mag(PHYSICS::FindPushOut(origin, half, origin, half)), 1.0f));
+              Near(MATH::VMath::mag(PHYSICS::ComputePenetration(origin, half, origin, half)), 1.0f));
     }
 
     std::cout << "\nTEST CASE: a circle against a rectangle\n";
@@ -1339,7 +1339,7 @@ int main()
         const auto push = [&](const float x, const float z, const TransformComponent& wallTransform)
         {
             const TransformComponent at{.position = MATH::Vec3(x, 0.0f, z)};
-            return PHYSICS::FindPushOut(at, circle, wallTransform, wall);
+            return PHYSICS::ComputePenetration(at, circle, wallTransform, wall);
         };
 
         Check("in front of the long side, it goes straight back", Near(push(0.0f, 1.0f, origin), MATH::Vec2(0.0f, 0.45f)));
@@ -1398,7 +1398,7 @@ int main()
                         .position = MATH::Vec3(0.27f * static_cast<float>(column), 0.0f, 0.23f * static_cast<float>(row)),
                         .orientation = MATH::QMath::angleAxisRotation(37.0f * static_cast<float>(column + row), up)
                     };
-                    const MATH::Vec2 push = PHYSICS::FindPushOut(a, shapeA, b, shapeB);
+                    const MATH::Vec2 push = PHYSICS::ComputePenetration(a, shapeA, b, shapeB);
                     const float length = MATH::VMath::mag(push);
                     if ((length > MATH::kVerySmall) != overlap(a, shapeA, b, shapeB)) ++disagree;
                     /* Skip the lightest touches, where rounding decides the answer */
@@ -1451,9 +1451,9 @@ int main()
         const TransformComponent atArc{.position = MATH::Vec3(0.0f, 0.0f, 2.2f)};
         const TransformComponent inside{.position = MATH::Vec3(0.0f, 0.0f, 1.8f)};
         Check("past the arc, it goes forward by the missing 0.3 m",
-              Near(PHYSICS::FindPushOut(atArc, circle, origin, cone), MATH::Vec2(0.0f, 0.3f)));
+              Near(PHYSICS::ComputePenetration(atArc, circle, origin, cone), MATH::Vec2(0.0f, 0.3f)));
         Check("inside near the arc, it goes to the arc and then its whole radius out",
-              Near(PHYSICS::FindPushOut(inside, circle, origin, cone), MATH::Vec2(0.0f, 0.7f)));
+              Near(PHYSICS::ComputePenetration(inside, circle, origin, cone), MATH::Vec2(0.0f, 0.7f)));
     }
 
     std::cout << "\nTEST CASE: a cone's arc is a true curve against a rectangle and another cone\n";
@@ -1470,14 +1470,14 @@ int main()
             .orientation = MATH::QMath::angleAxisRotation(kSide * 57.29578f, up)
         };
         Check("a rectangle's flat side goes straight back by 5 mm",
-              Near(PHYSICS::FindPushOut(flatSide, rectangle, origin, cone), PHYSICS::ToPlane(toward * 0.005f)));
+              Near(PHYSICS::ComputePenetration(flatSide, rectangle, origin, cone), PHYSICS::ToPlane(toward * 0.005f)));
 
         const TransformComponent facing{
             .position = toward * 3.995f,
             .orientation = MATH::QMath::angleAxisRotation(180.0f, up)
         };
         Check("two arcs that face each other also separate by 5 mm",
-              Near(PHYSICS::FindPushOut(facing, cone, origin, cone), PHYSICS::ToPlane(toward * 0.005f)));
+              Near(PHYSICS::ComputePenetration(facing, cone, origin, cone), PHYSICS::ToPlane(toward * 0.005f)));
     }
 
     std::cout << "\nTEST CASE: CommandFromHeldActions turns each action bit into its direction\n";

@@ -103,7 +103,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0}d
 <h2>Team colour</h2>
 <div id="teams"></div>
 <label style="margin-top:8px"><input type="checkbox" id="glow">Glow of 20%</label>
-<h2>Parts</h2><div id="parts"></div>
+<h2>Submeshes</h2><div id="submeshes"></div>
 <h2>Show</h2>
 <label><input type="checkbox" id="split">Texture</label>
 <label><input type="checkbox" id="bones">Skeleton</label>
@@ -152,14 +152,14 @@ function readModel(buffer) {
     need(1, 88, 'header');
     const version = u32();
     if (version !== VERSION) throw Error(`The file has version ${version}, and this viewer reads version ${VERSION}. Convert it again, or update the viewer.`);
-    const [partCount, jointCount, vertexCount, indexCount, clipCount] = [u32(), u32(), u32(), u32(), u32()];
+    const [submeshCount, jointCount, vertexCount, indexCount, clipCount] = [u32(), u32(), u32(), u32(), u32()];
     const texture = text(64);
 
-    need(partCount, 80, 'parts');
-    const parts = [];
-    for (let i = 0; i < partCount; ++i) parts.push({name: text(32), color: [f32(), f32(), f32()], hasTexture: u32() !== 0,
+    need(submeshCount, 80, 'submeshes');
+    const submeshes = [];
+    for (let i = 0; i < submeshCount; ++i) submeshes.push({name: text(32), color: [f32(), f32(), f32()], hasTexture: u32() !== 0,
         usesTeamColor: u32() !== 0, roughness: f32(), metallic: f32(), emissive: [f32(), f32(), f32()], first: u32(), count: u32(), isShown: true});
-    if (parts.some(part => part.first + part.count > indexCount)) throw Error('A part uses triangles that do not exist.');
+    if (submeshes.some(submesh => submesh.first + submesh.count > indexCount)) throw Error('A submesh uses triangles that do not exist.');
 
     need(jointCount, 128, 'skeleton');
     const joints = [];
@@ -191,7 +191,7 @@ function readModel(buffer) {
         clips.push(clip);
     }
     if (at !== buffer.byteLength) throw Error(`The file has ${buffer.byteLength - at} bytes after its last clip.`);
-    return {texture, parts, joints, vertices, weights, indices, clips, bytes: buffer.byteLength};
+    return {texture, submeshes, joints, vertices, weights, indices, clips, bytes: buffer.byteLength};
 }
 
 /* ===== The pose. A matrix here is 3 rows of 4 numbers ===== */
@@ -240,7 +240,7 @@ const CAMERA = 'uniform mat4 camera;';
 const SKIN = `layout(std140) uniform Joints { vec4 rows[768]; };
     layout(location=0) in vec3 position; layout(location=1) in vec3 normal; layout(location=2) in vec2 uv;
     layout(location=3) in uvec4 joints; layout(location=4) in vec4 weights;
-    void bend(out vec3 p, out vec3 n) { p = vec3(0); n = vec3(0); for (int i = 0; i < 4; ++i) { int j = int(joints[i]) * 3; vec4 v = vec4(position, 1);
+    void skin(out vec3 p, out vec3 n) { p = vec3(0); n = vec3(0); for (int i = 0; i < 4; ++i) { int j = int(joints[i]) * 3; vec4 v = vec4(position, 1);
         p += weights[i] * vec3(dot(rows[j], v), dot(rows[j + 1], v), dot(rows[j + 2], v));
         n += weights[i] * vec3(dot(rows[j].xyz, normal), dot(rows[j + 1].xyz, normal), dot(rows[j + 2].xyz, normal)); } }`;
 let programs = {}, jointBuffer, lineBuffer, whiteTexture;
@@ -273,13 +273,13 @@ function makeTexture(image) {
 }
 
 if (gl) {
-    programs.mesh = makeProgram(CAMERA + SKIN + 'uniform vec3 eye; out vec3 n, toEye; out vec2 t; void main() { vec3 p; bend(p, n); t = uv; toEye = eye - p; gl_Position = camera * vec4(p, 1); }',
+    programs.mesh = makeProgram(CAMERA + SKIN + 'uniform vec3 eye; out vec3 n, toEye; out vec2 t; void main() { vec3 p; skin(p, n); t = uv; toEye = eye - p; gl_Position = camera * vec4(p, 1); }',
         `in vec3 n, toEye; in vec2 t; uniform sampler2D albedo; uniform vec3 color, glow; out vec4 o;
         void main() { vec3 surface = texture(albedo, t).rgb * color; float light = 0.5 + 0.95 * max(dot(normalize(n), normalize(vec3(0.45, 1, 0.55))), 0.0);
         /* The violet edge light belongs to this page, not to the game. It lifts dark models off the wall */
         float edge = pow(1.0 - max(dot(normalize(n), normalize(toEye)), 0.0), 3.0);
         o = vec4(pow(surface * light + glow + edge * vec3(0.16, 0.11, 0.24), vec3(1.0 / 2.2)), 1); }`);
-    programs.shadow = makeProgram(CAMERA + SKIN + 'void main() { vec3 p, n; bend(p, n); gl_Position = camera * vec4(p.x - p.y * 0.45, 0, p.z - p.y * 0.55, 1); }',
+    programs.shadow = makeProgram(CAMERA + SKIN + 'void main() { vec3 p, n; skin(p, n); gl_Position = camera * vec4(p.x - p.y * 0.45, 0, p.z - p.y * 0.55, 1); }',
         'uniform vec4 color; out vec4 o; void main() { o = color; }');
     programs.line = makeProgram(CAMERA + 'layout(location=0) in vec3 position; void main() { gl_Position = camera * vec4(position, 1); gl_PointSize = 7.0; }',
         'uniform vec4 color; out vec4 o; void main() { o = color; }');
@@ -383,25 +383,25 @@ function draw() {
         const tip = model.radius + 0.9;
         drawLines(matrix, [0, 0, tip - 0.7, 0, 0, tip, -0.2, 0, tip - 0.25, 0, 0, tip, 0.2, 0, tip - 0.25, 0, 0, tip], FRONT);
     }
-    const shown = model.parts.filter(part => part.isShown);
+    const shown = model.submeshes.filter(submesh => submesh.isShown);
     gl.bindVertexArray(gpu.vao);
     if ($('shadow').checked) {
         gl.useProgram(programs.shadow.program);
         gl.uniformMatrix4fv(programs.shadow.at('camera'), false, matrix);
         gl.uniform4fv(programs.shadow.at('color'), SHADOW);
-        for (const part of shown) gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
+        for (const submesh of shown) gl.drawElements(gl.TRIANGLES, submesh.count, gl.UNSIGNED_INT, submesh.first * 4);
     }
     gl.enable(gl.DEPTH_TEST);
     const team = toLinear(teamColor), {program, at} = programs.mesh;
     gl.useProgram(program);
     gl.uniformMatrix4fv(at('camera'), false, matrix);
     gl.uniform3fv(at('eye'), eyePosition());
-    for (const part of shown) {
-        const isTeam = part.usesTeamColor;
-        gl.bindTexture(gl.TEXTURE_2D, part.hasTexture && gpu.texture || whiteTexture);
-        gl.uniform3fv(at('color'), isTeam ? team : part.color);
-        gl.uniform3fv(at('glow'), !isTeam ? part.emissive : $('glow').checked ? team.map(v => v * 0.2) : [0, 0, 0]);
-        gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
+    for (const submesh of shown) {
+        const isTeam = submesh.usesTeamColor;
+        gl.bindTexture(gl.TEXTURE_2D, submesh.hasTexture && gpu.texture || whiteTexture);
+        gl.uniform3fv(at('color'), isTeam ? team : submesh.color);
+        gl.uniform3fv(at('glow'), !isTeam ? submesh.emissive : $('glow').checked ? team.map(v => v * 0.2) : [0, 0, 0]);
+        gl.drawElements(gl.TRIANGLES, submesh.count, gl.UNSIGNED_INT, submesh.first * 4);
     }
     gl.bindVertexArray(null);
     if ($('bones').checked) {
@@ -427,11 +427,11 @@ function flatBox() {
     return {left: width / 2 - flat.x * w, top: bar + height / 2 - flat.y * h, w, h, scale: fit};
 }
 
-/** One path per part with the outline of its triangles, from 0 to 1. A part keeps its path after the first time. */
-function uvPath(part) {
-    if (part.path) return part.path;
-    const path = part.path = new Path2D();
-    for (let i = part.first; i < part.first + part.count; i += 3) {
+/** One path per submesh with the outline of its triangles, from 0 to 1. A submesh keeps its path after the first time. */
+function uvPath(submesh) {
+    if (submesh.path) return submesh.path;
+    const path = submesh.path = new Path2D();
+    for (let i = submesh.first; i < submesh.first + submesh.count; i += 3) {
         const at = k => { const v = model.indices[i + k] * 8 + 6; return [model.vertices[v], model.vertices[v + 1]]; };
         path.moveTo(...at(0)); path.lineTo(...at(1)); path.lineTo(...at(2)); path.closePath();
     }
@@ -455,11 +455,11 @@ function drawFlat() {
     pen.setTransform(box.w * scale, 0, 0, box.h * scale, box.left * scale, box.top * scale);
     /* Thin lines from far away, so the texture stays visible under them */
     const thick = Math.min(0.45 * flat.zoom ** 0.6, 1.4);
-    for (const part of model.parts) {
-        if (!part.isShown || !part.hasTexture) continue;
+    for (const submesh of model.submeshes) {
+        if (!submesh.isShown || !submesh.hasTexture) continue;
         pen.lineWidth = thick / Math.min(box.w, box.h);
-        pen.strokeStyle = part.usesTeamColor ? teamColor : '#fff';
-        pen.stroke(uvPath(part));
+        pen.strokeStyle = submesh.usesTeamColor ? teamColor : '#fff';
+        pen.stroke(uvPath(submesh));
     }
 }
 
@@ -541,12 +541,12 @@ function clearModel() {
     image?.close();
     model = gpu = clip = image = null;
     $('textures').replaceChildren(); $('textures').disabled = true;
-    $('parts').replaceChildren(); $('numbers').replaceChildren(); $('clips').replaceChildren(); $('clips').disabled = true; $('now').textContent = '';
+    $('submeshes').replaceChildren(); $('numbers').replaceChildren(); $('clips').replaceChildren(); $('clips').disabled = true; $('now').textContent = '';
     isDirty = isFlatDirty = true;
 }
 
 async function show(name) {
-    const load = ++loadCount, isSame = name === current, oldTexture = $('textures').selectedOptions[0]?.text, oldClip = clip && clip.name, oldParts = new Map(model ? model.parts.map(part => [part.name, part.isShown]) : []);
+    const load = ++loadCount, isSame = name === current, oldTexture = $('textures').selectedOptions[0]?.text, oldClip = clip && clip.name, oldSubmeshes = new Map(model ? model.submeshes.map(submesh => [submesh.name, submesh.isShown]) : []);
     current = name;
     $('empty').hidden = true;
     $('models').value = name;
@@ -580,8 +580,8 @@ async function show(name) {
         low = Math.min(low, y); high = Math.max(high, y); radius = Math.max(radius, Math.hypot(x, z), y * 0.6);
     }
     Object.assign(model, {radius, height: high, size: high - low});
-    for (const part of model.parts) part.isShown = oldParts.get(part.name) ?? true;
-    fillParts();
+    for (const submesh of model.submeshes) submesh.isShown = oldSubmeshes.get(submesh.name) ?? true;
+    fillSubmeshes();
     fillNumbers();
     /* The value is the place in model.clips, and -1 is the rest pose */
     $('clips').replaceChildren(new Option('rest pose', -1), ...model.clips.map((item, i) => new Option(item.name, i)));
@@ -591,13 +591,13 @@ async function show(name) {
     if (isSame) progress = keep; else { resetCamera(); resetFlat(); }
 }
 
-function fillParts() {
-    $('parts').replaceChildren(...model.parts.map(part => {
+function fillSubmeshes() {
+    $('submeshes').replaceChildren(...model.submeshes.map(submesh => {
         const label = document.createElement('label'), box = document.createElement('input');
         box.type = 'checkbox';
-        box.checked = part.isShown;
-        box.addEventListener('change', () => { part.isShown = box.checked; isDirty = isFlatDirty = true; });
-        label.append(box, `${part.name}${part.hasTexture ? '' : ', no texture'}`);
+        box.checked = submesh.isShown;
+        box.addEventListener('change', () => { submesh.isShown = box.checked; isDirty = isFlatDirty = true; });
+        label.append(box, `${submesh.name}${submesh.hasTexture ? '' : ', no texture'}`);
         return label;
     }));
 }

@@ -4,7 +4,7 @@
 #include "math/Interpolation.h"
 
 /**
- * Blends two transforms: Lerp on position and scale, Slerp on orientation. Does not clamp t, so t above 1 guesses forward.
+ * Blends two transforms: Lerp on position and scale, Slerp on orientation. Does not clamp t, so t above 1 extrapolates.
  * @param from the transform at t = 0
  * @param to the transform at t = 1
  * @param t how far along, not clamped

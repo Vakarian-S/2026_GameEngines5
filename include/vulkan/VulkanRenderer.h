@@ -114,7 +114,7 @@ private:
     Pipeline skyPipeline;
     /** Line buffers that will be used for the linePipeline */
     LineBuffers lineBuffers;
-    /** Bends the animated meshes */
+    /** Skins the animated meshes */
     SkinningPass skinningPass;
 
     FrameLoop frameLoop;

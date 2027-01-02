@@ -32,7 +32,7 @@ struct SkinPushConstant
 static_assert(sizeof(SkinPushConstant) == 40);
 
 /**
- * Bends every mesh in the SkinningList with a compute shader, before anything is drawn.
+ * Skins every mesh in the SkinningList with a compute shader, before anything is drawn.
  * The mesh pass then reads the result as ordinary vertices.
  */
 class SkinningPass
@@ -44,7 +44,7 @@ public:
     /**
      * Fills this slot's matrix buffer and the list of dispatches. Call it after this slot's fence wait.
      * @param frameSlot which frame slot's matrix buffer to write
-     * @param skinningList what bends this frame
+     * @param skinningList what to skin this frame
      * @param assetStore where the meshes named in the list live
      */
     void Fill(uint32_t frameSlot, const SkinningList& skinningList, const AssetStore& assetStore);

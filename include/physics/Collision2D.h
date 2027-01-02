@@ -93,10 +93,10 @@ namespace PHYSICS
      * @param colliderB Collider for component B
      * @return The push for component A, or zero when they do not overlap
      */
-    MATH::Vec2 FindPushOut(const TransformComponent& a,
-                           const PHYSICS::CircleColliderComponent& colliderA,
-                           const TransformComponent& b,
-                           const PHYSICS::RectangleColliderComponent& colliderB);
+    MATH::Vec2 ComputePenetration(const TransformComponent& a,
+                                  const PHYSICS::CircleColliderComponent& colliderA,
+                                  const TransformComponent& b,
+                                  const PHYSICS::RectangleColliderComponent& colliderB);
     /**
      * Finds the shortest push that moves component A out of component B. It moves nothing itself
      * @param a TransformComponent of component A
@@ -105,10 +105,10 @@ namespace PHYSICS
      * @param colliderB Collider for component B
      * @return The push for component A, or zero when they do not overlap
      */
-    MATH::Vec2 FindPushOut(const TransformComponent& a,
-                           const PHYSICS::CircleColliderComponent& colliderA,
-                           const TransformComponent& b,
-                           const PHYSICS::ConeColliderComponent& colliderB);
+    MATH::Vec2 ComputePenetration(const TransformComponent& a,
+                                  const PHYSICS::CircleColliderComponent& colliderA,
+                                  const TransformComponent& b,
+                                  const PHYSICS::ConeColliderComponent& colliderB);
     /**
      * Finds the shortest push that moves component A out of component B. It moves nothing itself
      * @param a TransformComponent of component A
@@ -117,10 +117,10 @@ namespace PHYSICS
      * @param colliderB Collider for component B
      * @return The push for component A, or zero when they do not overlap
      */
-    MATH::Vec2 FindPushOut(const TransformComponent& a,
-                           const PHYSICS::CircleColliderComponent& colliderA,
-                           const TransformComponent& b,
-                           const PHYSICS::CircleColliderComponent& colliderB);
+    MATH::Vec2 ComputePenetration(const TransformComponent& a,
+                                  const PHYSICS::CircleColliderComponent& colliderA,
+                                  const TransformComponent& b,
+                                  const PHYSICS::CircleColliderComponent& colliderB);
     /**
      * Finds the shortest push that moves component A out of component B. It moves nothing itself
      * @param a TransformComponent of component A
@@ -129,10 +129,10 @@ namespace PHYSICS
      * @param colliderB Collider for component B
      * @return The push for component A, or zero when they do not overlap
      */
-    MATH::Vec2 FindPushOut(const TransformComponent& a,
-                           const PHYSICS::RectangleColliderComponent& colliderA,
-                           const TransformComponent& b,
-                           const PHYSICS::ConeColliderComponent& colliderB);
+    MATH::Vec2 ComputePenetration(const TransformComponent& a,
+                                  const PHYSICS::RectangleColliderComponent& colliderA,
+                                  const TransformComponent& b,
+                                  const PHYSICS::ConeColliderComponent& colliderB);
     /**
      * Finds the shortest push that moves component A out of component B. It moves nothing itself
      * @param a TransformComponent of component A
@@ -141,10 +141,10 @@ namespace PHYSICS
      * @param colliderB Collider for component B
      * @return The push for component A, or zero when they do not overlap
      */
-    MATH::Vec2 FindPushOut(const TransformComponent& a,
-                           const PHYSICS::RectangleColliderComponent& colliderA,
-                           const TransformComponent& b,
-                           const PHYSICS::RectangleColliderComponent& colliderB);
+    MATH::Vec2 ComputePenetration(const TransformComponent& a,
+                                  const PHYSICS::RectangleColliderComponent& colliderA,
+                                  const TransformComponent& b,
+                                  const PHYSICS::RectangleColliderComponent& colliderB);
     /**
      * Finds the shortest push that moves component A out of component B. It moves nothing itself
      * @param a TransformComponent of component A
@@ -153,8 +153,8 @@ namespace PHYSICS
      * @param colliderB Collider for component B
      * @return The push for component A, or zero when they do not overlap
      */
-    MATH::Vec2 FindPushOut(const TransformComponent& a,
-                           const PHYSICS::ConeColliderComponent& colliderA,
-                           const TransformComponent& b,
-                           const PHYSICS::ConeColliderComponent& colliderB);
+    MATH::Vec2 ComputePenetration(const TransformComponent& a,
+                                  const PHYSICS::ConeColliderComponent& colliderA,
+                                  const TransformComponent& b,
+                                  const PHYSICS::ConeColliderComponent& colliderB);
 }

@@ -9,27 +9,27 @@
 
 
 /**
- * One corner of the mesh: Positions, normals, Uvs.
+ * One vertex of the mesh: Positions, normals, Uvs.
  */
 struct VKNModelVertex
 {
-    /** Where the corner is, as x, y and z. The shader reads it at location 0. */
+    /** Where the vertex is, as x, y and z. The shader reads it at location 0. */
     MATH::Vec3 position;
-    /** The corner's Normal as a Vec3, The shader reads it at location 1. */
+    /** The vertex's normal as a Vec3, The shader reads it at location 1. */
     MATH::Vec3 normal;
-    /** Where the corner sits on the texture, from 0 to 1. The shader reads it at location 2 */
+    /** Where the vertex sits on the texture, from 0 to 1. The shader reads it at location 2 */
     MATH::Vec2 uv;
 };
 static_assert(sizeof(VKNModelVertex) == 32);
 
 /**
- * Which joints pull one vertex, and how hard. 
+ * Which joints influence one vertex, and how much.
  */
 struct VKNModelVertexWeights
 {
-    /** Up to 4 joints that pull the vertex, as places in VKNAnimation::joints. An unused slot is 0 */
+    /** Up to 4 joints that influence the vertex, as places in VKNAnimation::joints. An unused slot is 0 */
     std::uint8_t joints[4];
-    /** How hard the joint in the same slot pulls. The four add up to 255. An unused slot is 0 */
+    /** How much the joint in the same slot influences the vertex. The four add up to 255. An unused slot is 0 */
     std::uint8_t weights[4];
 };
 static_assert(sizeof(VKNModelVertexWeights) == 8);
@@ -50,25 +50,25 @@ static_assert(sizeof(VKNModelJointPose) == 28);
 /**
  * A piece of the mesh with its own material
  */
-struct VKNModelPart
+struct VKNSubmesh
 {
     /** The material's name from Blender, such as "painted" or "team" */
     std::string name;
     /** The material's colour as linear RGB, from 0 to 1 */
     MATH::Vec3 colour;
-    /** True when the part uses the model's texture. False means it only has its colour */
+    /** True when the submesh uses the model's texture. False means it only has its colour */
     bool hasTexture;
-    /** True when the part shows the team colour. The engine then ignores colour above */
+    /** True when the submesh shows the team colour. The engine then ignores colour above */
     bool usesTeamColour;
-    /** Roughness of the material for this part */
+    /** Roughness of the material for this submesh */
     float roughness;
-    /** Metallic value of the material for this part */
+    /** Metallic value of the material for this submesh */
     float metallic;
     /** Emissive colour of this material */
     MATH::Vec3 emissive;
-    /** Where the part starts in VKNModel::indices */
+    /** Where the submesh starts in VKNModel::indices */
     std::uint32_t firstIndex;
-    /** How many indices the part has. Three make one triangle */
+    /** How many indices the submesh has. Three make one triangle */
     std::uint32_t indexCount;
 };
 
@@ -114,20 +114,20 @@ struct VKNAnimation
 };
 
 /**
- * The Engines model format, it contains the info for vertices, the weights, the indices, the parts, the
+ * The Engines model format, it contains the info for vertices, the weights, the indices, the submeshes, the
  * texture name, the skeleton and the clips.
  * @warning The animation gets moved after creation, so its empty
  */
 struct VKNModel
 {
-    /** Every distinct corner. Corners that share a position, a normal and a UV are stored once. */
+    /** Every distinct vertex. Vertices that share a position, a normal and a UV are stored once. */
     std::vector<VKNModelVertex> vertices;
     /** Joints of the skeleton and their weights for each vertex */
     std::vector<VKNModelVertexWeights> weights;
     /** Indices for the model */
     std::vector<std::uint32_t> indices;
     /** name, colour, first index, count */
-    std::vector<VKNModelPart> parts;
+    std::vector<VKNSubmesh> submeshes;
     /** Corresponding texture filename */
     std::string texture;
     /** The skeleton and clips for the animations */

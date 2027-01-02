@@ -17,31 +17,31 @@
 namespace
 {
     /**
-     * Adds one draw item per part.
+     * Adds one draw item per submesh.
      * @param drawList the list to add to
-     * @param library where the model's mesh and parts are
+     * @param library where the model's mesh and submeshes are
      * @param renderable the entity's model, and how this entity draws it
      * @param modelMatrix where the entity sits in the world
-     * @param skinItem index to the skin item in skinning item list this collection of parts will use for animating
+     * @param skinItem index to the skin item in skinning item list this collection of submeshes will use for animating
      */
-    void AddParts(DrawList& drawList, const ModelLibrary& library, const ModelRenderableComponent& renderable,
-                  const MATH::Matrix4& modelMatrix, const std::uint32_t skinItem)
+    void AddSubmeshes(DrawList& drawList, const ModelLibrary& library, const ModelRenderableComponent& renderable,
+                      const MATH::Matrix4& modelMatrix, const std::uint32_t skinItem)
     {
         assert(renderable.teamColour < kMaxTeamColours && "The team colour table has no such entry");
         const ModelAsset& model = library.Get(renderable.modelHandle);
-        assert(model.partCount <= kMaxModelParts);
-        for (std::uint32_t i = 0; i < model.partCount; ++i)
+        assert(model.submeshCount <= kMaxSubmeshes);
+        for (std::uint32_t i = 0; i < model.submeshCount; ++i)
         {
-            const ModelRenderablePart& part = model.parts[i];
+            const Submesh& submesh = model.submeshes[i];
             drawList.push_back({
                 .mesh = model.meshHandle,
-                .material = part.material,
+                .material = submesh.material,
                 .transform = modelMatrix,
-                /* The shadow structure holds the whole mesh, so one part casts for all of them */
+                /* The BLAS holds the whole mesh, so one submesh casts for all of them */
                 .castsShadow = renderable.castsShadow && i == 0,
-                .teamColour = part.usesTeamColour ? renderable.teamColour : std::uint8_t{0},
-                .firstIndex = part.firstIndex,
-                .indexCount = part.indexCount,
+                .teamColour = submesh.usesTeamColour ? renderable.teamColour : std::uint8_t{0},
+                .firstIndex = submesh.firstIndex,
+                .indexCount = submesh.indexCount,
                 .skinItem = skinItem
             });
         }
@@ -117,8 +117,8 @@ void DrawModelsSystem::Run(const SystemContext& context)
     uint32_t total = 0;
     for (const Archetype* archetype : raw.Matches()) total += archetype->Count();
     for (const Archetype* archetype : renderInterpolated.Matches()) total += archetype->Count();
-    /* Room for every part a model can have, so the list takes one block from the frame arena */
-    drawList.reserve(drawList.size() + total * kMaxModelParts);
+    /* Room for every submesh a model can have, so the list takes one block from the frame arena */
+    drawList.reserve(drawList.size() + total * kMaxSubmeshes);
 
     raw.ForEachChunk([&](const ChunkView chunk)
     {
@@ -132,7 +132,7 @@ void DrawModelsSystem::Run(const SystemContext& context)
                                                ? AddSkin(skinningList, library, models[row], animators[row], poses,
                                                          jointToModel)
                                                : kNoSkinItem;
-            AddParts(drawList, library, models[row], ModelMatrix(transforms[row]), skinItem);
+            AddSubmeshes(drawList, library, models[row], ModelMatrix(transforms[row]), skinItem);
         }
     });
     renderInterpolated.ForEachChunk([&](const ChunkView chunk)
@@ -148,8 +148,8 @@ void DrawModelsSystem::Run(const SystemContext& context)
                                                ? AddSkin(skinningList, library, models[row], animators[row], poses,
                                                          jointToModel)
                                                : kNoSkinItem;
-            AddParts(drawList, library, models[row],
-                     ModelMatrix(BlendTransforms(previous[row].transform, transforms[row], fixedStepAlpha)), skinItem);
+            AddSubmeshes(drawList, library, models[row],
+                         ModelMatrix(BlendTransforms(previous[row].transform, transforms[row], fixedStepAlpha)), skinItem);
         }
     });
 }

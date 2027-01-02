@@ -23,7 +23,7 @@ struct DrawItem
     std::uint32_t firstIndex = 0;
     /** The amount of indices to draw for this item. 0 If its the whole mesh */
     std::uint32_t indexCount = 0;
-    /** Which item of the SkinningList bends this mesh */
+    /** Which item of the SkinningList skins this mesh */
     std::uint32_t skinItem = kNoSkinItem;
 };
 

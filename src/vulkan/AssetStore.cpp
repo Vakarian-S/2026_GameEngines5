@@ -80,7 +80,7 @@ Mesh::Mesh(
 {
     if (!weights.empty())
     {
-        assert(weights.size() == vertices.size() && "Every corner needs one entry of weights");
+        assert(weights.size() == vertices.size() && "Every vertex needs one entry of weights");
         weightBuffer = std::make_unique<Buffer>(
             gpuContext, temporaryCommandBuffers, weights.data(), weights.size_bytes(),
             VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
@@ -115,7 +115,7 @@ MeshHandle AssetStore::CreateCube()
 {
     if (cubeCache.has_value()) return cubeCache.value();
     /*
-    * Four corners per face, so each face has its own UVs. UV (0, 0) is the image's top-left
+    * Four vertices per face, so each face has its own UVs. UV (0, 0) is the image's top-left
     * pixel and V grows downwards, so on the four side faces V = 0 sits at the top, y = +0.5
     */
     constexpr Vertex cubeVertices[] = {
@@ -266,14 +266,14 @@ ModelHandle AssetStore::CreateModel(const std::string& path)
     /* Not const, because the animation moves out of it at the end */
     VKNModel model = LoadModelFile(PATHS::ReadFile(path), path);
 
-    if (model.parts.empty() || model.parts.size() > kMaxModelParts)
+    if (model.submeshes.empty() || model.submeshes.size() > kMaxSubmeshes)
         throw std::runtime_error(
-            path + ": it has " + std::to_string(model.parts.size()) + " parts, and the engine draws 1 to " +
-            std::to_string(kMaxModelParts));
+            path + ": it has " + std::to_string(model.submeshes.size()) + " submeshes, and the engine draws 1 to " +
+            std::to_string(kMaxSubmeshes));
 
-    for (const VKNModelPart& part : model.parts)
+    for (const VKNSubmesh& submesh : model.submeshes)
     {
-        if (!part.hasTexture) throw std::runtime_error(path + ": the part '" + part.name + "' has no texture");
+        if (!submesh.hasTexture) throw std::runtime_error(path + ": the submesh '" + submesh.name + "' has no texture");
     }
 
     ModelAsset asset;
@@ -293,21 +293,21 @@ ModelHandle AssetStore::CreateModel(const std::string& path)
     const TextureHandle texture = CreateTexture(folder + model.texture);
 
     /* =============== Materials =============== */
-    for (const VKNModelPart& part : model.parts)
+    for (const VKNSubmesh& submesh : model.submeshes)
     {
-        const float shininess = ShininessFrom(part.roughness);
+        const float shininess = ShininessFrom(submesh.roughness);
         const MaterialHandle material = CreateMaterial({
             .albedo = texture,
             .shininess = shininess,
             .specularStrength = SpecularStrengthFrom(shininess),
             /* White changes nothing, so the shader shows the pure team colour */
-            .colour = part.usesTeamColour ? MATH::Vec3(1.0f, 1.0f, 1.0f) : part.colour
+            .colour = submesh.usesTeamColour ? MATH::Vec3(1.0f, 1.0f, 1.0f) : submesh.colour
         });
-        asset.parts[asset.partCount] = {
-            .material = material, .firstIndex = part.firstIndex, .indexCount = part.indexCount,
-            .usesTeamColour = part.usesTeamColour
+        asset.submeshes[asset.submeshCount] = {
+            .material = material, .firstIndex = submesh.firstIndex, .indexCount = submesh.indexCount,
+            .usesTeamColour = submesh.usesTeamColour
         };
-        ++asset.partCount;
+        ++asset.submeshCount;
     }
     /* =============== Animation =============== */
     asset.animation = std::make_shared<const VKNAnimation>(std::move(model.animation));

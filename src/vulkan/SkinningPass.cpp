@@ -8,7 +8,7 @@
 
 namespace
 {
-    /** How many vertices one group bends. It matches local_size_x in skin.comp */
+    /** How many vertices one group skins. It matches local_size_x in skin.comp */
     constexpr uint32_t kVerticesPerGroup = 64;
 }
 
@@ -45,7 +45,7 @@ void SkinningPass::Fill(uint32_t frameSlot, const SkinningList& skinningList, co
     {
         const SkinningItem& item = skinningList.items[i];
         const Mesh& mesh = assetStore.GetMesh(item.mesh);
-        assert(mesh.weightBuffer != nullptr && "This mesh has no weights, so it cannot bend");
+        assert(mesh.weightBuffer != nullptr && "This mesh has no weights, so it cannot be skinned");
         dispatches.push_back({
             .restVertices = mesh.vertexBuffer.GetDeviceAddress(),
             .weights = mesh.weightBuffer->GetDeviceAddress(),

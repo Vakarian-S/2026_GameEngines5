@@ -1,6 +1,6 @@
 #version 450
 
-/* Color to paint a corner */
+/* The color of the line, blended between its two vertices */
 layout (location = 0) in vec3 fragColor;
 
 /* The color of the pixel */

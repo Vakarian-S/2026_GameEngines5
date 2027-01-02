@@ -54,14 +54,14 @@ namespace PHYSICS
      * @param deltaTime The time step over which the forces are applied.
      * @return The updated velocity after applying the grip force over the given time step.
      */
-    [[nodiscard]] MATH::Vec3 ApplyGrip(const MATH::Vec3& angularVelocity, float deltaTime);
+    [[nodiscard]] MATH::Vec3 ApplyGripDamping(const MATH::Vec3& angularVelocity, float deltaTime);
 
     /**
-     * Limits the angular speed of an object to a certain limit
+     * Clamps the angular speed of an object to kMaxAngularVelocity
      * @param angularVelocity  current angular velocity of the object to apply the limit
-     * @return The limited angular velocity of the object.
+     * @return The clamped angular velocity of the object.
      */
-    [[nodiscard]] MATH::Vec3 LimitSpin(const MATH::Vec3& angularVelocity);
+    [[nodiscard]] MATH::Vec3 ClampAngularVelocity(const MATH::Vec3& angularVelocity);
 
     /**
      * A body's linear and angular velocity together

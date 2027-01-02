@@ -30,7 +30,7 @@ PickBodiesSystem::PickBodiesSystem(World& world) :
         COMPONENTS::MaskOf<
             PHYSICS::PickedComponent,
             PHYSICS::PickRayComponent,
-            PHYSICS::FallingTag>()
+            PHYSICS::DynamicBodyTag>()
     ),
     boxColliderEntities(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::BoxColliderComponent>()),
     sphereColliderEntities(world, COMPONENTS::MaskOf<TransformComponent, PHYSICS::SphereColliderComponent>()),
@@ -174,7 +174,7 @@ void PickBodiesSystem::Run(const SystemContext& context)
                 .grabT = finalRayHit.t,
                 .mouseTarget = mouseRay.PointAt(finalRayHit.t)
             });
-        context.commands.AddComponent<PHYSICS::FallingTag>(pickedEntity);
+        context.commands.AddComponent<PHYSICS::DynamicBodyTag>(pickedEntity);
         
         /* Expected Format Picked entity 4 (BoxCollider): t = 7.31, world point (1.20, 0.50, -0.38) */
         const MATH::Vec3 worldPoint = mouseRay.PointAt(finalRayHit.t);

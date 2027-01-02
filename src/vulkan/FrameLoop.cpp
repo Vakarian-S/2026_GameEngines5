@@ -271,7 +271,7 @@ void FrameLoop::RecordCommandBuffer(const uint32_t imageIndex, const VkClearColo
 #if VKN_PROFILING
     gpuQueries.RecordReset(commandBuffer, currentFrame);
 #endif
-    /* Bends the meshes first, because everything after this reads the result */
+    /* Skins the meshes first, because everything after this reads the result */
     skinningPass.Record(commandBuffer);
     {
         PROFILE_GPU_SCOPE(gpuQueries, commandBuffer, GPUTimerName::TlasBuild);
@@ -451,7 +451,7 @@ void FrameLoop::RecordMeshPass(const VkCommandBuffer commandBuffer, const Pipeli
         const Mesh& mesh = assetStore.GetMesh(item.mesh);
         if (item.mesh.index != boundMesh || item.skinItem != boundSkinItem)
         {
-            /* A mesh that bends is drawn from the vertices the compute shader wrote. The indices are the same */
+            /* A skinned mesh is drawn from the vertices the compute shader wrote. The indices are the same */
             const Buffer& vertices = item.skinItem == kNoSkinItem
                                          ? mesh.vertexBuffer
                                          : skinningPass.GetSkinnedVertices(item.skinItem);
@@ -460,7 +460,7 @@ void FrameLoop::RecordMeshPass(const VkCommandBuffer commandBuffer, const Pipeli
             const VkBuffer vertexBuffers[] = {vertices.GetBuffer()};
             constexpr VkDeviceSize offsets[] = {0};
             vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
-            /* The draws that follow read their corner numbers from this buffer, as 32-bit values */
+            /* The draws that follow read their indices from this buffer, as 32-bit values */
             vkCmdBindIndexBuffer(commandBuffer, mesh.indexBuffer.GetBuffer(), 0, VK_INDEX_TYPE_UINT32);
             boundMesh = item.mesh.index;
             boundSkinItem = item.skinItem;

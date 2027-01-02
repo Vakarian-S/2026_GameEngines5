@@ -418,24 +418,24 @@ bool PHYSICS::Overlap(const TransformComponent& a, const ConeColliderComponent& 
     return MATH::VMath::mag(push) > MATH::kVerySmall;
 }
 
-/* =============== Push out =============== */
+/* =============== Compute penetration =============== */
 
-MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const CircleColliderComponent& colliderA,
-                                const TransformComponent& b, const RectangleColliderComponent& colliderB)
+MATH::Vec2 PHYSICS::ComputePenetration(const TransformComponent& a, const CircleColliderComponent& colliderA,
+                                       const TransformComponent& b, const RectangleColliderComponent& colliderB)
 {
     if (!Overlap(a, colliderA, b, colliderB)) return {};
     return FindCirclePush(FindClosestToCircle(ToPlane(a.position), b, colliderB), ScaledRadius(a, colliderA));
 }
 
-MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const CircleColliderComponent& colliderA,
-                                const TransformComponent& b, const ConeColliderComponent& colliderB)
+MATH::Vec2 PHYSICS::ComputePenetration(const TransformComponent& a, const CircleColliderComponent& colliderA,
+                                       const TransformComponent& b, const ConeColliderComponent& colliderB)
 {
     if (!Overlap(b, colliderB, a, colliderA)) return {};
     return FindCirclePush(FindClosestToCircle(ToPlane(a.position), b, colliderB), ScaledRadius(a, colliderA));
 }
 
-MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const CircleColliderComponent& colliderA,
-                                const TransformComponent& b, const CircleColliderComponent& colliderB)
+MATH::Vec2 PHYSICS::ComputePenetration(const TransformComponent& a, const CircleColliderComponent& colliderA,
+                                       const TransformComponent& b, const CircleColliderComponent& colliderB)
 {
     if (!Overlap(a, colliderA, b, colliderB)) return {};
 
@@ -447,20 +447,20 @@ MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const CircleCollide
     return direction * depth;
 }
 
-MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const RectangleColliderComponent& colliderA,
-                                const TransformComponent& b, const ConeColliderComponent& colliderB)
+MATH::Vec2 PHYSICS::ComputePenetration(const TransformComponent& a, const RectangleColliderComponent& colliderA,
+                                       const TransformComponent& b, const ConeColliderComponent& colliderB)
 {
     return FindMinimumTranslation(MakeConvexShape(a, colliderA), MakeConvexShape(b, colliderB));
 }
 
-MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const RectangleColliderComponent& colliderA,
-                                const TransformComponent& b, const RectangleColliderComponent& colliderB)
+MATH::Vec2 PHYSICS::ComputePenetration(const TransformComponent& a, const RectangleColliderComponent& colliderA,
+                                       const TransformComponent& b, const RectangleColliderComponent& colliderB)
 {
     return FindMinimumTranslation(MakeConvexShape(a, colliderA), MakeConvexShape(b, colliderB));
 }
 
-MATH::Vec2 PHYSICS::FindPushOut(const TransformComponent& a, const ConeColliderComponent& colliderA,
-                                const TransformComponent& b, const ConeColliderComponent& colliderB)
+MATH::Vec2 PHYSICS::ComputePenetration(const TransformComponent& a, const ConeColliderComponent& colliderA,
+                                       const TransformComponent& b, const ConeColliderComponent& colliderB)
 {
     return FindMinimumTranslation(MakeConvexShape(a, colliderA), MakeConvexShape(b, colliderB));
 }

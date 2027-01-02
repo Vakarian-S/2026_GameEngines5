@@ -25,8 +25,8 @@ namespace PHYSICS
         MATH::Matrix3 inertiaTensor;
     };
 
-    /** Tag indicating that this object can be affected by gravity and drag */
-    struct FallingTag
+    /** Tag for a dynamic body. Gravity and drag affect it */
+    struct DynamicBodyTag
     {
     };
 

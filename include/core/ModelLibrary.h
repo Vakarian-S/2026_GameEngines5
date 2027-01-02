@@ -5,7 +5,7 @@
 #include "core/Model.h"
 
 /**
- * Every loaded model: its mesh, its parts and its animation. An entity holds only a ModelHandle,
+ * Every loaded model: its mesh, its submeshes and its animation. An entity holds only a ModelHandle,
  * so all entities with the same model share one entry.
  */
 class ModelLibrary

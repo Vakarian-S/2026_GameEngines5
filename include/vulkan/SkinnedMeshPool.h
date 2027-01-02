@@ -23,7 +23,7 @@ public:
 
     /**
     * Gives a buffer to every skin item in the list. Called once per frame, before the commands are recorded.
-    * @param skinningList what bends this frame
+    * @param skinningList what to skin this frame
     * @param assetStore where the meshes named in the list live
     */
     void AssignBuffers(const SkinningList& skinningList, const AssetStore& assetStore);

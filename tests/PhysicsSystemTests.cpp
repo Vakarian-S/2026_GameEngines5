@@ -2,7 +2,7 @@
  * Tests for the physics systems: PickBodiesSystem, the systems that draw the pick ray, the grab line and the
  * colliders, and the systems that dangle a held body. PhysicsTests covers the math they call.
  *
- * Also the 2d push-out system, with a walk around the tutorial island's real walls.
+ * Also the 2d collision system, with a walk around the tutorial island's real walls.
  *
  * The last case runs the real PhysicsScene with a fake asset loader and prints what its World's arena needs.
  *
@@ -48,7 +48,7 @@
 #include "physics/RigidBody.h"
 #include "physics/systems/ApplyForcesSystem.h"
 #include "physics/systems/ApplyMouseConstraintSystem.h"
-#include "physics/systems/Collision2DPushOutSystem.h"
+#include "physics/systems/ResolveCollisions2DSystem.h"
 #include "physics/systems/DrawCollidersSystem.h"
 #include "physics/systems/DrawGrabLineSystem.h"
 #include "physics/systems/DrawPickRaySystem.h"
@@ -194,7 +194,7 @@ namespace
         }
 
         bool IsPicked(const Entity entity) const { return world.HasComponent<PHYSICS::PickedComponent>(entity); }
-        bool IsFalling(const Entity entity) const { return world.HasComponent<PHYSICS::FallingTag>(entity); }
+        bool IsDynamic(const Entity entity) const { return world.HasComponent<PHYSICS::DynamicBodyTag>(entity); }
 
         const PHYSICS::PickedComponent& Picked(const Entity entity)
         {
@@ -243,7 +243,7 @@ namespace
         GroundWorld()
         {
             systems.Add(Phase::Fixed, std::make_unique<UpdatePositionSystem>(world));
-            systems.Add(Phase::Fixed, std::make_unique<Collision2DPushOutSystem>(world));
+            systems.Add(Phase::Fixed, std::make_unique<ResolveCollisions2DSystem>(world));
         }
 
         /** Creates a body with this 2d collider that walks at this velocity */
@@ -366,13 +366,13 @@ int main()
         const Entity box = test.Box(MATH::Vec3(0.0f, 0.0f, -5.0f));
 
         test.Update(NoButtons(kCentre));
-        Check("moving the mouse over the box picks nothing", !test.IsPicked(box) && !test.IsFalling(box));
+        Check("moving the mouse over the box picks nothing", !test.IsPicked(box) && !test.IsDynamic(box));
         test.Update(LeftHold(kCentre));
-        Check("a button that was already down picks nothing", !test.IsPicked(box) && !test.IsFalling(box));
+        Check("a button that was already down picks nothing", !test.IsPicked(box) && !test.IsDynamic(box));
 
         test.Update(LeftPress(kCentre));
         Check("a press picks the box", test.IsPicked(box));
-        Check("a press also adds FallingTag", test.IsFalling(box));
+        Check("a press also adds DynamicBodyTag", test.IsDynamic(box));
         Check("localPoint is on the box's front face", Near(test.Picked(box).localPoint, MATH::Vec3(0.0f, 0.0f, 0.5f)));
         Check("grabT is the distance to the face, 4.5 m", Near(test.Picked(box).grabT, 4.5f));
         Check("mouseTarget starts on the clicked point",
@@ -487,7 +487,7 @@ int main()
         PhysicsWorld test;
         const Entity box = test.Box(MATH::Vec3(3.0f, 0.0f, -5.0f));
         test.Update(LeftPress(kCentre));
-        Check("nothing is picked", !test.IsPicked(box) && !test.IsFalling(box));
+        Check("nothing is picked", !test.IsPicked(box) && !test.IsDynamic(box));
         Check("the pick ray records a miss at the far plane",
               !test.LastRay().hasHit && Near(test.LastRay().t, Camera{}.farPlane));
     }
@@ -509,7 +509,7 @@ int main()
 
         test.Update(NoButtons(moved));
         Check("a release removes PickedComponent", !test.IsPicked(box));
-        Check("a release leaves FallingTag, so the body falls", test.IsFalling(box));
+        Check("a release leaves DynamicBodyTag, so the body falls", test.IsDynamic(box));
     }
 
     std::cout << "\nTEST CASE: other clicks while a body is held\n";
@@ -601,19 +601,19 @@ int main()
 
     /* =============== Dangling =============== */
 
-    std::cout << "\nTEST CASE: ApplyForcesSystem moves only bodies with FallingTag\n";
+    std::cout << "\nTEST CASE: ApplyForcesSystem moves only bodies with DynamicBodyTag\n";
     {
         PhysicsWorld test;
         const Entity resting = test.Box(MATH::Vec3(0.0f, 5.0f, 0.0f));
         const Entity falling = test.Box(MATH::Vec3(3.0f, 5.0f, 0.0f));
-        test.world.AddComponent<PHYSICS::FallingTag>(falling);
+        test.world.AddComponent<PHYSICS::DynamicBodyTag>(falling);
         const MATH::Vec3 spin(0.0f, 2.0f, 0.0f);
         test.world.GetComponent<PHYSICS::AngularVelocityComponent>(falling)->radiansPerSecond = spin;
         test.world.GetComponent<PHYSICS::AngularVelocityComponent>(resting)->radiansPerSecond = spin;
 
         /* The same body with no AngularVelocityComponent, which the system must leave alone */
         const Entity noSpin = test.world.CreateEntity(TransformComponent{}, PHYSICS::VelocityComponent{},
-                                                      PHYSICS::MassPropertiesComponent{}, PHYSICS::FallingTag{});
+                                                      PHYSICS::MassPropertiesComponent{}, PHYSICS::DynamicBodyTag{});
 
         test.FixedSteps(1);
         const MATH::Vec3 expected = PHYSICS::ApplyForces(MATH::Vec3(), 2.0f, kStep);
@@ -622,9 +622,9 @@ int main()
         Check("drag slows its spin", Near(test.Spin(falling), PHYSICS::ApplyAngularDrag(spin, kStep)));
         Check("UpdatePositionSystem uses the new velocity in the same step",
               Near(test.Position(falling), MATH::Vec3(3.0f, 5.0f, 0.0f) + expected * kStep));
-        Check("a body with no FallingTag stays in place",
+        Check("a body with no DynamicBodyTag stays in place",
               Near(test.Position(resting), MATH::Vec3(0.0f, 5.0f, 0.0f)) && Near(test.Velocity(resting), MATH::Vec3()));
-        Check("a body with no FallingTag keeps its spin", Near(test.Spin(resting), spin));
+        Check("a body with no DynamicBodyTag keeps its spin", Near(test.Spin(resting), spin));
         Check("a body with no AngularVelocityComponent is skipped", Near(test.Velocity(noSpin), MATH::Vec3()));
 
         const MATH::Quaternion turned = test.world.GetComponent<TransformComponent>(resting)->orientation;
@@ -648,7 +648,7 @@ int main()
         const TransformComponent before = *test.world.GetComponent<TransformComponent>(held);
         const auto [linear, angular] = PHYSICS::MouseConstraint(
             before, picked.localPoint, picked.mouseTarget, PHYSICS::MassPropertiesComponent{.mass = 2.0f},
-            MATH::Vec3(), PHYSICS::ApplyGrip(spin, kStep), kStep);
+            MATH::Vec3(), PHYSICS::ApplyGripDamping(spin, kStep), kStep);
         test.FixedSteps(1);
         Check("the velocity is what MouseConstraint returns", Near(test.Velocity(held), linear));
         Check("the spin is damped by the grip first, then pulled", Near(test.Spin(held), angular));
@@ -740,7 +740,7 @@ int main()
               Near(test.Position(player), MATH::Vec3(3.0f, 0.0f, -1.5f)));
         Check("the wall never moves", MATH::VMath::mag(test.Position(wall)) == 0.0f);
 
-        /* Only the order rectangle, cone has a FindPushOut, so the system swaps this pair and flips the push */
+        /* Only the order rectangle, cone has a ComputePenetration, so the system swaps this pair and flips the push */
         GroundWorld swapped;
         swapped.Wall({.halfExtents = MATH::Vec2(8.0f, 0.5f)});
         const Entity cone = swapped.Walker(MATH::Vec3(0.0f, 0.0f, -4.0f), MATH::Vec3(0.0f, 0.0f, 3.0f),
@@ -788,7 +788,7 @@ int main()
                 test.FixedSteps(120);
 
                 const TransformComponent end{.position = test.Position(walker)};
-                const MATH::Vec2 push = PHYSICS::FindPushOut(TransformComponent{}, roundWall, end, box);
+                const MATH::Vec2 push = PHYSICS::ComputePenetration(TransformComponent{}, roundWall, end, box);
                 deepest = std::max(deepest, MATH::VMath::mag(push));
                 standingStayed = standingStayed && Near(test.Position(standing), beside);
             }

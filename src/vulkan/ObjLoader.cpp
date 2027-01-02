@@ -9,7 +9,7 @@
 
 namespace
 {
-    /** Two corners are the same corner only when all eight floats match exactly. */
+    /** Two vertices are the same vertex only when all eight floats match exactly. */
     struct VertexEqual
     {
         bool operator()(const Vertex& a, const Vertex& b) const
@@ -20,7 +20,7 @@ namespace
         }
     };
 
-    /** Mixes the hash of each of the eight floats into one number, so the map can find a corner quickly. */
+    /** Mixes the hash of each of the eight floats into one number, so the map can find a vertex quickly. */
     struct VertexHash
     {
         std::size_t operator()(const Vertex& vertex) const
@@ -49,7 +49,7 @@ MeshData LoadObjFile(const std::string& path)
     std::string warning;
     std::string error;
 
-    /* Faces with more than three corners are split into triangles. The .mtl file, if any, is ignored */
+    /* Faces with more than three vertices are split into triangles. The .mtl file, if any, is ignored */
     if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, path.c_str()))
     {
         throw std::runtime_error("failed to load mesh " + path + ": " + warning + error);
@@ -62,7 +62,7 @@ MeshData LoadObjFile(const std::string& path)
     }
 
     MeshData meshData;
-    /* Each corner number the file uses maps to its position in meshData.vertices */
+    /* Each distinct vertex maps to its index in meshData.vertices */
     std::unordered_map<Vertex, uint32_t, VertexHash, VertexEqual> uniqueVertices;
     
     /* Reserve data, total index data comes from the sum of all the shapes indices */
@@ -80,10 +80,10 @@ MeshData LoadObjFile(const std::string& path)
     {
         for (const auto& [vertex_index, normal_index, texcoord_index] : shape.mesh.indices)
         {
-            /* -1 means the face gave this corner no normal or no UV. The lighting needs both */
+            /* -1 means the face gave this vertex no normal or no UV. The lighting needs both */
             if (normal_index < 0 || texcoord_index < 0)
             {
-                throw std::runtime_error("mesh " + path + " has a corner without a normal or a UV");
+                throw std::runtime_error("mesh " + path + " has a vertex without a normal or a UV");
             }
 
             const Vertex vertex{
@@ -98,7 +98,7 @@ MeshData LoadObjFile(const std::string& path)
                                  1.0f - attrib.texcoords[2 * texcoord_index + 1])
             };
 
-            /* A corner seen before reuses its number. A new one is added at the end */
+            /* A vertex seen before reuses its index. A new one is added at the end */
             const auto [entry, inserted] = uniqueVertices.try_emplace(
                 vertex, static_cast<uint32_t>(meshData.vertices.size()));
             if (inserted)

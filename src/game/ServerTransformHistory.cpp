@@ -40,7 +40,7 @@ ServerTransformSampleResult ServerTransformHistorySample(
         if (sampleOffset > now && (!toSample || sampleOffset < OffsetOf(*toSample, interpolatedTick))) toSample = &
             sample;
 
-        /* The newest two samples, for the guess. A new newest pushes the old one down to before */
+        /* The newest two samples, for the extrapolation. A new newest pushes the old one down to before */
         if (!latestSample || sampleOffset > OffsetOf(*latestSample, interpolatedTick))
         {
             previousSample = latestSample;
@@ -64,13 +64,13 @@ ServerTransformSampleResult ServerTransformHistorySample(
         const float t = (now - fromOffset) / (OffsetOf(*toSample, interpolatedTick) - fromOffset);
         out.position = MATH::Lerp(fromSample->position, toSample->position, t);
         out.orientation = MATH::Slerp(fromSample->orientation, toSample->orientation, t);
-        return ServerTransformSampleResult::Blended;
+        return ServerTransformSampleResult::Interpolated;
     }
 
-    /* =============== Past the newest sample: guess forward, up to the cap =============== */
+    /* =============== Past the newest sample: extrapolate, up to the cap =============== */
     if (!toSample)
     {
-        /* A gone replica never guesses, and one sample gives no speed to guess from */
+        /* A gone replica never extrapolates, and one sample gives no speed to extrapolate from */
         if (isEntityGone || !previousSample)
         {
             out.position = latestSample->position;
@@ -79,12 +79,12 @@ ServerTransformSampleResult ServerTransformHistorySample(
         }
         const float latestOffset = OffsetOf(*latestSample, interpolatedTick);
         const float previousOffset = OffsetOf(*previousSample, interpolatedTick);
-        const float guessNow = std::min(now, latestOffset + static_cast<float>(kMaxExtrapolationTicks));
-        const float t = (guessNow - previousOffset) / (latestOffset - previousOffset);
+        const float extrapolatedNow = std::min(now, latestOffset + static_cast<float>(kMaxExtrapolationTicks));
+        const float t = (extrapolatedNow - previousOffset) / (latestOffset - previousOffset);
         out.position = MATH::Lerp(previousSample->position, latestSample->position, t);
         out.orientation = MATH::Slerp(previousSample->orientation, latestSample->orientation, t);
-        /* Past the cap the guess freezes where it got to */
-        return guessNow < now ? ServerTransformSampleResult::Held : ServerTransformSampleResult::Guessed;
+        /* Past the cap the extrapolation freezes where it got to */
+        return extrapolatedNow < now ? ServerTransformSampleResult::Held : ServerTransformSampleResult::Extrapolated;
     }
 
     /* =============== Before the oldest sample: a new replica, still hidden =============== */

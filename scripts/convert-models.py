@@ -12,15 +12,15 @@ It needs Python 3.10 or newer and no packages.
 The .vknmodel layout, which tools/model-viewer.html reads too. Every number is little endian, and a text is UTF-8 filled up
 with zero bytes:
 
-  header     magic 'VKNM', version, parts, joints, vertices, indices, clips   (4 bytes + 6 x u32)
+  header     magic 'VKNM', version, submeshes, joints, vertices, indices, clips (4 bytes + 6 x u32)
              texture file name                                                (64 bytes)
-  parts      name 32 bytes, linear colour 3 x f32, has a texture u32, uses the team colour u32, roughness f32,
+  submeshes  name 32 bytes, linear colour 3 x f32, has a texture u32, uses the team colour u32, roughness f32,
              metallic f32, linear emissive colour 3 x f32, first index u32, index count u32
   joints     name 32 bytes, parent i32 (-1 for the root), rest rotation xyzw, rest translation xyz,
              inverse bind matrix 16 x f32 in columns
   vertices   position xyz, normal xyz, uv   (8 x f32)
   weights    4 x u8 joint, 4 x u8 weight. The four weights add up to 255
-  indices    u32 each. Every part is one range of them
+  indices    u32 each. Every submesh is one range of them
   clips      name 32 bytes, seconds f32, keys u32, then keys x joints x (rotation xyzw, translation xyz)
              The keys are evenly spaced, from 0 to the last second
 """
@@ -46,7 +46,7 @@ class Unsupported(Exception):
     """The GLB is broken, or uses a feature the engine does not support."""
 
 
-class Part(NamedTuple):
+class Submesh(NamedTuple):
     """One material of a model, and the range of indices that uses it."""
 
     name: str
@@ -153,10 +153,10 @@ def pack_weights(weights):
 
 
 def read_mesh(glb, joint_count):
-    """Joins every mesh into one, stores equal corners once, and gives each material one range of indices."""
+    """Joins every mesh into one, stores equal vertices once, and gives each material one range of indices."""
     materials = glb.json.get("materials", [])
     vertices, weights, places = [], [], {}
-    corners_of_material = [[] for _ in materials]
+    indices_of_material = [[] for _ in materials]
     for node in glb.json["nodes"]:
         if "mesh" not in node:
             continue
@@ -180,20 +180,20 @@ def read_mesh(glb, joint_count):
             float_weights = glb.read(attributes["WEIGHTS_0"], FLOATS)
             order = [i for i, in glb.read(primitive["indices"], WHOLE_NUMBERS)] if "indices" in primitive else range(len(positions))
             require(len(order) % 3 == 0, f"'{name}' ends in the middle of a triangle")
-            for corner in order:
-                moved_by = joints[corner]
+            for vertex in order:
+                moved_by = joints[vertex]
                 require(max(moved_by) < joint_count, f"'{name}' uses a joint that does not exist")
-                key = (positions[corner] + normals[corner] + uvs[corner], moved_by + pack_weights(float_weights[corner]))
+                key = (positions[vertex] + normals[vertex] + uvs[vertex], moved_by + pack_weights(float_weights[vertex]))
                 if key not in places:
                     places[key] = len(vertices)
                     vertices.append(key[0])
                     weights.append(key[1])
-                corners_of_material[primitive["material"]].append(places[key])
+                indices_of_material[primitive["material"]].append(places[key])
     require(vertices, "it has no mesh")
 
-    parts, indices = [], []
-    for material, corners in zip(materials, corners_of_material):
-        if not corners:
+    submeshes, indices = [], []
+    for material, material_indices in zip(materials, indices_of_material):
+        if not material_indices:
             continue
         name, surface = material.get("name", "material"), material.get("pbrMetallicRoughness", {})
         # These two textures would change the numbers below for each pixel
@@ -202,12 +202,12 @@ def read_mesh(glb, joint_count):
         require("extensions" not in material, f"'{name}' uses {', '.join(material.get('extensions', {}))}")
         # A GLB leaves out a value that equals its default, so each default here is the one from the glTF standard
         # In Blender, the material named "team" marks the triangles that take the team colour
-        parts.append(Part(name, tuple(surface.get("baseColorFactor", (1, 1, 1, 1))[:3]), "baseColorTexture" in surface,
-                          name == "team",
-                          surface.get("roughnessFactor", 1), surface.get("metallicFactor", 1),
-                          tuple(material.get("emissiveFactor", (0, 0, 0))), len(indices), len(corners)))
-        indices += corners
-    return vertices, weights, indices, parts
+        submeshes.append(Submesh(name, tuple(surface.get("baseColorFactor", (1, 1, 1, 1))[:3]), "baseColorTexture" in surface,
+                                 name == "team",
+                                 surface.get("roughnessFactor", 1), surface.get("metallicFactor", 1),
+                                 tuple(material.get("emissiveFactor", (0, 0, 0))), len(indices), len(material_indices)))
+        indices += material_indices
+    return vertices, weights, indices, submeshes
 
 
 def read_texture(glb, stem):
@@ -254,17 +254,17 @@ def convert(source):
     """Returns the files one GLB becomes, as a map from file name to bytes, and one line about them."""
     glb = Glb(source)
     skeleton, joint_of_node = read_skeleton(glb)
-    vertices, weights, indices, parts = read_mesh(glb, len(skeleton))
+    vertices, weights, indices, submeshes = read_mesh(glb, len(skeleton))
     texture_name, texture = read_texture(glb, source.stem)
     clips = [read_clip(glb, clip, skeleton, joint_of_node) for clip in glb.json.get("animations", [])]
 
     out = bytearray(b"VKNM")
-    out += struct.pack("<6I", VERSION, len(parts), len(skeleton), len(vertices), len(indices), len(clips))
+    out += struct.pack("<6I", VERSION, len(submeshes), len(skeleton), len(vertices), len(indices), len(clips))
     out += pack_name(texture_name, TEXTURE_NAME_BYTES)
-    for part in parts:
-        out += pack_name(part.name, NAME_BYTES)
-        out += struct.pack("<3f2I5f2I", *part.color, part.has_texture, part.uses_team_colour, part.roughness,
-                           part.metallic, *part.emissive, part.first, part.count)
+    for submesh in submeshes:
+        out += pack_name(submesh.name, NAME_BYTES)
+        out += struct.pack("<3f2I5f2I", *submesh.color, submesh.has_texture, submesh.uses_team_colour, submesh.roughness,
+                           submesh.metallic, *submesh.emissive, submesh.first, submesh.count)
     for name, parent, rotation, translation, inverse_bind in skeleton:
         out += pack_name(name, NAME_BYTES) + struct.pack("<i23f", parent, *rotation, *translation, *inverse_bind)
     for vertex in vertices:
@@ -281,7 +281,7 @@ def convert(source):
     files = {source.stem + ".vknmodel": bytes(out)}
     if texture:
         files[texture_name] = texture
-    summary = (f"{len(parts)} parts, {len(skeleton)} joints, {len(vertices)} vertices, {len(indices) // 3} triangles, "
+    summary = (f"{len(submeshes)} submeshes, {len(skeleton)} joints, {len(vertices)} vertices, {len(indices) // 3} triangles, "
                f"{len(clips)} clips, {len(out) // 1000} KB")
     return files, summary
 

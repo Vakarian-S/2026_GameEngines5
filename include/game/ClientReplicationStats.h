@@ -16,12 +16,12 @@ struct ClientReplicationStats
     /** Times the clock jumped back behind the newest snapshot this second */
     std::uint32_t resets = 0;
     /** Replica frames drawn between two samples */
-    std::uint32_t blended = 0;
-    /** Replica frames drawn as an extrapolated guess past the newest sample */
-    std::uint32_t guessed = 0;
-    /** Replica frames frozen because no sample was ahead and no guess was allowed. */
+    std::uint32_t interpolated = 0;
+    /** Replica frames extrapolated past the newest sample */
+    std::uint32_t extrapolated = 0;
+    /** Replica frames frozen because no sample was ahead and extrapolation was not allowed. */
     std::uint32_t held = 0;
-    /** Whether the replicas drew blended this second, from Ctrl+I */
+    /** Whether the replicas drew interpolated this second, from Ctrl+I */
     bool isSnapshotInterpolationEnabled = true;
     /** Frames with no new server tick. Raw drawing freezes on these */
     std::uint32_t rawFrozen = 0;

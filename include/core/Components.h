@@ -80,7 +80,7 @@ struct ModelRenderableComponent
 {
     /** Which model of the model library to draw */
     ModelHandle modelHandle{};
-    /** Which entry of TeamColours tints the parts that take the team colour. 0 leaves them white */
+    /** Which entry of TeamColours tints the submeshes that take the team colour. 0 leaves them white */
     std::uint8_t teamColour = 0;
     /** False keeps the entity out of the shadow rays, so it casts no shadow but still receives them */
     bool castsShadow = true;

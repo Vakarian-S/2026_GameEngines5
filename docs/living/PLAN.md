@@ -104,7 +104,7 @@ from 6. An entity with no `FacingComponent` moves as before.
 ### E1.5. Turn the player on the tutorial island
 
 The player gets the component. The order in Fixed is `StorePreviousStepTransform`, `ChooseFacing`,
-`RotateCharacters`, `MovePlayers`, `UpdatePosition`, `Collision2DPushOut`. The choice comes first, so the turn and the
+`RotateCharacters`, `MovePlayers`, `UpdatePosition`, `ResolveCollisions2D`. The choice comes first, so the turn and the
 move read the goal and the flag of the same step.
 
 - **Chose +Z as the front of every character,** because `Collision2D.cpp` and the brute's skeleton already use it.
@@ -168,9 +168,9 @@ Wires on the ground for the three shapes. C shows and hides them.
 
 ### What was built
 
-- **E2.1.** `Overlap`, `FindPushOut` and `ToPlane` in `physics/Collision2D`, and the three flat colliders in
+- **E2.1.** `Overlap`, `ComputePenetration` and `ToPlane` in `physics/Collision2D`, and the three flat colliders in
   `physics/Components.h`.
-- **E2.2.** `Collision2DPushOutSystem`.
+- **E2.2.** `ResolveCollisions2DSystem`.
 - **E2.3.** `kSceneWalls` in `TutorialIslandLayout.h` with 66 walls, `SpawnWalls`, and a dummy to walk into.
 - **E2.4.** `AddWireCircle`, `AddWireRectangle` and `AddWireCone`, drawn by `DrawCollidersSystem`.
 - **Moved to E3.** The function that answers "who is inside this shape?" and the 2D projectile check, because
@@ -219,7 +219,7 @@ a model.
 
 | task | title |
 |---|---|
-| E4.1 | Pass the real vertex count to the shadow structure |
+| E4.1 | Pass the real vertex count to the BLAS |
 | E4.2 | Convert a GLB to `.vknmodel` |
 | E4.3 | Read a `.vknmodel` into memory |
 | E4.4 | Turn a path into handles |
@@ -230,10 +230,11 @@ a model.
 The design page loads the brute from this format, and it can break the file to show each error:
 https://claude.ai/artifact/ShsJaeZr4DXTQjppyGZeXR
 
-### E4.1. Pass the real vertex count to the shadow structure
+### E4.1. Pass the real vertex count to the BLAS
 
 `Mesh` in `AssetStore.cpp` casts the vertex count to `uint_fast8_t`, which holds 255 at most. The brute's 3,472
-vertices become 144. Every bigger mesh gives its shadow structure a wrong count.
+vertices become 144. Every bigger mesh gives its BLAS a wrong count. A BLAS (bottom level
+acceleration structure) is the tree that the shadow rays search.
 
 ### E4.2. Convert a GLB to `.vknmodel`
 
@@ -243,9 +244,9 @@ the script describes the layout.
 - **Chose a converter over `cgltf` in the engine,** because the prototype's converter already worked, the engine needs no
   new library, and a file with an unsupported feature stops before the game sees it. The cost is one command after each
   export. Daily exports from Blender would overturn this.
-- **Chose a list of parts over the prototype's two fixed materials,** because the stage 10 characters have a third
-  material, "glow". A part is a name, a colour, a roughness, a metallic value, an emissive colour and a range of indices.
-  Two flags say if it has a texture and if it takes the team colour.
+- **Chose a list of submeshes over the prototype's two fixed materials,** because the stage 10 characters have a third
+  material, "glow". A submesh is a name, a colour, a roughness, a metallic value, an emissive colour and a range of
+  indices. Two flags say if it has a texture and if it takes the team colour.
 - **Chose to keep the roughness, the metallic value and the emissive colour over only the base colour,** because the GLB
   has them, and without the roughness somebody must guess one shininess for every character. The first converter dropped
   them. The engine reads only the roughness in E4. The shader cannot use the other two yet.
@@ -259,9 +260,9 @@ the script describes the layout.
 ### E4.3. Read a `.vknmodel` into memory
 
 `LoadModelFile` in `core/LoadVKNModel.h` takes the bytes of a file and a name for the error messages. It returns the
-vertices, the weights, the indices, the parts, the texture name, the skeleton and the clips. It throws when the file is
-not a `.vknmodel`, has another version, ends too early, has bytes left over, or names a vertex or a joint that does not
-exist.
+vertices, the weights, the indices, the submeshes, the texture name, the skeleton and the clips. It throws when the file
+is not a `.vknmodel`, has another version, ends too early, has bytes left over, or names a vertex or a joint that does
+not exist.
 
 - **Chose to load the skeleton, the weights and the clips now over only the mesh,** because the prototype proved their
   shape. The cost: a wrong clip can hide until E5 plays it.
@@ -275,9 +276,9 @@ exist.
 ### E4.4. Turn a path into handles
 
 `AssetLoader::CreateModel(path)` calls `PATHS::ReadFile` and `LoadModelFile`, and creates the mesh, the texture and one
-material per part. It puts a `ModelAsset` from `core/Model.h` in the `ModelLibrary`: the mesh handle, up to 3 parts, and a
-shared pointer to the skeleton and the clips. It returns the `ModelHandle` that finds it again. `NullAssetLoader` has an
-empty library, so a server never opens the file.
+material per submesh. It puts a `ModelAsset` from `core/Model.h` in the `ModelLibrary`: the mesh handle, up to 3
+submeshes, and a shared pointer to the skeleton and the clips. It returns the `ModelHandle` that finds it again.
+`NullAssetLoader` has an empty library, so a server never opens the file.
 
 - **Chose one call over a call per handle,** because the file already names its texture and its colours.
 - **Chose to calculate the shininess and the specular strength from the file's roughness over two constants,** because
@@ -291,24 +292,24 @@ empty library, so a server never opens the file.
   load, like a mesh.
 - The store caches models by path. Scenes load again on each switch, so without the cache each switch would add another
   brute to GPU memory.
-- A part with no texture throws, because the engine has no glow yet.
+- A submesh with no texture throws, because the engine has no glow yet.
 
 ### E4.5. Draw one mesh with several materials
 
 `ModelRenderableComponent` holds a `ModelHandle` and `castsShadow`. `DrawModelsSystem` finds the model in the
-`ModelLibrary` and adds one `DrawItem` per part.
+`ModelLibrary` and adds one `DrawItem` per submesh.
 `DrawItem` gets a first index and an index count, and a count of 0 draws the whole mesh.
 
-- **Chose a handle over a copy of the parts in each entity,** because every entity with the same model has the same parts.
-  The component shrinks from 44 bytes to 8.
+- **Chose a handle over a copy of the submeshes in each entity,** because every entity with the same model has the same
+  submeshes. The component shrinks from 44 bytes to 8.
 - **Chose a `ModelLibrary` class over a `GetModel` function on `AssetLoader`,** because the systems in `core` only need to
   look up a model. A test of such a system then needs no fake loader. `AssetStore` owns the library.
 - **Chose one component per model over one entity per material,** because main has no parent and child entities, so two
   entities could drift apart.
-- **Chose a component of its own over a model in `RenderableComponent`,** because the island's 306 props have no parts and no
-  clips.
-- `castsShadow` is a choice per entity, for a model such as a projectile. Only the first part casts a shadow. The shadow
-  structure holds the whole mesh, so a second one would make each shadow ray test the brute twice.
+- **Chose a component of its own over a model in `RenderableComponent`,** because the island's 306 props have no
+  submeshes and no clips.
+- `castsShadow` is a choice per entity, for a model such as a projectile. Only the first submesh casts a shadow. The
+  BLAS holds the whole mesh, so a second one would make each shadow ray test the brute twice.
 
 ### E4.6. Put the brute on the island
 
@@ -316,8 +317,8 @@ empty library, so a server never opens the file.
 resource that points at the `ModelLibrary`. E5 finds the skeleton and the clips there, with the handle the entity already
 has.
 
-- **Chose one library for the parts and the clips over a separate one for the clips,** because two handles per entity could
-  point at different models.
+- **Chose one library for the submeshes and the clips over a separate one for the clips,** because two handles per
+  entity could point at different models.
 - The player slides without moving its legs until E6 plays the run clip.
 
 ### E4.7. Give each entity a team colour
@@ -332,10 +333,10 @@ to the GPU once per frame, at set 0, binding 4. It is only a colour, and says no
   change in the table reaches every entity with that number.
 - **Chose a field in `ModelRenderableComponent` over a component of its own,** because it is only a tint for the model, and
   a field needs no extra query.
-- **Chose a flag in the file over the part's name,** because only the converter should know that the material is called
+- **Chose a flag in the file over the submesh's name,** because only the converter should know that the material is called
   "team" in Blender.
 - Entry 0 is white, so a draw without a team colour changes nothing and the shader needs no `if`.
-- The file's own red for the team part is not used any more. That part's material is white.
+- The file's own red for the team submesh is not used any more. That submesh's material is white.
 
 **Left out for now**
 
@@ -345,7 +346,7 @@ to the GPU once per frame, at set 0, binding 4. It is only a colour, and says no
 ## E5. Play idle on screen
 
 **The problem.** Nothing in the engine plays a clip or poses a skeleton. A pose must move the vertices, and the shadow
-must follow the bent mesh.
+must follow the skinned mesh.
 
 | task | title |
 |---|---|
@@ -353,7 +354,7 @@ must follow the bent mesh.
 | E5.2 | Turn a clip into joint matrices |
 | E5.3 | Move the clip's time |
 | E5.4 | Send the joints to the renderer |
-| E5.5 | Bend the mesh in a compute shader |
+| E5.5 | Skin the mesh in a compute shader |
 | E5.6 | Make the shadow follow |
 | E5.7 | Measure a long run |
 
@@ -365,7 +366,7 @@ Three choices hold for the whole epic:
 - **Chose the clip and its progress on the character, and a pose rebuilt each frame, over bones as entities,** because
   bones as entities cost 12% to 17% more per frame, about 60 times more to spawn, and need the hierarchy that main lacks.
   A game rule that treats many bones as entities would overturn this.
-- **Chose a compute shader over the vertex shader,** because the shadow rays need the bent vertices in a buffer.
+- **Chose a compute shader over the vertex shader,** because the shadow rays need the skinned vertices in a buffer.
 - **Chose no tags and no general state machine for clips,** because the game's state already says what a character does.
   E6 adds one system that asks "dead? swinging? walking?" in order, and the first yes picks the clip. A tag cannot say
   which of E6's two layers it means. Transitions that somebody edits without code would overturn this.
@@ -374,7 +375,7 @@ Three choices hold for the whole epic:
 
 `FrameLoop::RecordCommandBuffer` took 160 lines. `RecordImagesForDrawing` now holds the two image barriers, and
 `RecordDrawing` holds everything from "begin rendering" to "end rendering". Nothing changes on screen. The compute pass
-of E5.5 goes before the shadow structures, because Vulkan allows no compute work inside `RecordDrawing`.
+of E5.5 goes before the BLAS builds, because Vulkan allows no compute work inside `RecordDrawing`.
 
 - **Chose one function for the whole drawing over one that only begins it,** because the begin and the end then sit
   together.
@@ -389,16 +390,16 @@ of E5.5 goes before the shadow structures, because Vulkan allows no compute work
 
 ### E5.3. Move the clip's time
 
-`AnimatorComponent` holds the clip, the progress from 0 to 1, and `repeats`. `AdvanceAnimatorsSystem` moves the progress.
-`AssetLoader::FindClip` turns a clip's name into its number once, when the scene loads. The dummy starts at 0.45, so it
-never matches the player.
+`AnimatorComponent` holds the clip, the progress from 0 to 1, and `loops`. `AdvanceAnimatorsSystem` moves the progress.
+`AssetLoader::GetAnimationClip` turns a clip's name into its number once, when the scene loads. The dummy starts at
+0.45, so it never matches the player.
 
 - **Chose Update over Fixed,** because the clip only feeds the screen. The prototype used Fixed because the clip decided
   the hits, and then it had to step each clip back in time to draw it. A server runs only Fixed, so it does no animation
   work. A game rule that reads the clip's time would overturn this.
 - **Chose a progress from 0 to 1 over seconds,** because E7 copies the attack's progress into it.
-- **Chose `repeats` on the character over a tag, the file or the clip's name,** because the code that starts a clip knows
-  if it repeats. The keys cannot say it: attack also ends where it starts.
+- **Chose `loops` on the character over a tag, the file or the clip's name,** because the code that starts a clip knows
+  if it loops. The keys cannot say it: attack also ends where it starts.
 
 ### E5.4. Send the joints to the renderer
 
@@ -408,7 +409,7 @@ frame arena. Both draw items of a brute point at the same skin item. A model wit
 - **Chose one system that poses and draws over two systems,** because two systems need a place on the entity for a number
   that lives one frame. Poses on several CPU threads would overturn this.
 
-### E5.5. Bend the mesh in a compute shader
+### E5.5. Skin the mesh in a compute shader
 
 `CreateModel` uploads the weights. `SkinnedMeshPool` owns the skinned vertex buffers, and gives one to each skin item. A
 skin item is one animated instance of a model. `SkinningPass::Fill` copies the matrices and collects the addresses, and
@@ -419,18 +420,18 @@ compute shader that needs only buffers. An image would need a descriptor set, wh
   or a scene switch would leak the buffer. Each character borrows a buffer for one frame, because the shader fills it again
   anyway. The pool grows to the most characters drawn at once, at 111 KB of vertices per brute. Far characters that skip
   frames would overturn this, because each one must then keep its own buffer.
-- **Chose to bend on every GPU over turning it off without ray query,** because Vulkan 1.3 requires buffer addresses, and
+- **Chose to skin on every GPU over turning it off without ray query,** because Vulkan 1.3 requires buffer addresses, and
   the engine requires 1.3. `GPUContext` now turns them on for every GPU.
 - **Chose buffer addresses in the push constant over descriptor sets,** because each character would need its own set.
 - `RecordMeshPass` skips the bind when the mesh handle stays the same. Two brutes share a handle, so it must also compare
   the skin item.
-- `RecordMemoryBarrier` sits next to `RecordImageBarrier` in `Barriers.h`, because the shadow structures need it too.
+- `RecordMemoryBarrier` sits next to `RecordImageBarrier` in `Barriers.h`, because the BLAS builds need it too.
 - The shadow keeps the rest pose until E5.6.
 - Nothing times the compute pass yet. E5.7 measures it.
 
 ### E5.6. Make the shadow follow
 
-Each buffer in the pool gets its own shadow structure, built in the frame's command buffer from the bent mesh. One small
+Each buffer in the pool gets its own BLAS, built in the frame's command buffer from the skinned mesh. One small
 function picks a build or an update for each structure. It starts with "build when new, update after that".
 
 - **Chose an update over a full build each frame, until E5.7 says otherwise,** because 100 updates took 0.13 ms in the
@@ -441,7 +442,7 @@ function picks a build or an update for each structure. It starts with "build wh
 An update keeps the old boxes and stretches them. NVIDIA says the rays slow down when the pose is far from the pose of the
 last full build. Idle returns to the same poses, so the guess is that nothing slows down.
 
-Measure in Release with a close camera, for 10 minutes. Compare the time of the mesh pass plus the shadow structures for
+Measure in Release with a close camera, for 10 minutes. Compare the time of the mesh pass plus the BLAS work for
 three rules: update always, build every N frames, and build always. Compare the "fast trace" and "fast build" flags too.
 Keep "update always" when the total stays within 0.1 ms of the best rule.
 

@@ -66,7 +66,7 @@ so it comes with row 9's trigger: the counters show migration cost.
 
 **Row 10, the alternative: sparse-set storage.** Bevy lets a component opt out of the archetype tables
 and live in a sparse set. Adding and removing it then moves nothing, but iterating it gets slower. Bevy
-suggests it for per-frame markers and short status effects; here that means `PickedComponent`, `FallingTag` and
+suggests it for per-frame markers and short status effects; here that means `PickedComponent`, `DynamicBodyTag` and
 `DebugWatch`. Same trigger as row 10: the counters show archetype churn. Weigh both when it fires.
 
 **Row 8 and networking.** A packet needs stable type ids only if it carries component ids. The
@@ -250,7 +250,7 @@ file name links them: `<model>.<name>.jpg` or `.png` next to the `.vknmodel`. Th
 
 | # | builds | why |
 |---|---|---|
-| 1 | `CreateModel(path, texture)`, where the texture name is optional | Two brutes with different textures share one mesh, one skeleton and one set of clips. Only the texture and the materials are new. The engine loads the second texture only when a scene names it. Each texture needs its own material per part, and `kMaxMaterials` is 64. Team colours need no material. Needs E4 |
+| 1 | `CreateModel(path, texture)`, where the texture name is optional | Two brutes with different textures share one mesh, one skeleton and one set of clips. Only the texture and the materials are new. The engine loads the second texture only when a scene names it. Each texture needs its own material per submesh, and `kMaxMaterials` is 64. Team colours need no material. Needs E4 |
 
 ### Materials
 

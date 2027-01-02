@@ -36,7 +36,7 @@ namespace
     constexpr const char* Reset = "\x1b[0m";
 
     /* =============== What the brute holds =============== */
-    constexpr std::size_t kParts = 2;
+    constexpr std::size_t kSubmeshes = 2;
     constexpr std::size_t kJoints = 37;
     constexpr std::size_t kVertices = 3472;
     constexpr std::size_t kIndices = 8646;
@@ -44,21 +44,21 @@ namespace
 
     /* =============== Where its bytes are =============== */
     constexpr std::size_t kVersionAt = 4;
-    constexpr std::size_t kPartCountAt = 8;
+    constexpr std::size_t kSubmeshCountAt = 8;
     constexpr std::size_t kJointCountAt = 12;
     constexpr std::size_t kVertexCountAt = 16;
     constexpr std::size_t kIndexCountAt = 20;
     constexpr std::size_t kClipCountAt = 24;
-    constexpr std::size_t kPartsAt = 92;
-    constexpr std::size_t kPartBytes = 80;
-    constexpr std::size_t kJointsAt = kPartsAt + kParts * kPartBytes;
+    constexpr std::size_t kSubmeshesAt = 92;
+    constexpr std::size_t kSubmeshBytes = 80;
+    constexpr std::size_t kJointsAt = kSubmeshesAt + kSubmeshes * kSubmeshBytes;
     constexpr std::size_t kJointBytes = 128;
     constexpr std::size_t kWeightsAt = kJointsAt + kJoints * kJointBytes + kVertices * sizeof(VKNModelVertex);
     constexpr std::size_t kIndicesAt = kWeightsAt + kVertices * sizeof(VKNModelVertexWeights);
     constexpr std::size_t kClipsAt = kIndicesAt + kIndices * sizeof(std::uint32_t);
-    /* These count from the start of one part, joint or clip */
-    constexpr std::size_t kPartFirstIndex = 72;
-    constexpr std::size_t kPartIndexCount = 76;
+    /* These count from the start of one submesh, joint or clip */
+    constexpr std::size_t kSubmeshFirstIndex = 72;
+    constexpr std::size_t kSubmeshIndexCount = 76;
     constexpr std::size_t kJointParent = 32;
     constexpr std::size_t kClipSeconds = 32;
     constexpr std::size_t kClipKeyCount = 36;
@@ -140,22 +140,22 @@ namespace
         Check("14 clips", clips.size() == kClips);
         Check("the texture's name", brute.texture == "wolf_lizard_06_brute.jpg");
 
-        Check("2 parts", brute.parts.size() == kParts);
-        if (brute.parts.size() == kParts)
+        Check("2 submeshes", brute.submeshes.size() == kSubmeshes);
+        if (brute.submeshes.size() == kSubmeshes)
         {
-            const VKNModelPart& painted = brute.parts[0];
-            const VKNModelPart& team = brute.parts[1];
-            Check("the parts are 'painted' and 'team'", painted.name == "painted" && team.name == "team");
-            Check("both parts have the texture", painted.hasTexture && team.hasTexture);
-            Check("the team part is red", team.colour.x > 0.9f && team.colour.y < 0.1f && team.colour.z < 0.1f);
+            const VKNSubmesh& painted = brute.submeshes[0];
+            const VKNSubmesh& team = brute.submeshes[1];
+            Check("the submeshes are 'painted' and 'team'", painted.name == "painted" && team.name == "team");
+            Check("both submeshes have the texture", painted.hasTexture && team.hasTexture);
+            Check("the team submesh is red", team.colour.x > 0.9f && team.colour.y < 0.1f && team.colour.z < 0.1f);
             Check("painted has roughness 0.82 and no metal", Near(painted.roughness, 0.82f) && Near(painted.metallic, 0.0f));
             Check("team has roughness 0.62 and a little metal", Near(team.roughness, 0.62f) && Near(team.metallic, 0.05f));
-            Check("only the team part takes the team colour", !painted.usesTeamColour && team.usesTeamColour);
+            Check("only the team submesh takes the team colour", !painted.usesTeamColour && team.usesTeamColour);
             Check("painted does not glow", Near(painted.emissive.x, 0.0f) && Near(painted.emissive.y, 0.0f) &&
                   Near(painted.emissive.z, 0.0f));
             Check("team glows with 20% of its colour", Near(team.emissive.x, 0.2f * team.colour.x) &&
                   Near(team.emissive.y, 0.2f * team.colour.y) && Near(team.emissive.z, 0.2f * team.colour.z));
-            Check("the parts cover every index once", painted.firstIndex == 0 && team.firstIndex == painted.indexCount &&
+            Check("the submeshes cover every index once", painted.firstIndex == 0 && team.firstIndex == painted.indexCount &&
                   team.firstIndex + team.indexCount == kIndices);
         }
 
@@ -297,9 +297,9 @@ namespace
     }
 
     /** An arm along X: the shoulder at 0, the elbow at 5 and the hand at 9. The wrist vertex sits at 7 */
-    void CheckBentArm()
+    void CheckPosedArm()
     {
-        std::cout << "\n===== BuildJointMatrices bends an arm =====\n";
+        std::cout << "\n===== BuildJointMatrices poses an arm =====\n";
         const auto makeJoint = [](const char* name, const std::int32_t parent, const float onParent, const float inModel)
         {
             return VKNModelJoint{
@@ -349,7 +349,7 @@ namespace
         CheckThrows("one byte too many", longer, "1 bytes too many");
 
         std::cout << "\n===== Counts that are too big =====\n";
-        CheckThrows("parts", With(good, kPartCountAt, kBiggest), endsEarly);
+        CheckThrows("submeshes", With(good, kSubmeshCountAt, kBiggest), endsEarly);
         CheckThrows("joints", With(good, kJointCountAt, kBiggest), endsEarly);
         CheckThrows("vertices", With(good, kVertexCountAt, kBiggest), endsEarly);
         CheckThrows("indices", With(good, kIndexCountAt, kBiggest), endsEarly);
@@ -357,11 +357,11 @@ namespace
         CheckThrows("keys", With(good, kClipsAt + kClipKeyCount, kBiggest), endsEarly);
 
         std::cout << "\n===== Numbers that point at nothing =====\n";
-        const std::size_t team = kPartsAt + kPartBytes;
+        const std::size_t team = kSubmeshesAt + kSubmeshBytes;
         const std::size_t secondJoint = kJointsAt + kJointBytes;
-        CheckThrows("a part that starts after the last index", With(good, team + kPartFirstIndex, 9000u),
+        CheckThrows("a submesh that starts after the last index", With(good, team + kSubmeshFirstIndex, 9000u),
                     "indices that do not exist");
-        CheckThrows("a part whose first index plus count wraps", With(good, team + kPartIndexCount, kBiggest),
+        CheckThrows("a submesh whose first index plus count wraps", With(good, team + kSubmeshIndexCount, kBiggest),
                     "indices that do not exist");
         CheckThrows("an index one past the last vertex",
                     With(good, kIndicesAt, static_cast<std::uint32_t>(kVertices)), "a vertex that does not exist");
@@ -384,7 +384,7 @@ namespace
 int main()
 {
     CheckSampleBetweenKeys();
-    CheckBentArm();
+    CheckPosedArm();
     const std::vector<char> good = ReadBrute();
     try
     {

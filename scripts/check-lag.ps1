@@ -117,7 +117,7 @@ foreach ($pass in $Passes)
     $clientNet = Get-Matches $clientLog "\[Net\] ping (-?\d+) ms \| loss in ([\d.]+)%" $Seconds
     $serverNet = Get-Matches $serverLog "\[Net\] connection \S+ \| ping (-?\d+) ms \| loss in ([\d.]+)%" $Seconds
     $inputs = Get-Matches $serverLog "\[Input\] player \S+ \| missed (\d+) \| longest run (\d+)" $Seconds
-    $replicas = Get-Matches $clientLog "blended (\d+) guessed (\d+) held (\d+) \| resets (\d+)" $Seconds
+    $replicas = Get-Matches $clientLog "interpolated (\d+) extrapolated (\d+) held (\d+) \| resets (\d+)" $Seconds
 
     $drawn = 0; $held = 0; $resets = 0
     foreach ($g in $replicas) { $drawn += [int]$g[1].Value + [int]$g[2].Value + [int]$g[3].Value; $held += [int]$g[3].Value; $resets += [int]$g[4].Value }

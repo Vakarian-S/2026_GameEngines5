@@ -13,8 +13,8 @@
  */
 enum class ServerTransformSampleResult : std::uint8_t
 {
-    Blended,
-    Guessed,
+    Interpolated,
+    Extrapolated,
     Held
 };
 
@@ -67,7 +67,7 @@ inline void WriteServerTransformHistorySample(ServerTransformHistoryComponent& t
  * @param fraction fraction of the interpolated tick
  * @param isEntityGone Whether the entity that owns these transforms is marked as gone.
  * @param out Transform Component that will be updated by this function
- * @return Enum indicating whether the sample was blended, guessed or held
+ * @return Enum indicating whether the sample was interpolated, extrapolated or held
  * @remarks @c DOCS::Netcode
  */
 ServerTransformSampleResult ServerTransformHistorySample(

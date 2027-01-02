@@ -82,19 +82,19 @@ namespace
         std::size_t offset = 0;
     };
 
-    VKNModelPart ReadPart(Reader& reader)
+    VKNSubmesh ReadSubmesh(Reader& reader)
     {
-        VKNModelPart part;
-        part.name = reader.ReadText(kNameBytes);
-        part.colour = reader.ReadOne<MATH::Vec3>();
-        part.hasTexture = reader.ReadOne<std::uint32_t>() != 0;
-        part.usesTeamColour = reader.ReadOne<std::uint32_t>() != 0;
-        part.roughness = reader.ReadOne<float>();
-        part.metallic = reader.ReadOne<float>();
-        part.emissive = reader.ReadOne<MATH::Vec3>();
-        part.firstIndex = reader.ReadOne<std::uint32_t>();
-        part.indexCount = reader.ReadOne<std::uint32_t>();
-        return part;
+        VKNSubmesh submesh;
+        submesh.name = reader.ReadText(kNameBytes);
+        submesh.colour = reader.ReadOne<MATH::Vec3>();
+        submesh.hasTexture = reader.ReadOne<std::uint32_t>() != 0;
+        submesh.usesTeamColour = reader.ReadOne<std::uint32_t>() != 0;
+        submesh.roughness = reader.ReadOne<float>();
+        submesh.metallic = reader.ReadOne<float>();
+        submesh.emissive = reader.ReadOne<MATH::Vec3>();
+        submesh.firstIndex = reader.ReadOne<std::uint32_t>();
+        submesh.indexCount = reader.ReadOne<std::uint32_t>();
+        return submesh;
     }
 
     VKNModelJoint ReadJoint(Reader& reader)
@@ -126,12 +126,12 @@ namespace
     /** Some numbers point into another list. Throws when one of them points at nothing */
     void CheckReferences(const VKNModel& model, const Reader& reader)
     {
-        for (const VKNModelPart& part : model.parts)
+        for (const VKNSubmesh& submesh : model.submeshes)
         {
             /* The second half subtracts, because first + count can pass the biggest uint32 */
-            if (part.firstIndex > model.indices.size() || part.indexCount > model.indices.size() - part.firstIndex)
+            if (submesh.firstIndex > model.indices.size() || submesh.indexCount > model.indices.size() - submesh.firstIndex)
             {
-                reader.Fail("the part '" + part.name + "' uses indices that do not exist");
+                reader.Fail("the submesh '" + submesh.name + "' uses indices that do not exist");
             }
         }
         for (const std::uint32_t index : model.indices)
@@ -177,7 +177,7 @@ VKNModel LoadModelFile(const std::vector<char>& bytes, const std::string& name)
         reader.Fail("it has version " + std::to_string(version) + ", and the engine reads version " +
             std::to_string(kVersion));
     }
-    const std::uint32_t partCount = reader.ReadOne<std::uint32_t>();
+    const std::uint32_t submeshCount = reader.ReadOne<std::uint32_t>();
     const std::uint32_t jointCount = reader.ReadOne<std::uint32_t>();
     const std::uint32_t vertexCount = reader.ReadOne<std::uint32_t>();
     const std::uint32_t indexCount = reader.ReadOne<std::uint32_t>();
@@ -189,9 +189,9 @@ VKNModel LoadModelFile(const std::vector<char>& bytes, const std::string& name)
     }
 
     /* =============== Blocks, in file order =============== */
-    for (std::uint32_t i = 0; i < partCount; ++i)
+    for (std::uint32_t i = 0; i < submeshCount; ++i)
     {
-        model.parts.push_back(ReadPart(reader));
+        model.submeshes.push_back(ReadSubmesh(reader));
     }
     for (std::uint32_t i = 0; i < jointCount; ++i)
     {

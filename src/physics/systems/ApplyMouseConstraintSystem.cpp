@@ -38,7 +38,7 @@ void ApplyMouseConstraintSystem::Run(const SystemContext& context)
         const uint32_t rows = chunk.Count();
         for (uint32_t row = 0; row < rows; ++row)
         {
-            angularVelocities[row].radiansPerSecond = PHYSICS::ApplyGrip(angularVelocities[row].radiansPerSecond, deltaTime);
+            angularVelocities[row].radiansPerSecond = PHYSICS::ApplyGripDamping(angularVelocities[row].radiansPerSecond, deltaTime);
             const auto [linear, angular] = PHYSICS::MouseConstraint(
                 transforms[row],
                 pickedComponents[row].localPoint,
@@ -48,7 +48,7 @@ void ApplyMouseConstraintSystem::Run(const SystemContext& context)
                 angularVelocities[row].radiansPerSecond,
                 deltaTime);
             velocities[row].metresPerSecond = linear;
-            angularVelocities[row].radiansPerSecond = PHYSICS::LimitSpin(angular);
+            angularVelocities[row].radiansPerSecond = PHYSICS::ClampAngularVelocity(angular);
         }
     });
 }

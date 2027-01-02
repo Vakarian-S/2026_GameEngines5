@@ -87,7 +87,7 @@ void Pipeline::CreateGraphicsPipeline(const PipelineSettings& settings)
     viewportState.pScissors = nullptr;
 
     /* =============== 6. Rasterizer =============== */
-    /* How a triangle becomes pixels. Back faces are skipped, and counter clockwise corners mark the front */
+    /* How a triangle becomes pixels. Back faces are skipped, and counter clockwise vertices mark the front */
     VkPipelineRasterizationStateCreateInfo rasterizerCreateInfo{};
     rasterizerCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     /* depthClampEnable controls whether to clamp the fragment's depth values as described in Depth Test */

@@ -13,12 +13,12 @@ ApplyForcesSystem::ApplyForcesSystem(World& world) :
                PHYSICS::VelocityComponent,
                PHYSICS::AngularVelocityComponent,
                PHYSICS::MassPropertiesComponent,
-               PHYSICS::FallingTag
+               PHYSICS::DynamicBodyTag
            >()
            , COMPONENTS::MaskOf<PHYSICS::VelocityComponent, PHYSICS::AngularVelocityComponent>()),
     entities(
         world,
-        COMPONENTS::MaskOf<PHYSICS::VelocityComponent, PHYSICS::AngularVelocityComponent, PHYSICS::MassPropertiesComponent, PHYSICS::FallingTag>())
+        COMPONENTS::MaskOf<PHYSICS::VelocityComponent, PHYSICS::AngularVelocityComponent, PHYSICS::MassPropertiesComponent, PHYSICS::DynamicBodyTag>())
 {
 }
 

@@ -66,11 +66,11 @@ void ClientInterpolateReplicasSystem::Run(const SystemContext& context)
                                              transforms[row]);
             switch (result)
             {
-            case ServerTransformSampleResult::Blended:
-                ++replicaStats.blended;
+            case ServerTransformSampleResult::Interpolated:
+                ++replicaStats.interpolated;
                 break;
-            case ServerTransformSampleResult::Guessed:
-                ++replicaStats.guessed;
+            case ServerTransformSampleResult::Extrapolated:
+                ++replicaStats.extrapolated;
                 break;
             case ServerTransformSampleResult::Held:
                 /* A gone replica holds while it waits for its goneTick, which is not starving */
@@ -91,7 +91,7 @@ void ClientInterpolateReplicasSystem::Run(const SystemContext& context)
         << " | Interpolation delay " << replicaStats.delaySum / static_cast<float>(replicaStats.frames)
         << std::setprecision(2)
         << " | rate " << replicaStats.rateMin << ".." << replicaStats.rateMax
-        << " | blended " << replicaStats.blended << " guessed " << replicaStats.guessed
+        << " | interpolated " << replicaStats.interpolated << " extrapolated " << replicaStats.extrapolated
         << " held " << replicaStats.held
         << " | resets " << replicaStats.resets
         << " | raw frozen " << replicaStats.rawFrozen << " skipped " << replicaStats.rawSkipped << "\n"

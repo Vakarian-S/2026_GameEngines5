@@ -361,7 +361,7 @@ namespace
         float rateMax = 0.0f;
         std::uint32_t resets = 0;
         bool wentBackward = false;
-        /** Frames where the drawing caught up with the newest tick, so no sample lay ahead to blend toward */
+        /** Frames where the drawing caught up with the newest tick, so no sample lay ahead to interpolate toward */
         std::uint32_t starved = 0;
 
         /** @return the clock's delay behind the newest tick, in server ticks */
@@ -734,66 +734,66 @@ int main()
         Check("the same single replica, still live", client.CopyCount() == 1 && client.LiveCount() == 1);
     }
 
-    std::cout << "\nTEST CASE: ServerTransformHistorySample blends between the samples around now\n";
+    std::cout << "\nTEST CASE: ServerTransformHistorySample interpolates between the samples around now\n";
     {
         /* One unit a tick along x, so a sample of tick N sits at x = N */
         const ServerTransformHistoryComponent history = HistoryAlongX({{8, 8.0f}, {9, 9.0f}, {10, 10.0f}, {11, 11.0f}});
         TransformComponent out{};
-        Check("tick 10 plus 0.5 blends to x = 10.5",
-              ServerTransformHistorySample(history, 10, 0.5f, false, out) == ServerTransformSampleResult::Blended &&
+        Check("tick 10 plus 0.5 interpolates to x = 10.5",
+              ServerTransformHistorySample(history, 10, 0.5f, false, out) == ServerTransformSampleResult::Interpolated &&
               Near(out.position.x, 10.5f));
         Check("tick 10 plus 0 lands exactly on tick 10's sample",
-              ServerTransformHistorySample(history, 10, 0.0f, false, out) == ServerTransformSampleResult::Blended &&
+              ServerTransformHistorySample(history, 10, 0.0f, false, out) == ServerTransformSampleResult::Interpolated &&
               out.position.x == 10.0f);
-        Check("tick 8 plus 0.25, the oldest pair, blends to x = 8.25",
-              ServerTransformHistorySample(history, 8, 0.25f, false, out) == ServerTransformSampleResult::Blended &&
+        Check("tick 8 plus 0.25, the oldest pair, interpolates to x = 8.25",
+              ServerTransformHistorySample(history, 8, 0.25f, false, out) == ServerTransformSampleResult::Interpolated &&
               Near(out.position.x, 8.25f));
     }
 
-    std::cout << "\nTEST CASE: ServerTransformHistorySample blends across a lost snapshot\n";
+    std::cout << "\nTEST CASE: ServerTransformHistorySample interpolates across a lost snapshot\n";
     {
         /* Tick 11 never arrived, so 10 and 12 are the samples around tick 11 */
         const ServerTransformHistoryComponent history = HistoryAlongX({{9, 9.0f}, {10, 10.0f}, {12, 12.0f}});
         TransformComponent out{};
-        Check("tick 11 blends halfway from 10 to 12, x = 11",
-              ServerTransformHistorySample(history, 11, 0.0f, false, out) == ServerTransformSampleResult::Blended &&
+        Check("tick 11 interpolates halfway from 10 to 12, x = 11",
+              ServerTransformHistorySample(history, 11, 0.0f, false, out) == ServerTransformSampleResult::Interpolated &&
               Near(out.position.x, 11.0f));
         Check("tick 11 plus 0.5 gives x = 11.5",
-              ServerTransformHistorySample(history, 11, 0.5f, false, out) == ServerTransformSampleResult::Blended &&
+              ServerTransformHistorySample(history, 11, 0.5f, false, out) == ServerTransformSampleResult::Interpolated &&
               Near(out.position.x, 11.5f));
     }
 
-    std::cout << "\nTEST CASE: ServerTransformHistorySample guesses past the newest sample, up to the cap\n";
+    std::cout << "\nTEST CASE: ServerTransformHistorySample extrapolates past the newest sample, up to the cap\n";
     {
         const ServerTransformHistoryComponent history = HistoryAlongX({{9, 9.0f}, {10, 10.0f}});
         TransformComponent out{};
-        Check("2 ticks past the newest keeps the same speed: x = 12, Guessed",
-              ServerTransformHistorySample(history, 12, 0.0f, false, out) == ServerTransformSampleResult::Guessed &&
+        Check("2 ticks past the newest keeps the same speed: x = 12, Extrapolated",
+              ServerTransformHistorySample(history, 12, 0.0f, false, out) == ServerTransformSampleResult::Extrapolated &&
               Near(out.position.x, 12.0f));
-        Check("6 ticks past, the cap itself, is still Guessed: x = 16",
-              ServerTransformHistorySample(history, 16, 0.0f, false, out) == ServerTransformSampleResult::Guessed &&
+        Check("6 ticks past, the cap itself, is still Extrapolated: x = 16",
+              ServerTransformHistorySample(history, 16, 0.0f, false, out) == ServerTransformSampleResult::Extrapolated &&
               Near(out.position.x, 16.0f));
         Check("10 ticks past stops at the cap: x = 16, Held",
               ServerTransformHistorySample(history, 20, 0.0f, false, out) == ServerTransformSampleResult::Held &&
               Near(out.position.x, 16.0f));
-        /* The edge case: now lands exactly on the newest sample, so the guess runs with t = 1 */
+        /* The edge case: now lands exactly on the newest sample, so the extrapolation runs with t = 1 */
         Check("exactly on the newest sample draws it exactly",
               (ServerTransformHistorySample(history, 10, 0.0f, false, out), out.position.x == 10.0f));
     }
 
-    std::cout << "\nTEST CASE: ServerTransformHistorySample holds when it cannot guess\n";
+    std::cout << "\nTEST CASE: ServerTransformHistorySample holds when it cannot extrapolate\n";
     {
         TransformComponent out{};
         const ServerTransformHistoryComponent history = HistoryAlongX({{9, 9.0f}, {10, 10.0f}});
-        Check("a gone replica holds at its last sample, x = 10, and never guesses",
+        Check("a gone replica holds at its last sample, x = 10, and never extrapolates",
               ServerTransformHistorySample(history, 12, 0.0f, true, out) == ServerTransformSampleResult::Held &&
               out.position.x == 10.0f);
-        Check("a gone replica still blends toward its last sample, x = 9.5",
-              ServerTransformHistorySample(history, 9, 0.5f, true, out) == ServerTransformSampleResult::Blended &&
+        Check("a gone replica still interpolates toward its last sample, x = 9.5",
+              ServerTransformHistorySample(history, 9, 0.5f, true, out) == ServerTransformSampleResult::Interpolated &&
               Near(out.position.x, 9.5f));
 
         const ServerTransformHistoryComponent single = HistoryAlongX({{10, 10.0f}});
-        Check("one sample gives no speed to guess from: holds at x = 10",
+        Check("one sample gives no speed to extrapolate from: holds at x = 10",
               ServerTransformHistorySample(single, 12, 0.0f, false, out) == ServerTransformSampleResult::Held &&
               out.position.x == 10.0f);
 
@@ -830,14 +830,14 @@ int main()
         const ServerTransformHistoryComponent history =
             HistoryAlongX({{0xFFFFFFFEu, 0.0f}, {0xFFFFFFFFu, 1.0f}, {1, 3.0f}});
         TransformComponent out{};
-        Check("0xFFFFFFFE plus 0.5 blends to x = 0.5",
+        Check("0xFFFFFFFE plus 0.5 interpolates to x = 0.5",
               ServerTransformHistorySample(history, 0xFFFFFFFEu, 0.5f, false, out) ==
-              ServerTransformSampleResult::Blended && Near(out.position.x, 0.5f));
-        Check("0xFFFFFFFF plus 0.5 blends across the wrap toward tick 1: x = 1.5",
+              ServerTransformSampleResult::Interpolated && Near(out.position.x, 0.5f));
+        Check("0xFFFFFFFF plus 0.5 interpolates across the wrap toward tick 1: x = 1.5",
               ServerTransformHistorySample(history, 0xFFFFFFFFu, 0.5f, false, out) ==
-              ServerTransformSampleResult::Blended && Near(out.position.x, 1.5f));
-        Check("tick 3, past the wrap, guesses forward from 0xFFFFFFFF and 1: x = 5",
-              ServerTransformHistorySample(history, 3, 0.0f, false, out) == ServerTransformSampleResult::Guessed &&
+              ServerTransformSampleResult::Interpolated && Near(out.position.x, 1.5f));
+        Check("tick 3, past the wrap, extrapolates from 0xFFFFFFFF and 1: x = 5",
+              ServerTransformHistorySample(history, 3, 0.0f, false, out) == ServerTransformSampleResult::Extrapolated &&
               Near(out.position.x, 5.0f));
     }
 
@@ -1066,15 +1066,15 @@ int main()
                                                              0.0f, 0.0f)}}});
         }
         const ClientReplicationStats onStats = client.Stats();
-        Check("with snapshot interpolation on, the shown replica blends", onStats.isSnapshotInterpolationEnabled && onStats.blended > 0);
+        Check("with snapshot interpolation on, the shown replica interpolates", onStats.isSnapshotInterpolationEnabled && onStats.interpolated > 0);
 
         client.SetSnapshotInterpolation(false);
         client.Frame({{.tick = 111, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 111.0f, 0.0f, 0.0f)}}});
         const TransformComponent* raw = client.TransformOf(kPlayer);
         Check("the replica jumps to the newest sample, x = 111, not the clock's tick",
               raw && Near(raw->position.x, 111.0f));
-        Check("a raw frame counts no blended, guessed or held frame",
-              client.Stats().blended == onStats.blended && client.Stats().guessed == onStats.guessed &&
+        Check("a raw frame counts no interpolated, extrapolated or held frame",
+              client.Stats().interpolated == onStats.interpolated && client.Stats().extrapolated == onStats.extrapolated &&
               client.Stats().held == onStats.held);
         Check("the stats record snapshot interpolation as off", !client.Stats().isSnapshotInterpolationEnabled);
 
@@ -1085,10 +1085,10 @@ int main()
 
         client.SetSnapshotInterpolation(true);
         client.Frame({{.tick = 112, .entries = {EntryAt(kPlayer, ReplicatedKind::Player, 112.0f, 0.0f, 0.0f)}}});
-        const TransformComponent* blended = client.TransformOf(kPlayer);
+        const TransformComponent* interpolated = client.TransformOf(kPlayer);
         Check("switching back interpolates again: x is at the clock's tick, behind the newest sample",
-              blended && Near(blended->position.x, static_cast<float>(client.Clock().interpolatedTick) +
-                              client.Clock().fraction) && blended->position.x < 111.0f);
+              interpolated && Near(interpolated->position.x, static_cast<float>(client.Clock().interpolatedTick) +
+                              client.Clock().fraction) && interpolated->position.x < 111.0f);
     }
 
     std::cout << "\nTEST CASE: ClientInterpolateReplicasSystem counts the frames raw drawing would freeze or skip\n";

@@ -7,11 +7,11 @@ class World;
 /**
  * Grabs all the entities with 2d colliders on the scene and tries to push them out if they are colliding
  */
-class Collision2DPushOutSystem : public System
+class ResolveCollisions2DSystem : public System
 {
 public:
     /** @param world the world whose entities this system reads */
-    explicit Collision2DPushOutSystem(World& world);
+    explicit ResolveCollisions2DSystem(World& world);
 
     void Run(const SystemContext& context) override;
 
